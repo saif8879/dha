@@ -3,11 +3,15 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\DataExport;
 use App\Services\Api\ApiEndpointService;
 use App\Services\Privacy\AccountDeletionService;
+use App\Services\Privacy\DataExportService;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Symfony\Component\HttpFoundation\Response;
 
 class AccountController extends Controller
@@ -16,6 +20,7 @@ class AccountController extends Controller
         private readonly ApiEndpointService $endpoints,
         private readonly AuthController $authentication,
         private readonly AccountDeletionService $deletion,
+        private readonly DataExportService $exports,
     ) {}
 
     public function createMe2FaSetup(Request $request): Response
@@ -72,14 +77,57 @@ class AccountController extends Controller
         ], 'Connected apps loaded');
     }
 
+    /**
+     * Asks for a ZIP of the user's data. One export at a time: while one is waiting or being
+     * built, that one is returned. The ZIP is built by a queued job.
+     */
     public function createDataExports(Request $request): Response
     {
-        return $this->endpoints->execute($request, 217);
+        // Same rule as before for this endpoint: the app sends an Idempotency-Key so a retried tap is not a second export.
+        $key = trim((string) ($request->header('Idempotency-Key') ?: $request->input('idempotency_key')));
+        if ($key === '') {
+            return ApiResponse::error('Idempotency-Key header is required', 'IDEMPOTENCY_KEY_REQUIRED', 422);
+        }
+
+        [$export, $created] = $this->exports->request($request->user(), $key);
+
+        return ApiResponse::success(
+            ['export' => $this->exports->present($export)],
+            $created ? 'Data export requested' : 'This data export was already requested',
+            $created ? 202 : 200
+        );
     }
 
     public function getDataExports(Request $request): Response
     {
-        return $this->endpoints->execute($request, 218);
+        $export = $this->exports->findForUser($request->user(), (string) $request->route('export'));
+        abort_unless($export, 404, 'Data export not found.');
+
+        return ApiResponse::success(['export' => $this->exports->present($export)], 'Data export loaded');
+    }
+
+    /**
+     * Sends the ZIP. No login here: the link itself is the permission (signed, short-lived,
+     * made by getDataExports for the requester only). The export must also still be ready
+     * and inside its 7 days.
+     */
+    public function downloadDataExport(Request $request): Response
+    {
+        abort_unless(URL::hasValidRelativeSignature($request), 403, 'This download link is not valid or has expired. Open the export again to get a new link.');
+
+        $export = DataExport::query()->where('public_id', (string) $request->route('export'))->first();
+        abort_unless(
+            $this->exports->isDownloadable($export) && Storage::disk(DataExportService::DISK)->exists($export->file_path),
+            404,
+            'This data export is no longer available.'
+        );
+        $this->exports->audit((int) $export->requested_by, 'data_export.downloaded', $export);
+
+        return Storage::disk(DataExportService::DISK)->download(
+            $export->file_path,
+            'dhanode-data-export-'.$export->completed_at->format('Y-m-d').'.zip',
+            ['Content-Type' => 'application/zip', 'Cache-Control' => 'no-store, private', 'X-Content-Type-Options' => 'nosniff']
+        );
     }
 
     /**

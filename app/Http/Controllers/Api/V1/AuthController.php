@@ -675,7 +675,9 @@ class AuthController extends Controller
         $deletion = app(\App\Services\Privacy\AccountDeletionService::class);
         $latest = \App\Models\AccountDeletionRequest::query()->where('user_id', $r->user()->id)->latest('id')->first();
 
-        return ApiResponse::success(['data_exports' => DB::table('data_exports')->where('requested_by', $r->user()->id)->count(), 'deletion_request' => $deletion->present($latest)]);
+        $exports = app(\App\Services\Privacy\DataExportService::class);
+
+        return ApiResponse::success(['data_exports' => DB::table('data_exports')->where('requested_by', $r->user()->id)->count(), 'latest_export' => $exports->present($exports->latestExport($r->user())), 'deletion_request' => $deletion->present($latest)]);
     }
 
     private function resolveMasterId(string $table, ?string $value, ?string $fallbackCode = null): int
