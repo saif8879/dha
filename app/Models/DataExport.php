@@ -12,16 +12,16 @@ class DataExport extends Model
 
     protected $table = 'data_exports';
 
-    public $timestamps = false;
-
     protected $fillable = [
         'public_id',
         'business_id',
         'requested_by',
         'export_type',
+        'scope',
         'filters',
         'status',
         'file_path',
+        'failure_reason',
         'expires_at',
         'started_at',
         'completed_at',
@@ -33,6 +33,9 @@ class DataExport extends Model
             'business_id' => 'integer',
             'requested_by' => 'integer',
             'filters' => 'array',
+            'expires_at' => 'datetime',
+            'started_at' => 'datetime',
+            'completed_at' => 'datetime',
         ];
     }
 

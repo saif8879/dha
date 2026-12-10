@@ -12,17 +12,18 @@ class AccountDeletionRequest extends Model
 
     protected $table = 'account_deletion_requests';
 
-    public $timestamps = false;
-
     protected $fillable = [
+        'public_id',
         'user_id',
         'business_id',
+        'scope',
         'reason',
         'status',
         'requested_at',
         'scheduled_deletion_at',
         'cancelled_at',
         'completed_at',
+        'failure_reason',
         'processed_by',
     ];
 
@@ -32,7 +33,16 @@ class AccountDeletionRequest extends Model
             'user_id' => 'integer',
             'business_id' => 'integer',
             'processed_by' => 'integer',
+            'requested_at' => 'datetime',
+            'scheduled_deletion_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+            'completed_at' => 'datetime',
         ];
+    }
+
+    public function getRouteKeyName(): string
+    {
+        return 'public_id';
     }
 
     public function user(): BelongsTo
