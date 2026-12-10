@@ -10,7 +10,6 @@ use App\Services\Privacy\DataExportService;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -116,18 +115,8 @@ class AccountController extends Controller
     {
         abort_unless(URL::hasValidRelativeSignature($request), 403, 'This download link is not valid or has expired. Open the export again to get a new link.');
 
-        $export = DataExport::query()->where('public_id', (string) $request->route('export'))->first();
-        abort_unless(
-            $this->exports->isDownloadable($export) && Storage::disk(DataExportService::DISK)->exists($export->file_path),
-            404,
-            'This data export is no longer available.'
-        );
-        $this->exports->audit((int) $export->requested_by, 'data_export.downloaded', $export);
-
-        return Storage::disk(DataExportService::DISK)->download(
-            $export->file_path,
-            'dhanode-data-export-'.$export->completed_at->format('Y-m-d').'.zip',
-            ['Content-Type' => 'application/zip', 'Cache-Control' => 'no-store, private', 'X-Content-Type-Options' => 'nosniff']
+        return $this->exports->downloadResponse(
+            DataExport::query()->where('public_id', (string) $request->route('export'))->first()
         );
     }
 

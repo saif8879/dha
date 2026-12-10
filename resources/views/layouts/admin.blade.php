@@ -408,6 +408,7 @@
                         <li><a class="dropdown-item" href="/admin/authentication/notification-preferences"><i
                                     class="bi bi-bell me-2"></i> Notifications @if(($webUnreadNotificationCount ?? 0) > 0)<span class="badge bg-danger ms-2">{{ $webUnreadNotificationCount }}</span>@endif</a></li>
                         <li><a class="dropdown-item" href="{{ route('admin.authentication.display-preferences') }}"><i class="bi bi-translate me-2"></i> Language & Layout</a></li>
+                        <li><a class="dropdown-item" href="{{ route('admin.integrations-system.privacy-data-controls') }}"><i class="bi bi-shield-check me-2"></i> Privacy & My Data</a></li>
                         <li>
                             <hr class="dropdown-divider">
                         </li>

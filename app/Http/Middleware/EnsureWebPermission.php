@@ -45,6 +45,8 @@ class EnsureWebPermission
             'notifications' => null, 'notification-preferences' => null, 'support-tickets' => null,
             'create-support-ticket' => null, 'ticket-conversation' => null, 'support-attachments' => null,
             'product-training' => null, 'account-deletion-request' => null, 'privacy-data-controls' => null,
+            // A person's own data export (the page lists and sends only the signed-in user's exports).
+            'data-exports' => null,
         ],
     ];
 
