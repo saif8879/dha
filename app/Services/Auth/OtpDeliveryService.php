@@ -53,7 +53,7 @@ class OtpDeliveryService
                 'personalizations' => [['to' => [['email' => $destination]]]],
                 'from' => ['email' => config('mail.from.address'), 'name' => config('mail.from.name')],
                 'subject' => 'Your Dhanode verification code',
-                'content' => [['type' => 'text/plain', 'value' => "{$otp} is the OTP for Dhanode. Please do not share this OTP with anyone. This SMS has been sent from GuestRAR."]],
+                'content' => [['type' => 'text/plain', 'value' => "{$otp} is the OTP for Dhanode. Please do not share this OTP with anyone. This message is from Dhanode."]],
             ]);
 
         if (! $response->successful()) {
