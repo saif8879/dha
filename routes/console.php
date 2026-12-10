@@ -52,3 +52,5 @@ Schedule::call(function (): void {
 
 Schedule::command('platform:retention --execute')->dailyAt('02:30')->when(fn (): bool => (bool) config('launch.retention_enabled'))->withoutOverlapping();
 Schedule::command('media:archive-whatsapp --limit=30')->everyTenMinutes()->withoutOverlapping(120);
+// Erases accounts whose 30-day deletion grace period is over; also retries requests that failed earlier.
+Schedule::command('privacy:process-deletions --retry-failed')->dailyAt('03:15')->when(fn (): bool => (bool) config('privacy.deletion_processing_enabled', true))->withoutOverlapping(360);
