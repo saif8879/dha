@@ -89,7 +89,8 @@ class AccountController extends Controller
             return ApiResponse::error('Idempotency-Key header is required', 'IDEMPOTENCY_KEY_REQUIRED', 422);
         }
 
-        [$export, $created] = $this->exports->request($request->user(), $key);
+        $options = $request->validate(['include_security_log' => 'sometimes|boolean']);
+        [$export, $created] = $this->exports->request($request->user(), $key, (bool) ($options['include_security_log'] ?? false));
 
         return ApiResponse::success(
             ['export' => $this->exports->present($export)],

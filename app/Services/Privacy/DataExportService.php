@@ -87,9 +87,9 @@ class DataExportService
      *
      * @return array{0: DataExport, 1: bool} the export and whether it was created now
      */
-    public function request(User $user, string $idempotencyKey): array
+    public function request(User $user, string $idempotencyKey, bool $includeSecurityLog = false): array
     {
-        [$export, $created] = DB::transaction(function () use ($user, $idempotencyKey) {
+        [$export, $created] = DB::transaction(function () use ($user, $idempotencyKey, $includeSecurityLog) {
             // Lock the user row so two quick requests cannot create two exports.
             DB::table('users')->where('id', $user->id)->lockForUpdate()->first();
             if ($active = $this->activeExport($user)) {
@@ -111,7 +111,11 @@ class DataExportService
                 'export_type' => 'privacy',
                 'scope' => $owned ? 'personal_and_business' : 'personal',
                 // Only a fingerprint of the client's key is kept, to recognise a repeated request.
-                'filters' => ['request_key' => hash('sha256', $idempotencyKey)],
+                'filters' => [
+                    'request_key' => hash('sha256', $idempotencyKey),
+                    // Owner's choice: add the business security log (staff IP addresses). Off unless asked.
+                    'include_security_log' => $owned !== [] && $includeSecurityLog,
+                ],
                 'status' => self::STATUS_QUEUED,
             ]);
             $this->audit((int) $user->id, 'data_export.requested', $export);
@@ -156,7 +160,7 @@ class DataExportService
             if (! File::makeDirectory($workDir, 0700, true)) {
                 throw new RuntimeException('The export work folder could not be created.');
             }
-            $zipPath = $this->builder->build($user, $businesses, $workDir);
+            $zipPath = $this->builder->build($user, $businesses, $workDir, (bool) ($export->filters['include_security_log'] ?? false));
 
             $stream = fopen($zipPath, 'rb');
             try {
@@ -257,6 +261,7 @@ class DataExportService
             'id' => $export->public_id,
             'status' => $overdue ? self::STATUS_EXPIRED : $export->status,
             'scope' => $export->scope,
+            'include_security_log' => (bool) ($export->filters['include_security_log'] ?? false),
             'created_at' => $export->created_at?->toIso8601String(),
             'completed_at' => $export->completed_at?->toIso8601String(),
             'expires_at' => $export->expires_at?->toIso8601String(),

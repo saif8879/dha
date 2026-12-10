@@ -70,7 +70,7 @@ class DataExportTest extends TestCase
         $this->assertSame(26, strlen($id));
         // Safe shape only: no internal ids, no path.
         $this->assertSame(
-            ['id', 'status', 'scope', 'created_at', 'completed_at', 'expires_at', 'failure_reason', 'download_url', 'download_url_expires_at'],
+            ['id', 'status', 'scope', 'include_security_log', 'created_at', 'completed_at', 'expires_at', 'failure_reason', 'download_url', 'download_url_expires_at'],
             array_keys($first->json('data.export'))
         );
 
@@ -391,7 +391,7 @@ class DataExportTest extends TestCase
         $workPath = $this->workPath;
         $this->app->bind(DataExportBuilder::class, fn () => new class extends DataExportBuilder
         {
-            public function build(User $user, array $businesses, string $workDir): string
+            public function build(User $user, array $businesses, string $workDir, bool $includeSecurityLog = false): string
             {
                 file_put_contents($workDir.'/export.zip', 'half a file');
                 Storage::disk('local')->put('privacy-exports/'.basename($workDir).'.zip', 'half a file');
@@ -450,6 +450,39 @@ class DataExportTest extends TestCase
     }
 
     // ---------------------------------------------------------------------------------------
+
+    public function test_owner_chooses_whether_the_business_security_log_is_included(): void
+    {
+        $owner = $this->actingUser(['name' => 'Asha Owner']);
+        $business = $this->makeBusiness($owner, 'Asha Bakery');
+        $folder = 'business-'.$business['public_id'];
+        DB::table('audit_logs')->insert([
+            'business_id' => $business['id'], 'user_id' => $owner->id, 'event' => 'lead.updated',
+            'auditable_type' => 'lead', 'auditable_id' => '1', 'new_values' => json_encode(['note' => self::SECRET.'-changed']),
+            'ip_address' => '203.0.113.77', 'user_agent' => 'StaffPhone', 'created_at' => now(),
+        ]);
+
+        // Off by default.
+        $off = $this->requestExport('key-off')->assertStatus(202)->assertJsonPath('data.export.include_security_log', false)->json('data.export.id');
+        $this->assertArrayNotHasKey("$folder/security/audit_log.csv", $this->zipFiles(DataExport::query()->where('public_id', $off)->first()));
+
+        // On when the owner turns it on: IP address included, changed values never.
+        $on = $this->postJson('/api/v1/data-exports', ['include_security_log' => true], ['Idempotency-Key' => 'key-on'])
+            ->assertStatus(202)->assertJsonPath('data.export.include_security_log', true)->json('data.export.id');
+        $files = $this->zipFiles(DataExport::query()->where('public_id', $on)->first());
+        $this->assertArrayHasKey("$folder/security/audit_log.csv", $files);
+        $this->assertStringContainsString('203.0.113.77', $files["$folder/security/audit_log.csv"]);
+        $this->assertStringContainsString('Asha Owner', $files["$folder/security/audit_log.csv"]);
+        foreach ($files as $content) {
+            $this->assertStringNotContainsString(self::SECRET.'-changed', $content);
+        }
+
+        // A user without a business cannot turn it on.
+        $this->actingUser();
+        $this->postJson('/api/v1/data-exports', ['include_security_log' => true], ['Idempotency-Key' => 'key-plain'])
+            ->assertStatus(202)->assertJsonPath('data.export.include_security_log', false);
+        $this->postJson('/api/v1/data-exports', ['include_security_log' => 'maybe'], ['Idempotency-Key' => 'key-bad'])->assertStatus(422);
+    }
 
     private function requestExport(string $key = 'export-key')
     {

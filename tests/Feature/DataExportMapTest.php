@@ -19,7 +19,7 @@ class DataExportMapTest extends TestCase
 
     public function test_every_table_is_either_exported_or_excluded_with_a_reason(): void
     {
-        $exported = array_column(array_merge(ExportMap::personal(), ExportMap::business()), 'table');
+        $exported = array_column(array_merge(ExportMap::personal(), ExportMap::business(), ExportMap::businessSecurityLog()), 'table');
         $known = array_merge($exported, array_keys(ExportMap::excluded()), array_diff(ErasureMap::platform(), ['users']));
         $missing = array_values(array_diff($this->tables(), $known));
 
@@ -33,7 +33,7 @@ class DataExportMapTest extends TestCase
 
     public function test_every_entry_points_at_real_tables_and_columns(): void
     {
-        foreach (array_merge(ExportMap::personal(), ExportMap::business()) as $path => $entry) {
+        foreach (array_merge(ExportMap::personal(), ExportMap::business(), ExportMap::businessSecurityLog()) as $path => $entry) {
             $this->assertStringEndsWith('.csv', $path);
             $this->assertNotSame('', trim($entry['about'] ?? ''), "$path has no description for the README.");
             $this->assertTrue(Schema::hasTable($entry['table']), "$path: table {$entry['table']} does not exist.");
@@ -66,7 +66,7 @@ class DataExportMapTest extends TestCase
             'youtube_connections' => ['access_token', 'refresh_token'], 'webhook_endpoints' => ['secret_encrypted'],
             'youtube_posts' => ['upload_session'], 'whatsapp_messages' => ['provider_payload'], 'payments' => ['provider_payload'],
         ];
-        foreach (array_merge(ExportMap::personal(), ExportMap::business()) as $path => $entry) {
+        foreach (array_merge(ExportMap::personal(), ExportMap::business(), ExportMap::businessSecurityLog()) as $path => $entry) {
             $columns = $builder->exportableColumns($entry);
             $this->assertNotSame([], $columns, "$path would be empty.");
             foreach ($columns as $column) {

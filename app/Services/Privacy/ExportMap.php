@@ -121,6 +121,24 @@ final class ExportMap
         ];
     }
 
+    /**
+     * Optional (owner's choice, toggle "include_security_log"): the security log of the whole
+     * business, including staff members' IP addresses. Changed values are not included.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function businessSecurityLog(): array
+    {
+        return [
+            'security/audit_log.csv' => [
+                'table' => 'audit_logs', 'column' => 'business_id',
+                'about' => 'Security log of the business: who did what and when, with IP address (included because you turned this on).',
+                'only' => ['id', 'event', 'auditable_type', 'auditable_id', 'url', 'ip_address', 'user_agent', 'created_at'],
+                'lookup' => ['user_name' => ['user_id', 'users', 'name']],
+            ],
+        ];
+    }
+
     /** @return array<string, array<string, mixed>> file path (inside the business folder) => entry, linked by the business id */
     public static function business(): array
     {

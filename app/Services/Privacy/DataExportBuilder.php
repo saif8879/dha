@@ -31,7 +31,7 @@ class DataExportBuilder
      * @param  string  $workDir  an empty private folder; the caller removes it afterwards
      * @return string path of the finished ZIP inside $workDir
      */
-    public function build(User $user, array $businesses, string $workDir): string
+    public function build(User $user, array $businesses, string $workDir, bool $includeSecurityLog = false): string
     {
         $zipPath = $workDir.'/export.zip';
         $zip = new ZipArchive;
@@ -48,7 +48,8 @@ class DataExportBuilder
             foreach ($businesses as $business) {
                 $folder = 'business-'.$business->public_id;
                 $folders[$folder] = (string) $business->name;
-                foreach (ExportMap::business() as $path => $entry) {
+                $entries = ExportMap::business() + ($includeSecurityLog ? ExportMap::businessSecurityLog() : []);
+                foreach ($entries as $path => $entry) {
                     $files[] = $this->addTable($zip, $workDir, $folder.'/'.$path, $entry, (int) $business->id);
                 }
             }
