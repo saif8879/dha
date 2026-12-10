@@ -115,10 +115,20 @@ class BusinessBranchDefaultsTest extends TestCase
             'terms_accepted' => true,
         ])->assertCreated();
 
-        DB::table('otp_requests')->where('destination', $email)
+        // When a mobile number is given, the single registration OTP goes by SMS only
+        // (see OtpDeliveryFlowTest); no email OTP exists, so verify-email must be refused.
+        $start->assertJsonPath('data.otp_delivery.mobile', 'sent')->assertJsonMissingPath('data.otp_delivery.email');
+        $this->assertSame(1, DB::table('otp_requests')->count());
+        $this->assertDatabaseMissing('otp_requests', ['channel' => 'email']);
+        DB::table('otp_requests')->where('destination', '+91'.$mobile)
             ->update(['otp_hash' => Hash::make('123456')]);
 
         $this->postJson('/api/v1/auth/register/verify-email', [
+            'registration_token' => $start->json('data.registration_token'),
+            'otp' => '123456',
+        ])->assertUnprocessable();
+
+        $this->postJson('/api/v1/auth/register/verify-mobile', [
             'registration_token' => $start->json('data.registration_token'),
             'otp' => '123456',
         ])->assertOk()
@@ -129,7 +139,7 @@ class BusinessBranchDefaultsTest extends TestCase
             'email' => $email,
             'mobile' => $mobile,
         ]);
-        $this->assertNotNull(User::where('email', $email)->value('email_verified_at'));
-        $this->assertNull(User::where('email', $email)->value('mobile_verified_at'));
+        $this->assertNotNull(User::where('email', $email)->value('mobile_verified_at'));
+        $this->assertNull(User::where('email', $email)->value('email_verified_at'));
     }
 }
