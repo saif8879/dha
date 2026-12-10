@@ -1,0 +1,5 @@
+@extends('layouts.admin')
+@section('content')
+<x-page-header title="Invoices" subtitle="Tenant-safe invoice downloads" :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Billing'=>'#','Invoices'=>'#']"/>
+<div class="card border-0 shadow-sm"><div class="table-responsive"><table class="table align-middle"><thead><tr><th>Invoice</th><th>Date</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>@forelse($invoices as $i)<tr><td>{{ $i->invoice_number }}</td><td>{{ $i->invoice_date }}</td><td>{{ $i->currency }} {{ number_format($i->total_minor/100,2) }}</td><td>{{ strtoupper($i->status) }}</td><td class="text-end">@if($i->file_path)<a class="btn btn-sm btn-navy" href="{{ route('admin.billing-credits.invoices.download',$i->public_id) }}">Download</a>@else<span class="text-muted">Preparing</span>@endif</td></tr>@empty<tr><td colspan="5" class="text-center text-muted">No invoices yet.</td></tr>@endforelse</tbody></table></div><div class="card-footer">{{ $invoices->links() }}</div></div>
+@endsection

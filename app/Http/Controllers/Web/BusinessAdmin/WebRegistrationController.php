@@ -1,0 +1,147 @@
+<?php
+
+namespace App\Http\Controllers\Web\BusinessAdmin;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Services\Auth\WebAuthenticationService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
+
+class WebRegistrationController extends Controller
+{
+    public function __construct(private readonly WebAuthenticationService $auth) {}
+
+    public function show(Request $request): View
+    {
+        return view('admin.registration-onboarding.registration-start', ['pendingUser' => User::find($request->session()->get('registration_user_id'))]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:150', 'regex:/^[\pL\pM .\'-]+$/u'],
+            'email' => ['nullable', 'email', 'max:190'],
+            'mobile_country_code' => ['nullable', 'regex:/^\+[1-9][0-9]{0,3}$/'],
+            'mobile' => ['nullable', 'regex:/^[0-9]{10}$/'],
+        ]);
+        if (blank($data['email'] ?? null) && blank($data['mobile'] ?? null)) {
+            return back()->withInput()->withErrors(['contact' => 'Enter an email address or mobile number.']);
+        }
+
+        $email = isset($data['email']) ? Str::lower(trim($data['email'])) : null;
+        $mobile = isset($data['mobile']) ? preg_replace('/\D+/', '', $data['mobile']) : null;
+        $existing = User::query()->when($email, fn ($q) => $q->where('email', $email))
+            ->when($mobile, fn ($q) => $email ? $q->orWhere(fn ($qq) => $qq->where('mobile_country_code', $data['mobile_country_code'] ?? '+91')->where('mobile', $mobile)) : $q->where('mobile_country_code', $data['mobile_country_code'] ?? '+91')->where('mobile', $mobile))->first();
+        if ($existing && $existing->status !== 'pending') {
+            return back()->withInput()->withErrors(['email' => 'This account is already registered. Please sign in.']);
+        }
+        $countryCode = $data['mobile_country_code'] ?? '+91';
+        if ($existing) {
+            // SECURITY: a pending registration that already has a verified email or mobile cannot be
+            // restarted with different details by someone else (pending-account takeover).
+            $emailChanged = (string) $existing->email !== (string) $email;
+            $mobileChanged = (filled($existing->mobile) ? $existing->mobile_country_code.$existing->mobile : '')
+                !== (filled($mobile) ? $countryCode.$mobile : '');
+            if (($existing->email_verified_at || $existing->mobile_verified_at) && ($emailChanged || $mobileChanged)) {
+                return back()->withInput()->withErrors(['contact' => 'A registration with these details is already in progress. Use the same email and mobile.']);
+            }
+        }
+        $user = $existing ?: User::create(['public_id' => (string) Str::ulid(), 'name' => $data['name'], 'email' => $email, 'mobile_country_code' => $countryCode, 'mobile' => $mobile, 'timezone' => 'Asia/Kolkata', 'platform_role' => 'user', 'status' => 'pending']);
+        $user->update(['name' => $data['name'], 'email' => $email, 'mobile_country_code' => $countryCode, 'mobile' => $mobile]);
+        DB::table('registration_profiles')->updateOrInsert(['user_id' => $user->id], ['onboarding_step' => 1, 'completed_steps' => json_encode([]), 'created_at' => now(), 'updated_at' => now()]);
+        $request->session()->put('registration_user_id', $user->id);
+        $debug = [];
+        $staticOtp = $this->staticOtp();
+        $channel = $mobile ? 'mobile' : 'email';
+        $destination = $mobile ?: $email;
+        try {
+            $debug[$channel] = $this->auth->requestOtp($user, $channel, $destination, 'registration', $request)['debug_otp'] ?? $staticOtp;
+        } catch (\RuntimeException $e) {
+            if ($staticOtp) {
+                $debug[$channel] = $staticOtp;
+            } else {
+                return back()->withInput()->withErrors(['contact' => $e->getMessage()]);
+            }
+        }
+
+        return redirect()->route('admin.registration-onboarding.verify-email-and-mobile')->with('status', $mobile ? 'Verification code sent to your mobile number.' : 'Verification code sent to your email address.')->with('debug_registration_otps', array_filter($debug));
+    }
+
+    public function verifyForm(Request $request): View|RedirectResponse
+    {
+        $user = User::find($request->session()->get('registration_user_id'));
+        if (! $user) {
+            return redirect()->route('admin.registration-onboarding.registration-start');
+        }
+
+        $otpRequest = DB::table('otp_requests')->where('user_id', $user->id)->where('purpose', 'registration')
+            ->whereNull('verified_at')->latest('id')->first();
+        $otpExpiresIn = $otpRequest?->expires_at ? max(0, now()->diffInSeconds(Carbon::parse($otpRequest->expires_at), false)) : 0;
+        $resendAvailableIn = $otpRequest?->created_at ? max(0, now()->diffInSeconds(
+            Carbon::parse($otpRequest->created_at)->addSeconds((int) config('auth_otp.resend_after_seconds', 60)),
+            false
+        )) : 0;
+
+        return view('admin.registration-onboarding.verify-email-and-mobile', compact('user', 'otpExpiresIn', 'resendAvailableIn'));
+    }
+
+    public function resendOtp(Request $request): RedirectResponse
+    {
+        $user = User::find($request->session()->get('registration_user_id'));
+        if (! $user) {
+            return redirect()->route('admin.registration-onboarding.registration-start')->withErrors(['contact' => 'Registration session expired.']);
+        }
+
+        $data = $request->validate(['channel' => ['required', 'in:email,mobile']]);
+        $destination = $data['channel'] === 'email' ? $user->email : $user->mobile;
+        if (! $destination) {
+            return back()->withErrors(['channel' => 'Selected verification channel is unavailable.']);
+        }
+
+        try {
+            $this->auth->requestOtp($user, $data['channel'], (string) $destination, 'registration', $request);
+        } catch (\RuntimeException $e) {
+            return back()->withErrors(['otp' => $e->getMessage()]);
+        }
+
+        return back()->with('status', 'A new verification code was sent.');
+    }
+
+    public function verify(Request $request): RedirectResponse
+    {
+        $user = User::find($request->session()->get('registration_user_id'));
+        if (! $user) {
+            return redirect()->route('admin.registration-onboarding.registration-start')->withErrors(['contact' => 'Registration session expired.']);
+        }
+        $data = $request->validate(['channel' => ['required', 'in:email,mobile'], 'otp' => ['required', 'digits:6']]);
+        if (($data['channel'] === 'email' && ! $user->email) || ($data['channel'] === 'mobile' && ! $user->mobile)) {
+            return back()->withErrors(['channel' => 'Selected verification channel is unavailable.']);
+        }
+        $verified = $this->auth->verifyOtp($user, 'registration', $data['otp'], $data['channel']);
+
+        if (! $verified) {
+            return back()->withErrors(['otp' => 'Invalid or expired OTP code.']);
+        }
+        $user->forceFill([$data['channel'].'_verified_at' => now()])->save();
+        DB::table('registration_profiles')->where('user_id', $user->id)->update(['onboarding_step' => 3, 'completed_steps' => json_encode(['contact_verification']), 'updated_at' => now()]);
+
+        return redirect()->route('admin.registration-onboarding.organization-setup');
+    }
+
+    private function staticOtp(): ?string
+    {
+        // SECURITY: only with TEMPORARY_LOGIN_OTP_ENABLED=true on a local/testing server.
+        if ($this->auth->testOtpAllowed()) {
+            $code = config('auth_otp.temporary_code');
+
+            return is_string($code) && preg_match('/^\d{6}$/', $code) ? $code : null;
+        }
+
+        return null;
+    }
+}

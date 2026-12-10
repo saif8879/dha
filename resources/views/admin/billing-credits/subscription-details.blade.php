@@ -1,0 +1,5 @@
+@extends('layouts.admin')
+@section('content')
+<x-page-header title="Subscription Details" subtitle="Provider and billing-period status" :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Billing'=>'#','Subscription'=>'#']"/>
+@if($subscription)<div class="card border-0 shadow-sm"><div class="card-body"><dl class="row mb-0"><dt class="col-sm-4">Status</dt><dd class="col-sm-8">{{ strtoupper($subscription->status) }}</dd><dt class="col-sm-4">Provider</dt><dd class="col-sm-8">{{ $subscription->provider ?: 'Not configured' }}</dd><dt class="col-sm-4">Current period</dt><dd class="col-sm-8">{{ $subscription->current_period_start ?: '—' }} to {{ $subscription->current_period_end ?: '—' }}</dd><dt class="col-sm-4">Auto renew</dt><dd class="col-sm-8">{{ filter_var($subscription->auto_renew,FILTER_VALIDATE_BOOLEAN)?'Enabled':'Disabled' }}</dd></dl></div></div>@else<div class="alert alert-info">No subscription record exists for the selected business.</div>@endif
+@endsection

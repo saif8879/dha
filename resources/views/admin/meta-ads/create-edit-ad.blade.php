@@ -1,0 +1,17 @@
+@extends('layouts.admin')
+@section('content')
+<x-page-header title="Creative · Step 3 of 4" subtitle="{{ $campaign->name }}" :breadcrumbs="['Campaigns'=>route('admin.meta-ads.campaign-list'),'Creative'=>'#']" />
+@if($errors->any())<div class="alert alert-danger">{{ implode(' · ',$errors->all()) }}</div>@endif
+<div class="card border-0 shadow-sm"><div class="card-body p-4"><form method="POST" action="{{ route('admin.meta-ads.wizard.creative.store',$campaign->public_id) }}">@csrf
+<div class="row g-3">
+<div class="col-md-6"><label class="form-label">Ad name</label><input class="form-control" name="name" required value="{{ old('name',$creative->name ?? '') }}"></div>
+<div class="col-md-6"><label class="form-label">Connected Facebook Page</label><select class="form-select" name="page_id" required><option value="">Select synced page</option>@foreach($pages as $page)<option value="{{ $page['id'] }}" @selected(old('page_id',json_decode($creative->metadata ?? '{}',true)['page_id'] ?? '')==$page['id'])>{{ $page['name'] }}</option>@endforeach</select></div>
+<div class="col-md-8"><label class="form-label">Headline</label><input class="form-control" name="headline" required value="{{ old('headline',$creative->headline ?? '') }}"></div>
+<div class="col-md-4"><label class="form-label">CTA</label><select class="form-select" name="cta">@foreach(['GET_QUOTE','LEARN_MORE','SIGN_UP','SHOP_NOW'] as $cta)<option @selected(old('cta',$creative->call_to_action ?? '')===$cta)>{{ $cta }}</option>@endforeach</select></div>
+@php($creativeMeta=json_decode($creative->metadata ?? '{}',true))
+<div class="col-md-6"><label class="form-label">Catalog (optional)</label><select class="form-select" name="catalog_id"><option value="">No catalog</option>@foreach($catalogs as $catalog)<option value="{{ $catalog['id'] }}" @selected(old('catalog_id',$creativeMeta['catalog_id'] ?? '')==$catalog['id'])>{{ $catalog['name'] }}</option>@endforeach</select></div>
+<div class="col-md-6"><label class="form-label">Product (optional)</label><select class="form-select" name="product_id"><option value="">No product</option>@foreach($catalogs as $catalog)@foreach(($catalog['products']['data'] ?? []) as $product)<option value="{{ $product['id'] }}" @selected(old('product_id',$creativeMeta['product_id'] ?? '')==$product['id'])>{{ $product['name'] }} · {{ $catalog['name'] }}</option>@endforeach @endforeach</select></div><div class="col-12"><label class="form-label">Primary copy</label><textarea class="form-control" rows="4" name="primary_text" required>{{ old('primary_text',$creative->primary_text ?? '') }}</textarea></div>
+<div class="col-md-6"><label class="form-label">Description</label><input class="form-control" name="description" value="{{ old('description',$creative->description ?? '') }}"></div>
+<div class="col-md-6"><label class="form-label">Destination URL</label><input class="form-control" type="url" name="destination_url" required value="{{ old('destination_url',$creative->destination_url ?? '') }}"></div>
+</div><div class="mt-4"><a class="btn btn-light" href="{{ route('admin.meta-ads.wizard.ad-set',$campaign->public_id) }}">Back</a> <button class="btn btn-primary">Save & review</button></div></form></div></div>
+@endsection

@@ -1,0 +1,8 @@
+@extends('layouts.admin')
+@section('content')
+<x-page-header title="Meta Campaigns" subtitle="Database-backed drafts, provider status and resumable four-step setup." :breadcrumbs="['Meta Ads'=>'#','Campaigns'=>'#']"><x-slot:actions><a href="{{ route('admin.meta-ads.create-edit-campaign') }}" class="btn btn-primary btn-sm">Create Campaign</a></x-slot:actions></x-page-header>
+<div class="card border-0 shadow-sm"><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Campaign</th><th>Synced account</th><th>Budget</th><th>Status</th><th>Provider ID</th><th></th></tr></thead><tbody>
+@forelse($campaigns as $row)<tr><td><strong>{{ $row->name }}</strong><div class="small text-muted">{{ $row->objective }}</div></td><td>{{ $row->ad_account_name ?? '—' }}</td><td>{{ $row->currency }} {{ number_format(((int)$row->daily_budget_minor)/100,2) }}/day</td><td><span class="badge {{ $row->status==='draft'?'bg-warning text-dark':'bg-success' }}">{{ strtoupper($row->status) }}</span></td><td><code>{{ $row->provider_campaign_id ?: 'Not published' }}</code></td><td class="text-end">@if($row->status==='draft')<a class="btn btn-sm btn-outline-primary" href="{{ route('admin.meta-ads.create-edit-campaign',['campaign'=>$row->public_id]) }}">Resume</a>@else<a class="btn btn-sm btn-outline-primary" href="{{ route('admin.meta-ads.wizard.review',$row->public_id) }}">View</a>@endif</td></tr>
+@empty<tr><td colspan="6" class="text-center p-5 text-muted">No campaigns yet.</td></tr>@endforelse
+</tbody></table></div><div class="card-footer">{{ $campaigns->links() }}</div></div>
+@endsection

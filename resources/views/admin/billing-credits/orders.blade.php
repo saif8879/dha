@@ -1,0 +1,5 @@
+@extends('layouts.admin')
+@section('content')
+<x-page-header title="Orders" subtitle="Subscription and credit-pack payment lifecycle" :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Billing'=>'#','Orders'=>'#']"/>
+<div class="card border-0 shadow-sm"><div class="table-responsive"><table class="table align-middle"><thead><tr><th>Order</th><th>Type</th><th>Amount</th><th>Date</th><th>Status</th></tr></thead><tbody>@forelse($orders as $o)<tr><td>{{ $o->order_number }}</td><td>{{ Illuminate\Support\Str::headline($o->order_type) }}</td><td>{{ $o->currency }} {{ number_format($o->total_minor/100,2) }}</td><td>{{ $o->created_at }}</td><td><span class="badge bg-{{ $o->status==='paid'?'success':($o->status==='failed'?'danger':'warning') }}">{{ strtoupper($o->status) }}</span></td></tr>@empty<tr><td colspan="5" class="text-center text-muted">No orders yet.</td></tr>@endforelse</tbody></table></div><div class="card-footer">{{ $orders->links() }}</div></div>
+@endsection

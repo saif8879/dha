@@ -1,0 +1,121 @@
+<?php
+
+return [
+
+    'sendgrid' => ['key' => env('SENDGRID_API_KEY')],
+    'hspsms' => [
+        'url' => env('HSPSMS_URL', 'https://sms.hspsms.com/sendSMS'),
+        'username' => env('HSPSMS_USERNAME'),
+        'api_key' => env('HSPSMS_API_KEY'),
+        'sender' => env('HSPSMS_SENDER', 'DHANOD'),
+        'type' => env('HSPSMS_TYPE', 'TRANS'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Third Party Services
+    |--------------------------------------------------------------------------
+    |
+    | This file is for storing the credentials for third party services such
+    | as Resend, Postmark, AWS, and more. This file provides the de facto
+    | location for this type of information, allowing packages to have
+    | a conventional file to locate the various service credentials.
+    |
+    */
+
+    'postmark' => [
+        'key' => env('POSTMARK_API_KEY'),
+    ],
+
+    'resend' => [
+        'key' => env('RESEND_API_KEY'),
+    ],
+
+    'ses' => [
+        'key' => env('AWS_ACCESS_KEY_ID'),
+        'secret' => env('AWS_SECRET_ACCESS_KEY'),
+        'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
+    ],
+
+    'slack' => [
+        'notifications' => [
+            'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
+            'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
+        ],
+    ],
+
+    'whatsapp' => ['enabled' => (bool) env('WHATSAPP_ACCESS_TOKEN'), 'access_token' => env('WHATSAPP_ACCESS_TOKEN'), 'webhook_secret' => env('WHATSAPP_WEBHOOK_SECRET')],
+    'meta' => [
+        'enabled' => (bool) ((env('META_APP_ID') ?: env('FACEBOOK_APP_ID')) && (env('META_APP_SECRET') ?: env('FACEBOOK_APP_SECRET'))),
+        'app_id' => env('META_APP_ID') ?: env('FACEBOOK_APP_ID'),
+        'app_secret' => env('META_APP_SECRET') ?: env('FACEBOOK_APP_SECRET'),
+        'access_token' => env('META_ACCESS_TOKEN'),
+        'graph_version' => env('META_GRAPH_VERSION', 'v23.0'),
+        'redirect_uri' => env('META_REDIRECT_URI') ?: env('FACEBOOK_LEAD_ADS_REDIRECT_URI') ?: rtrim(env('APP_URL', ''), '/').'/api/v1/oauth/meta/callback',
+        'webhook_secret' => env('META_WEBHOOK_SECRET'),
+    ],
+    'payment' => ['enabled' => (bool) env('PAYMENT_PROVIDER_KEY'), 'key' => env('PAYMENT_PROVIDER_KEY'), 'secret' => env('PAYMENT_PROVIDER_SECRET'), 'webhook_secret' => env('PAYMENT_WEBHOOK_SECRET')],
+    'instamojo' => [
+        'enabled' => (bool) ((env('INSTAMOJO_CLIENT_ID') && env('INSTAMOJO_CLIENT_SECRET')) || (env('INSTAMOJO_API_KEY') && env('INSTAMOJO_AUTH_TOKEN'))),
+        'api_version' => env('INSTAMOJO_API_VERSION', 'auto'),
+        'client_id' => env('INSTAMOJO_CLIENT_ID'), 'client_secret' => env('INSTAMOJO_CLIENT_SECRET'),
+        'api_key' => env('INSTAMOJO_API_KEY'), 'auth_token' => env('INSTAMOJO_AUTH_TOKEN'),
+        'private_salt' => env('INSTAMOJO_PRIVATE_SALT'),
+        'auth_url' => env('INSTAMOJO_AUTH_URL', 'https://api.instamojo.com/oauth2/token/'),
+        'base_url' => env('INSTAMOJO_BASE_URL', env('INSTAMOJO_CLIENT_ID') ? 'https://api.instamojo.com/v2' : 'https://www.instamojo.com/api/1.1'),
+        'legacy_base_url' => env('INSTAMOJO_LEGACY_BASE_URL', 'https://www.instamojo.com/api/1.1'),
+        'redirect_url' => env('INSTAMOJO_REDIRECT_URL', rtrim(env('APP_URL', ''), '/').'/payments/instamojo/callback'),
+        'webhook_url' => env('INSTAMOJO_WEBHOOK_URL', rtrim(env('APP_URL', ''), '/').'/api/v1/webhooks/payments/instamojo'),
+    ],
+    'ai' => ['enabled' => (bool) (env('OPENAI_API_KEY') ?: env('GEMINI_API_KEY') ?: env('OLLAMA_BASE_URL'))],
+
+    'openai' => ['api_key' => preg_replace('/\\s+/', '', (string) env('OPENAI_API_KEY')), 'base_url' => env('OPENAI_BASE_URL', 'https://api.openai.com/v1'), 'image_quality' => env('OPENAI_IMAGE_QUALITY', 'high')],
+    'gemini' => ['api_key' => env('GEMINI_API_KEY'), 'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta')],
+    'xai' => ['api_key' => env('XAI_API_KEY'), 'base_url' => env('XAI_BASE_URL', 'https://api.x.ai/v1')],
+    'minimax' => ['api_key' => env('MINIMAX_API_KEY'), 'video_credits' => env('MINIMAX_VIDEO_CREDITS')],
+    'seedance' => ['api_key' => env('SEEDANCE_API_KEY'), 'base_url' => env('SEEDANCE_BASE_URL')],
+    'apimart' => [
+        'key' => env('APIMART_API_KEY'),
+        'keys' => [
+            'omni' => env('APIMART_API_KEY_OMNI'),
+            'seedance25' => env('APIMART_API_KEY_SEEDANCE25'),
+            'seedance20' => env('APIMART_API_KEY_SEEDANCE20'),
+            'kling' => env('APIMART_API_KEY_KLING'),
+            'grok' => env('APIMART_API_KEY_GROK'),
+            'minimax' => env('APIMART_API_KEY_MINIMAX'),
+        ],
+        'image_keys' => [
+            'chatgpt25' => env('APIMART_IMAGE_CHATGPT25') ?: env('APIMART_API_KEY_IMAGE_CHATGPT25'),
+            'chatgpt2' => env('APIMART_IMAGE_CHATGPT2') ?: env('APIMART_API_KEY_IMAGE_CHATGPT2'),
+            'nano_banana_pro' => env('APIMART_IMAGE_NANOBANANAPRO') ?: env('APIMART_API_KEY_IMAGE_NANO_BANANA_PRO'),
+            'nano_banana_2' => env('APIMART_IMAGE_NANOBANANA2') ?: env('APIMART_API_KEY_IMAGE_NANO_BANANA_2'),
+            'seedream50pro' => env('APIMART_IMAGE_SEEDREAMPRO5') ?: env('APIMART_API_KEY_IMAGE_SEEDREAM50_PRO'),
+        ],
+        'base_url' => env('APIMART_BASE_URL', 'https://api.apimart.ai'),
+        'video_model' => env('APIMART_VIDEO_MODEL', 'seedance-2.5'),
+        'submit_timeout' => (int) env('APIMART_SUBMIT_TIMEOUT', 180),
+        'image_submit_timeout' => (int) env('APIMART_IMAGE_SUBMIT_TIMEOUT', 180),
+        'image_poll_timeout' => (int) env('APIMART_IMAGE_POLL_TIMEOUT', 240),
+        'image_poll_interval_ms' => (int) env('APIMART_IMAGE_POLL_INTERVAL_MS', 3000),
+    ],
+    'video_post_processing' => [
+        'enabled' => filter_var(env('VIDEO_POST_PROCESSING_ENABLED', true), FILTER_VALIDATE_BOOL),
+        'ffmpeg_binary' => env('FFMPEG_BINARY', 'ffmpeg'),
+        'ffprobe_binary' => env('FFPROBE_BINARY', 'ffprobe'),
+        'timeout' => (int) env('VIDEO_POST_PROCESSING_TIMEOUT', 180),
+    ],
+    'ollama' => ['base_url' => env('OLLAMA_BASE_URL', 'http://127.0.0.1:11434'), 'timeout' => (int) env('OLLAMA_TIMEOUT', 120)],
+    'evolution' => ['enabled' => (bool) env('EVOLUTION_API_KEY'), 'base_url' => env('EVOLUTION_BASE_URL'), 'api_key' => env('EVOLUTION_API_KEY'), 'webhook_secret' => env('EVOLUTION_WEBHOOK_SECRET'), 'delay_ms' => (int) env('EVOLUTION_MESSAGE_DELAY_MS', 800)],
+    'msgking' => [
+        'enabled' => (bool) (env('MSGKING_READ_API_KEY') ?: env('MSGKING_REPLY_API_KEY') ?: env('MSGKING_API_ACCESS_KEY')),
+        'base_url' => env('MSGKING_BASE_URL', 'https://msgkingcloud.com/api/v1'),
+        'access_key' => env('MSGKING_API_ACCESS_KEY') ?: env('MSGKING_READ_API_KEY'),
+        'read_key' => env('MSGKING_READ_API_KEY') ?: env('MSGKING_API_ACCESS_KEY'),
+        'reply_key' => env('MSGKING_REPLY_API_KEY'),
+        'timeout' => (int) env('MSGKING_TIMEOUT', 30),
+        'webhook_secret' => env('MSGKING_WEBHOOK_SECRET'),
+        'webhook_tolerance' => (int) env('MSGKING_WEBHOOK_TOLERANCE', 300),
+        'bulk_per_minute' => (int) env('MSGKING_BULK_PER_MINUTE', 30),
+        'allowed_waba_ids' => array_values(array_filter(array_map('trim', explode(',', (string) env('MSGKING_ALLOWED_WABA_IDS', ''))))),
+    ],
+];

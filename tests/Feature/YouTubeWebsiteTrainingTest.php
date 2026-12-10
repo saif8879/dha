@@ -1,0 +1,223 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\ImportWebsiteKnowledge;
+use App\Jobs\PublishYouTubeVideo;
+use App\Models\AiGeneration;
+use App\Models\AiModel;
+use App\Models\Business;
+use App\Models\BusinessAiSetting;
+use App\Models\BusinessTrainingSession;
+use App\Models\ContentProject;
+use App\Models\ContentPrompt;
+use App\Models\GeneratedAsset;
+use App\Models\User;
+use App\Models\YouTubeConnection;
+use App\Models\YouTubePost;
+use App\Services\AI\PublicWebsiteReader;
+use App\Services\AI\TrainingLanguagePreference;
+use App\Services\YouTube\YouTubePublisher;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class YouTubeWebsiteTrainingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        Http::preventStrayRequests();
+    }
+
+    private function tenant(): array
+    {
+        $user = User::create(['public_id' => (string) Str::ulid(), 'name' => 'Publishing Owner', 'email' => Str::random(8).'@example.test', 'mobile_country_code' => '+91', 'timezone' => 'Asia/Kolkata', 'platform_role' => 'user', 'status' => 'active']);
+        $id = DB::table('businesses')->insertGetId(['public_id' => (string) Str::ulid(), 'owner_user_id' => $user->id, 'category_id' => DB::table('business_categories')->value('id'), 'name' => 'Test Business', 'slug' => Str::random(12), 'default_language_id' => DB::table('languages')->value('id'), 'timezone' => 'Asia/Kolkata', 'currency_code' => 'INR', 'date_format' => 'd-m-Y', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('business_user')->insert(['business_id' => $id, 'user_id' => $user->id, 'role_id' => DB::table('roles')->where('code', 'business_owner')->value('id'), 'employment_status' => 'active', 'joined_at' => now(), 'is_primary' => true]);
+        Sanctum::actingAs($user);
+
+        return [$user, Business::findOrFail($id), '/api/v1/businesses/'.DB::table('businesses')->where('id', $id)->value('public_id')];
+    }
+
+    private function connection(User $user, Business $b): YouTubeConnection
+    {
+        return YouTubeConnection::create(['business_id' => $b->id, 'user_id' => $user->id, 'channel_id' => 'UCtest', 'channel_title' => 'My channel', 'access_token' => 'secret-access', 'refresh_token' => 'secret-refresh', 'expires_at' => now()->addHour(), 'status' => 'connected']);
+    }
+
+    private function asset(Business $b): GeneratedAsset
+    {
+        $model = AiModel::firstOrFail();
+        $project = ContentProject::create(['public_id' => (string) Str::ulid(), 'business_id' => $b->id, 'created_by' => $b->owner_user_id, 'status' => 'completed']);
+        $prompt = ContentPrompt::create(['content_project_id' => $project->id, 'prompt' => 'Original video', 'created_by' => $b->owner_user_id]);
+        $generation = AiGeneration::create(['public_id' => (string) Str::ulid(), 'business_id' => $b->id, 'user_id' => $b->owner_user_id, 'provider_id' => $model->provider_id, 'model_id' => $model->id, 'generation_type' => 'marketing_video', 'status' => 'completed']);
+
+        return GeneratedAsset::create(['public_id' => (string) Str::ulid(), 'business_id' => $b->id, 'content_project_id' => $project->id, 'content_prompt_id' => $prompt->id, 'asset_type' => 'video', 'provider_id' => $model->provider_id, 'model_id' => $model->id, 'file_path' => 'videos/original.mp4', 'status' => 'ready', 'ai_generation_id' => $generation->id]);
+    }
+
+    public function test_website_extraction_preserves_text_and_removes_page_chrome(): void
+    {
+        $page = (new PublicWebsiteReader)->extract('<html><head><title>Products</title><script>hidden</script></head><body><nav>Menu</nav><h1>Our services</h1><p>We provide installation and support from Monday through Saturday.</p><footer>Footer tracking</footer></body></html>', 'https://example.test/services');
+        $this->assertSame('Products', $page['title']);
+        $this->assertStringContainsString('Our services', $page['content']);
+        $this->assertStringNotContainsString('hidden', $page['content']);
+        $this->assertStringNotContainsString('Menu', $page['content']);
+        $this->assertStringNotContainsString('Footer', $page['content']);
+    }
+
+    public function test_private_website_and_unsafe_schemes_are_rejected_without_network(): void
+    {
+        foreach (['http://127.0.0.1', 'http://10.0.0.1', 'http://169.254.169.254', 'file:///etc/passwd', 'https://user:pass@example.com', 'https://example.com:8080'] as $url) {
+            try {
+                (new PublicWebsiteReader)->publicAddress($url);
+                $this->fail('Unsafe URL accepted');
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('url', $e->errors());
+            }
+        }
+        Http::assertNothingSent();
+    }
+
+    public function test_website_import_is_queued_and_requires_approval(): void
+    {
+        [$user, $b, $base] = $this->tenant();
+        Queue::fake();
+        $this->mock(PublicWebsiteReader::class, function ($mock) {
+            $mock->shouldReceive('publicAddress')->once()->andReturn('93.184.216.34');
+        });
+        $source = $this->postJson($base.'/knowledge-sources/website', ['url' => 'https://example.test/services'])->assertStatus(202)->assertJsonPath('data.status', 'queued')->json('data');
+        Queue::assertPushed(ImportWebsiteKnowledge::class);
+        $this->postJson($base.'/knowledge-sources/'.$source['public_id'].'/approve')->assertStatus(422);
+        $reader = \Mockery::mock(PublicWebsiteReader::class);
+        $reader->shouldReceive('read')->once()->andReturn(['title' => 'Our services', 'url' => 'https://example.test/services', 'content' => str_repeat('We provide installation and customer support. ', 8)]);
+        (new ImportWebsiteKnowledge($source['id']))->handle($reader);
+        $this->assertDatabaseHas('knowledge_sources', ['id' => $source['id'], 'status' => 'pending_approval']);
+        $this->assertDatabaseHas('knowledge_documents', ['knowledge_source_id' => $source['id'], 'approval_status' => 'pending']);
+        $this->assertSame(0, DB::table('knowledge_chunks')->where('business_id', $b->id)->count());
+        $embedding = DB::table('ai_models')->where('model_type', 'embedding')->value('id');
+        BusinessAiSetting::create(['business_id' => $b->id, 'branch_id' => null, 'embedding_model_id' => $embedding, 'chat_model_id' => DB::table('ai_models')->where('model_type', 'chat')->value('id')]);
+        $this->postJson($base.'/knowledge-sources/'.$source['public_id'].'/approve')->assertOk()->assertJsonPath('data.status', 'approved');
+        $this->assertGreaterThan(0, DB::table('knowledge_chunks')->where('business_id', $b->id)->count());
+    }
+
+    public function test_language_commands_do_not_misclassify_business_facts(): void
+    {
+        foreach (['Please speak in English' => 'English', 'Hindi me baat karo' => 'Hindi', 'Hinglish mein continue karo' => 'Hinglish', 'हिंदी में बात करो' => 'Hindi'] as $text => $expected) {
+            $this->assertSame($expected, TrainingLanguagePreference::detect($text));
+        }
+        $this->assertNull(TrainingLanguagePreference::detect('Our staff speak Hindi and English to customers.'));
+    }
+
+    public function test_training_language_is_saved_per_session(): void
+    {
+        [$user, $b, $base] = $this->tenant();
+        $session = BusinessTrainingSession::create(['public_id' => (string) Str::ulid(), 'business_id' => $b->id, 'started_by' => $user->id, 'status' => 'in_progress', 'completion_percentage' => 0, 'version' => 1]);
+        $this->putJson($base.'/training-sessions/'.$session->public_id.'/language', ['language' => 'Hinglish'])->assertOk()->assertJsonPath('data.language', 'Hinglish');
+        $this->assertSame('Hinglish', $session->fresh()->conversation_language);
+        $this->assertDatabaseCount('business_training_answers', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_youtube_queue_is_idempotent_and_hides_tokens(): void
+    {
+        [$user, $b, $base] = $this->tenant();
+        Queue::fake();
+        $c = $this->connection($user, $b);
+        $asset = $this->asset($b);
+        $payload = ['asset_id' => $asset->public_id, 'title' => 'Our product', 'privacy_status' => 'private', 'made_for_kids' => false, 'idempotency_key' => 'test-upload-1'];
+        $this->postJson($base.'/youtube/posts', $payload)->assertStatus(202);
+        $this->postJson($base.'/youtube/posts', $payload)->assertOk();
+        $this->assertDatabaseCount('youtube_posts', 1);
+        Queue::assertPushed(PublishYouTubeVideo::class, 1);
+        $result = $this->getJson($base.'/youtube')->assertOk();
+        $this->assertStringNotContainsString('secret-access', $result->getContent());
+        $this->assertNotSame('secret-access', DB::table('youtube_connections')->where('id', $c->id)->value('access_token'));
+    }
+
+    public function test_youtube_rejects_past_schedule_and_other_tenant_asset(): void
+    {
+        [$user, $b, $base] = $this->tenant();
+        Queue::fake();
+        $this->connection($user, $b);
+        $asset = $this->asset($b);
+        $payload = ['asset_id' => $asset->public_id, 'title' => 'Test', 'privacy_status' => 'public', 'made_for_kids' => false, 'idempotency_key' => 'past', 'publish_at' => now()->subMinute()->toIso8601String()];
+        $this->postJson($base.'/youtube/posts', $payload)->assertStatus(422);
+        unset($payload['publish_at']);
+        [$otherUser, $otherBusiness] = $this->tenant();
+        $asset->update(['business_id' => $otherBusiness->id]);
+        Sanctum::actingAs($user);
+        $this->postJson($base.'/youtube/posts', $payload)->assertNotFound();
+        Queue::assertNothingPushed();
+    }
+
+    public function test_youtube_upload_sends_original_bytes_and_private_publish_at(): void
+    {
+        [$user, $b] = $this->tenant();
+        Storage::fake('public');
+        Storage::disk('public')->put('videos/original.mp4', 'original-video-bytes');
+        $c = $this->connection($user, $b);
+        $asset = $this->asset($b);
+        $p = YouTubePost::create(['public_id' => (string) Str::ulid(), 'business_id' => $b->id, 'user_id' => $user->id, 'connection_id' => $c->id, 'asset_id' => $asset->id, 'channel_id' => $c->channel_id, 'idempotency_key' => 'original', 'title' => 'My video', 'description' => '', 'privacy_status' => 'public', 'made_for_kids' => false, 'publish_at' => now()->addDay()]);
+        Http::fake(['https://www.googleapis.com/upload/*' => Http::response([], 200, ['Location' => 'https://www.googleapis.com/resumable/test']), 'https://www.googleapis.com/resumable/test' => Http::response(['id' => 'yt123', 'status' => ['privacyStatus' => 'private', 'publishAt' => now()->addDay()->toIso8601String()]])]);
+        app(YouTubePublisher::class)->upload($p, $c);
+        Http::assertSent(fn ($r) => $r->method() === 'POST' && $r['status']['privacyStatus'] === 'private' && ! empty($r['status']['publishAt']) && $r['status']['containsSyntheticMedia'] === true);
+        Http::assertSent(fn ($r) => $r->method() === 'PUT' && $r->body() === 'original-video-bytes');
+        $this->assertSame('scheduled', $p->fresh()->status);
+    }
+
+    public function test_retry_reconciles_completed_upload_instead_of_creating_duplicate(): void
+    {
+        [$user, $b] = $this->tenant();
+        Storage::fake('public');
+        Storage::disk('public')->put('videos/original.mp4', 'original');
+        $c = $this->connection($user, $b);
+        $asset = $this->asset($b);
+        $p = YouTubePost::create(['public_id' => (string) Str::ulid(), 'business_id' => $b->id, 'user_id' => $user->id, 'connection_id' => $c->id, 'asset_id' => $asset->id, 'channel_id' => $c->channel_id, 'idempotency_key' => 'retry', 'title' => 'Retry', 'description' => '', 'privacy_status' => 'private', 'made_for_kids' => false, 'upload_session' => 'https://www.googleapis.com/resumable/test']);
+        Http::fake(['https://www.googleapis.com/resumable/test' => Http::response(['id' => 'already-created', 'status' => ['privacyStatus' => 'private']])]);
+        app(YouTubePublisher::class)->upload($p, $c);
+        Http::assertSentCount(1);
+        Http::assertNotSent(fn ($r) => $r->method() === 'POST');
+        $this->assertSame('already-created', $p->fresh()->youtube_video_id);
+    }
+
+    public function test_expired_oauth_state_does_not_exchange_code(): void
+    {
+        $this->get('/api/v1/youtube/callback?state='.str_repeat('a', 64).'&code=not-a-real-code')->assertStatus(410);
+        Http::assertNothingSent();
+    }
+
+    public function test_schedule_preserves_absolute_time_from_app_utc_request(): void
+    {
+        [$user, $b, $base] = $this->tenant();
+        Queue::fake();
+        $this->connection($user, $b);
+        $asset = $this->asset($b);
+        $when = now()->addDay()->utc()->startOfMinute();
+        $this->postJson($base.'/youtube/posts', ['asset_id' => $asset->public_id, 'title' => 'Scheduled', 'privacy_status' => 'public', 'made_for_kids' => false, 'idempotency_key' => 'timezone', 'publish_at' => $when->toIso8601String()])->assertStatus(202);
+        $this->assertSame($when->timestamp, YouTubePost::firstOrFail()->publish_at->timestamp);
+    }
+
+    public function test_oauth_requires_upload_permission_and_state_is_single_use(): void
+    {
+        [$user, $b, $base] = $this->tenant();
+        config(['youtube.client_id' => 'test-client', 'youtube.client_secret' => 'test-secret']);
+        $url = $this->postJson($base.'/youtube/connect')->assertOk()->json('data.url');
+        parse_str(parse_url($url, PHP_URL_QUERY), $query);
+        Http::fake(['https://oauth2.googleapis.com/token' => Http::response(['access_token' => 'test', 'scope' => 'https://www.googleapis.com/auth/youtube.readonly'])]);
+        $callback = '/api/v1/youtube/callback?state='.$query['state'].'&code=test';
+        $this->get($callback)->assertStatus(422);
+        $this->get($callback)->assertStatus(410);
+        $this->assertDatabaseCount('youtube_connections', 0);
+        Http::assertSentCount(1);
+    }
+}

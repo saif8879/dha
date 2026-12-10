@@ -1,0 +1,658 @@
+<?php
+
+use App\Http\Controllers\Api\V1\MarketingController;
+use App\Http\Controllers\EmployeeInvitationController;
+use App\Http\Controllers\Web\Admin\AuthController as PlatformAdminAuthController;
+use App\Http\Controllers\Web\Admin\AuthenticationSecurityController;
+use App\Http\Controllers\Web\Admin\BrandAmbassadorController as PlatformAdminBrandAmbassadorController;
+use App\Http\Controllers\Web\Admin\BrandKitController as PlatformAdminBrandKitController;
+use App\Http\Controllers\Web\Admin\CreativeCollectionController as PlatformAdminCreativeCollectionController;
+// Web Controllers for Business Admin
+use App\Http\Controllers\Web\Admin\BusinessController as PlatformAdminBusinessController;
+use App\Http\Controllers\Web\Admin\DashboardController as PlatformAdminDashboardController;
+use App\Http\Controllers\Web\Admin\InvoiceController as PlatformAdminInvoiceController;
+use App\Http\Controllers\Web\Admin\LeadController as PlatformAdminLeadController;
+use App\Http\Controllers\Web\Admin\MobileNavigationController;
+use App\Http\Controllers\Web\Admin\OperationsController as PlatformAdminOperationsController;
+use App\Http\Controllers\Web\Admin\OrderController as PlatformAdminOrderController;
+use App\Http\Controllers\Web\Admin\PlanController as PlatformAdminPlanController;
+use App\Http\Controllers\Web\Admin\ReportController as PlatformAdminReportController;
+use App\Http\Controllers\Web\Admin\RoleController as PlatformAdminRoleController;
+use App\Http\Controllers\Web\Admin\TenantGovernanceController;
+use App\Http\Controllers\Web\Admin\TrainingDemoController;
+use App\Http\Controllers\Web\Admin\UserController as PlatformAdminUserController;
+use App\Http\Controllers\Web\Admin\WebParityAuditController;
+use App\Http\Controllers\Web\Admin\WhatsappController as PlatformAdminWhatsappController;
+use App\Http\Controllers\Web\BusinessAdmin\AiContentController;
+use App\Http\Controllers\Web\BusinessAdmin\AiTrainingController;
+use App\Http\Controllers\Web\BusinessAdmin\AuthenticationController;
+use App\Http\Controllers\Web\BusinessAdmin\AuthenticationController as BusinessAuthenticationController;
+use App\Http\Controllers\Web\BusinessAdmin\BillingCreditsController;
+use App\Http\Controllers\Web\BusinessAdmin\BranchesController;
+use App\Http\Controllers\Web\BusinessAdmin\BrandAmbassadorMarketplaceController;
+use App\Http\Controllers\Web\BusinessAdmin\BusinessSetupController;
+use App\Http\Controllers\Web\BusinessAdmin\CustomersController;
+use App\Http\Controllers\Web\BusinessAdmin\DashboardController;
+use App\Http\Controllers\Web\BusinessAdmin\FeedbackReEngagementController;
+use App\Http\Controllers\Web\BusinessAdmin\ImageGenerationController;
+// Web Controllers for Super Admin
+use App\Http\Controllers\Web\BusinessAdmin\IntegrationsSystemController;
+use App\Http\Controllers\Web\BusinessAdmin\KnowledgeCommerceController;
+use App\Http\Controllers\Web\BusinessAdmin\LeadsController;
+use App\Http\Controllers\Web\BusinessAdmin\MetaAdsController;
+use App\Http\Controllers\Web\BusinessAdmin\MetaCampaignWizardController;
+use App\Http\Controllers\Web\BusinessAdmin\MsgKingController;
+use App\Http\Controllers\Web\BusinessAdmin\RegistrationOnboardingController;
+use App\Http\Controllers\Web\BusinessAdmin\TeamAccessController;
+use App\Http\Controllers\Web\BusinessAdmin\VideoGenerationController;
+use App\Http\Controllers\Web\BusinessAdmin\WebRegistrationController;
+use App\Http\Controllers\Web\BusinessAdmin\WhatsappController;
+use App\Http\Controllers\Web\SuperAdmin\AiPlatformController;
+use App\Http\Controllers\Web\SuperAdmin\BusinessManagementController;
+use App\Http\Controllers\Web\SuperAdmin\CreditsController;
+use App\Http\Controllers\Web\SuperAdmin\MastersController;
+use App\Http\Controllers\Web\SuperAdmin\OperationsSupportController;
+use App\Http\Controllers\Web\SuperAdmin\PlansRevenueController;
+use App\Http\Controllers\Web\SuperAdmin\PlatformAccessController;
+use App\Http\Controllers\Web\SuperAdmin\PlatformDashboardController;
+use App\Http\Controllers\Web\SuperAdmin\UserAccessController;
+use App\Http\Controllers\Web\SuperAdmin\WhatsappMetaOpsController;
+use Illuminate\Support\Facades\Route;
+
+Route::view('/payments/instamojo/callback', 'payments.instamojo-return')->name('payments.instamojo.callback');
+
+Route::get('/', function () {
+    return view('welcome');
+});
+
+// Keep the public login entry point stable while the business-admin
+// authentication screens remain namespaced under /admin.
+Route::redirect('/login', '/admin/authentication/login-email-or-mobile')
+    ->name('login');
+
+Route::middleware(['auth', 'web.session', 'business.context', 'web.permission'])->group(function (): void {
+    Route::redirect('/app', '/admin/dashboard/owner-dashboard')->name('user-panel.dashboard');
+    Route::redirect('/dashboard', '/admin/dashboard/owner-dashboard')->name('dashboard');
+    Route::post('/logout', [BusinessAuthenticationController::class, 'logout'])->name('logout');
+    Route::redirect('/settings/profile', '/admin/authentication/profile-security')->name('profile.edit');
+
+    Route::redirect('/whatsapp/connections', '/admin/whatsapp/whatsapp-inbox');
+    Route::redirect('/customers', '/admin/customers/customer-list');
+    Route::redirect('/ai-training', '/admin/ai-training/training-session');
+    Route::redirect('/ai-provider', '/admin/ai-training/ai-provider-settings');
+    Route::redirect('/sales/leads', '/admin/leads/lead-list');
+    Route::redirect('/sales/pipeline', '/admin/leads/pipeline-kanban');
+    Route::redirect('/catalog', '/admin/ai-content/content-projects');
+    Route::redirect('/marketing/library', '/admin/ai-content/generated-assets');
+    Route::redirect('/marketing/videos', '/admin/ai-content/video-generation');
+    Route::redirect('/marketing/meta-ads', '/admin/meta-ads/campaign-list');
+    Route::redirect('/employees', '/admin/team-access/employee-list');
+    Route::redirect('/credits', '/admin/billing-credits/credit-wallet');
+    Route::redirect('/integrations', '/admin/integrations-system/integration-connections');
+});
+Route::get('/integrations/facebook-lead-ads/callback', [MarketingController::class, 'metaOAuthRedirect'])
+    ->name('meta.oauth.compatibility-callback');
+
+// Dedicated platform administration. These routes intentionally use web
+// controllers and server-rendered Blade views, never the mobile API controllers.
+Route::prefix('admin')->name('platform-admin.')->group(function (): void {
+    Route::get('login', [PlatformAdminAuthController::class, 'create'])->name('login');
+    Route::post('login', [PlatformAdminAuthController::class, 'store'])->middleware('throttle:8,1')->name('login.store');
+    Route::middleware('super-admin')->group(function (): void {
+        Route::get('training-demo-timing', [TrainingDemoController::class, 'index'])->name('training-demo.index');
+        Route::post('training-demo-timing', [TrainingDemoController::class, 'update'])->name('training-demo.update');
+        Route::get('mobile-navigation', [MobileNavigationController::class, 'index'])->name('mobile-navigation.index');
+        Route::post('mobile-navigation', [MobileNavigationController::class, 'store'])->name('mobile-navigation.store');
+        Route::put('mobile-navigation/{item}', [MobileNavigationController::class, 'update'])->name('mobile-navigation.update');
+        Route::get('/', fn () => redirect()->route('platform-admin.dashboard'))->name('home');
+        Route::get('dashboard', [PlatformAdminDashboardController::class, 'index'])->name('dashboard');
+        Route::get('businesses', [PlatformAdminBusinessController::class, 'index'])->name('businesses.index');
+        Route::get('branches', [PlatformAdminBusinessController::class, 'branches'])->name('branches.index');
+        Route::get('branches/{branch}', [PlatformAdminBusinessController::class, 'branchShow'])
+            ->where('branch', '[0-9]+|[0-9A-HJKMNP-TV-Z]{26}')
+            ->name('branches.show');
+        Route::get('branches/{branch}/employees', [PlatformAdminBusinessController::class, 'branchEmployees'])
+            ->where('branch', '[0-9]+|[0-9A-HJKMNP-TV-Z]{26}')
+            ->name('branches.employees');
+        Route::get('businesses/{business}', [PlatformAdminBusinessController::class, 'show'])->name('businesses.show');
+        Route::patch('businesses/{business}/status', [PlatformAdminBusinessController::class, 'status'])->name('businesses.status');
+        Route::get('users', [PlatformAdminUserController::class, 'index'])->name('users.index');
+        Route::get('users/{user}', [PlatformAdminUserController::class, 'show'])->name('users.show');
+        Route::patch('users/{user}/status', [PlatformAdminUserController::class, 'status'])->name('users.status');
+        Route::get('leads', [PlatformAdminLeadController::class, 'index'])->name('leads.index');
+        Route::get('leads/{lead}', [PlatformAdminLeadController::class, 'show'])->where('lead', '[0-9]+|[0-9A-HJKMNP-TV-Z]{26}')->name('leads.show');
+        Route::post('leads/{lead}/remarks', [PlatformAdminLeadController::class, 'storeRemark'])->where('lead', '[0-9]+|[0-9A-HJKMNP-TV-Z]{26}')->name('leads.remarks.store');
+        Route::get('reports', [PlatformAdminReportController::class, 'index'])->name('reports.index');
+        Route::get('reports/source-wise', [PlatformAdminReportController::class, 'sourceWise'])->name('reports.source-wise');
+        Route::get('reports/pipeline-status', [PlatformAdminReportController::class, 'pipelineStatus'])->name('reports.pipeline-status');
+        Route::get('reports/business-breakdown', [PlatformAdminReportController::class, 'businessBreakdown'])->name('reports.business-breakdown');
+        Route::get('reports/acquisition-trends', [PlatformAdminReportController::class, 'acquisitionTrends'])->name('reports.acquisition-trends');
+        Route::get('reports/export', [PlatformAdminReportController::class, 'export'])->name('reports.export');
+        Route::get('whatsapp-accounts', [PlatformAdminWhatsappController::class, 'index'])->name('whatsapp.index');
+        Route::get('whatsapp-accounts/{account}', [PlatformAdminWhatsappController::class, 'show'])->name('whatsapp.show');
+        Route::get('roles', [PlatformAdminRoleController::class, 'index'])->name('roles.index');
+        Route::post('roles', [PlatformAdminRoleController::class, 'store'])->name('roles.store');
+        Route::put('roles/{role}/system-permissions', [PlatformAdminRoleController::class, 'updateSystemPermissions'])->name('roles.system-permissions.update');
+        Route::get('ai-operations', [PlatformAdminOperationsController::class, 'ai'])->name('ai');
+        Route::get('ai-requests', [PlatformAdminOperationsController::class, 'aiRequests'])->name('ai-requests.index');
+        Route::get('ai-requests/{id}', [PlatformAdminOperationsController::class, 'aiRequestShow'])->name('ai-requests.show');
+        Route::delete('ai-requests/{id}', [PlatformAdminOperationsController::class, 'aiRequestDestroy'])->name('ai-requests.destroy');
+        Route::get('generation-control', [PlatformAdminOperationsController::class, 'generationControl'])->name('generation-control');
+        Route::patch('generation-control/models/{model}', [PlatformAdminOperationsController::class, 'updateGenerationModel'])->name('generation-control.models.update');
+        Route::get('brand-ambassadors', [PlatformAdminBrandAmbassadorController::class, 'index'])->name('brand-ambassadors.index');
+        Route::get('brand-ambassadors/create', [PlatformAdminBrandAmbassadorController::class, 'create'])->name('brand-ambassadors.create');
+        Route::post('brand-ambassadors', [PlatformAdminBrandAmbassadorController::class, 'store'])->name('brand-ambassadors.store');
+        Route::get('brand-ambassadors/{ambassador}', [PlatformAdminBrandAmbassadorController::class, 'show'])->name('brand-ambassadors.show');
+        Route::get('brand-ambassadors/{ambassador}/edit', [PlatformAdminBrandAmbassadorController::class, 'edit'])->name('brand-ambassadors.edit');
+        Route::put('brand-ambassadors/{ambassador}', [PlatformAdminBrandAmbassadorController::class, 'update'])->name('brand-ambassadors.update');
+        Route::delete('brand-ambassadors/{ambassador}', [PlatformAdminBrandAmbassadorController::class, 'destroy'])->name('brand-ambassadors.destroy');
+        Route::get('brand-kits', [PlatformAdminBrandKitController::class, 'index'])->name('brand-kits.index');
+        Route::get('brand-kits/create', [PlatformAdminBrandKitController::class, 'create'])->name('brand-kits.create');
+        Route::post('brand-kits', [PlatformAdminBrandKitController::class, 'store'])->name('brand-kits.store');
+        Route::get('brand-kits/{brandKit}', [PlatformAdminBrandKitController::class, 'show'])->name('brand-kits.show');
+        Route::get('brand-kits/{brandKit}/edit', [PlatformAdminBrandKitController::class, 'edit'])->name('brand-kits.edit');
+        Route::put('brand-kits/{brandKit}', [PlatformAdminBrandKitController::class, 'update'])->name('brand-kits.update');
+        Route::delete('brand-kits/{brandKit}', [PlatformAdminBrandKitController::class, 'destroy'])->name('brand-kits.destroy');
+        Route::get('creative-collections', [PlatformAdminCreativeCollectionController::class, 'index'])->name('creative-collections.index');
+        Route::get('creative-collections/create', [PlatformAdminCreativeCollectionController::class, 'create'])->name('creative-collections.create');
+        Route::post('creative-collections', [PlatformAdminCreativeCollectionController::class, 'store'])->name('creative-collections.store');
+        Route::get('creative-collections/{id}/download', [PlatformAdminCreativeCollectionController::class, 'download'])->name('creative-collections.download');
+        Route::get('creative-collections/{id}/edit', [PlatformAdminCreativeCollectionController::class, 'edit'])->name('creative-collections.edit');
+        Route::put('creative-collections/{id}', [PlatformAdminCreativeCollectionController::class, 'update'])->name('creative-collections.update');
+        Route::delete('creative-collections/{id}', [PlatformAdminCreativeCollectionController::class, 'destroy'])->name('creative-collections.destroy');
+        Route::get('credits', [PlatformAdminOperationsController::class, 'credits'])->name('credits');
+        Route::get('orders', [PlatformAdminOrderController::class, 'index'])->name('orders.index');
+        Route::get('orders/{order}', [PlatformAdminOrderController::class, 'show'])->name('orders.show');
+        Route::get('invoices', [PlatformAdminInvoiceController::class, 'index'])->name('invoices.index');
+        Route::post('invoices/generate/{payment}', [PlatformAdminInvoiceController::class, 'generate'])->name('invoices.generate');
+        Route::get('invoices/{invoice}', [PlatformAdminInvoiceController::class, 'show'])->name('invoices.show');
+        Route::get('invoices/{invoice}/download', [PlatformAdminInvoiceController::class, 'download'])->name('invoices.download');
+        Route::get('invoices/{invoice}/preview', [PlatformAdminInvoiceController::class, 'previewPdf'])->name('invoices.preview');
+        Route::get('plans', [PlatformAdminPlanController::class, 'index'])->name('plans.index');
+        Route::get('plans/{plan}', [PlatformAdminPlanController::class, 'show'])->name('plans.show');
+        Route::get('audit-logs', [PlatformAdminOperationsController::class, 'audit'])->name('audit');
+        Route::get('system-health', [PlatformAdminOperationsController::class, 'health'])->name('health');
+        Route::get('feature-flags', [PlatformAdminOperationsController::class, 'featureFlags'])->name('feature-flags');
+        Route::post('feature-flags', [PlatformAdminOperationsController::class, 'updateFeatureFlag'])->name('feature-flags.update');
+        Route::get('web-parity', [WebParityAuditController::class, 'index'])->name('web-parity.index');
+        Route::get('web-parity/export', [WebParityAuditController::class, 'export'])->name('web-parity.export');
+        Route::get('authentication-security', [AuthenticationSecurityController::class, 'index'])->name('authentication-security.index');
+        Route::get('tenant-governance', [TenantGovernanceController::class, 'index'])->name('tenant-governance.index');
+        Route::get('memberships', [TenantGovernanceController::class, 'memberships'])->name('memberships.index');
+        Route::get('memberships/{id}', [TenantGovernanceController::class, 'membershipShow'])->name('memberships.show');
+        Route::get('invitations', [TenantGovernanceController::class, 'invitations'])->name('invitations.index');
+        Route::get('invitations/{id}', [TenantGovernanceController::class, 'invitationShow'])->name('invitations.show');
+        Route::post('logout', [PlatformAdminAuthController::class, 'destroy'])->name('logout');
+        // SECURITY (second pass): authenticator app (two-factor) for super admins.
+        Route::get('security/two-factor', [\App\Http\Controllers\Web\Admin\TwoFactorController::class, 'show'])->name('security.two-factor');
+        Route::post('security/two-factor', [\App\Http\Controllers\Web\Admin\TwoFactorController::class, 'store'])->middleware('throttle:20,1,platform-2fa')->name('security.two-factor.store');
+        Route::delete('security/two-factor', [\App\Http\Controllers\Web\Admin\TwoFactorController::class, 'destroy'])->middleware('throttle:20,1,platform-2fa')->name('security.two-factor.destroy');
+    });
+});
+
+Route::get('/employee-invitations/{token}', [EmployeeInvitationController::class, 'show'])->name('employee-invitations.show');
+Route::post('/employee-invitations/{token}', [EmployeeInvitationController::class, 'accept'])->middleware('throttle:10,1')->name('employee-invitations.accept');
+Route::view('/employee-invitations-accepted', 'employee-invitations.success')->name('employee-invitations.success');
+// ==========================================
+// BUSINESS ADMIN ROUTE GROUP (/admin)
+// ==========================================
+Route::prefix('admin')->name('admin.')->group(function () {
+
+    // Authentication (001 - 003)
+    Route::get('authentication/login-email-or-mobile', [AuthenticationController::class, 'showLoginForm'])->name('authentication.login-email-or-mobile');
+    Route::post('authentication/login-email-or-mobile', [AuthenticationController::class, 'login'])->middleware('throttle:30,1,web-login');
+
+    Route::get('authentication/otp-verification', [AuthenticationController::class, 'showOtpForm'])->name('authentication.otp-verification');
+    Route::post('authentication/otp-verification', [AuthenticationController::class, 'verifyOtp'])->middleware('throttle:30,1,web-login');
+    Route::post('authentication/otp-verification/resend', [AuthenticationController::class, 'resendOtp'])->middleware('throttle:10,1,web-otp-resend')->name('authentication.otp-verification.resend');
+
+    Route::get('authentication/forgot-recover-access', [AuthenticationController::class, 'showForgotForm'])->name('authentication.forgot-recover-access');
+    Route::post('authentication/forgot-recover-access', [AuthenticationController::class, 'sendRecoveryOtp'])->middleware('throttle:30,1,web-login');
+
+    // Registration & Onboarding (007 - 013)
+    Route::get('registration-onboarding/registration-start', [WebRegistrationController::class, 'show'])->name('registration-onboarding.registration-start');
+    Route::post('registration-onboarding/registration-start', [WebRegistrationController::class, 'store'])->middleware('throttle:30,1,web-register');
+
+    Route::get('registration-onboarding/verify-email-and-mobile', [WebRegistrationController::class, 'verifyForm'])->name('registration-onboarding.verify-email-and-mobile');
+    Route::post('registration-onboarding/verify-email-and-mobile', [WebRegistrationController::class, 'verify'])->middleware('throttle:30,1,web-register');
+    Route::post('registration-onboarding/verify-email-and-mobile/resend', [WebRegistrationController::class, 'resendOtp'])->middleware('throttle:10,1,web-otp-resend')->name('registration-onboarding.verify-email-and-mobile.resend');
+
+    Route::get('registration-onboarding/organization-setup', [RegistrationOnboardingController::class, 'showOrgSetup'])->name('registration-onboarding.organization-setup');
+    Route::post('registration-onboarding/organization-setup', [RegistrationOnboardingController::class, 'processOrgSetup']);
+
+    Route::get('registration-onboarding/customer-source-selection', [RegistrationOnboardingController::class, 'showCustomerSources'])->name('registration-onboarding.customer-source-selection');
+    Route::post('registration-onboarding/customer-source-selection', [RegistrationOnboardingController::class, 'processCustomerSources']);
+
+    Route::get('registration-onboarding/active-dhanode-tools', [RegistrationOnboardingController::class, 'showActiveTools'])->name('registration-onboarding.active-dhanode-tools');
+    Route::post('registration-onboarding/active-dhanode-tools', [RegistrationOnboardingController::class, 'processActiveTools']);
+
+    Route::get('registration-onboarding/discovery-source-company-role', [RegistrationOnboardingController::class, 'showDiscovery'])->name('registration-onboarding.discovery-source-company-role');
+    Route::post('registration-onboarding/discovery-source-company-role', [RegistrationOnboardingController::class, 'processDiscovery']);
+
+    Route::get('registration-onboarding/registration-complete', [RegistrationOnboardingController::class, 'showComplete'])->name('registration-onboarding.registration-complete');
+
+    // Authenticated Business Admin Actions (004-006, 014-064, 088-162)
+    Route::middleware(['auth', 'web.session', 'business.context', 'web.permission'])->group(function (): void {
+        Route::post('authentication/logout', [AuthenticationController::class, 'logout'])->name('authentication.logout');
+        Route::get('authentication/session-device-management', [AuthenticationController::class, 'showSessions'])->name('authentication.session-device-management');
+        Route::post('authentication/session-device-management/{id}/revoke', [AuthenticationController::class, 'revokeSession']);
+
+        Route::get('authentication/profile-security', [AuthenticationController::class, 'showProfile'])->name('authentication.profile-security');
+        Route::post('authentication/profile-security', [AuthenticationController::class, 'updateProfile']);
+        Route::get('authentication/2fa/setup', [AuthenticationController::class, 'setupTwoFactor'])->name('authentication.2fa.setup');
+        Route::post('authentication/2fa/verify', [AuthenticationController::class, 'verifyTwoFactor'])->name('authentication.2fa.verify');
+        Route::delete('authentication/2fa', [AuthenticationController::class, 'disableTwoFactor'])->name('authentication.2fa.disable');
+        Route::get('authentication/2fa/recovery-codes', [AuthenticationController::class, 'recoveryCodes'])->name('authentication.2fa.recovery-codes');
+
+        Route::get('authentication/notification-preferences', [AuthenticationController::class, 'showNotifications'])->name('authentication.notification-preferences');
+        Route::post('authentication/notification-preferences', [AuthenticationController::class, 'updateNotifications']);
+        Route::get('authentication/display-preferences', [AuthenticationController::class, 'showDisplayPreferences'])->name('authentication.display-preferences');
+        Route::post('authentication/display-preferences', [AuthenticationController::class, 'updateDisplayPreferences']);
+
+        // Business Setup (014 - 020)
+        Route::get('business-setup/create-business', [BusinessSetupController::class, 'createBusiness'])->name('business-setup.create-business');
+        Route::post('business-setup/create-business', [BusinessSetupController::class, 'storeBusiness']);
+        Route::get('business-setup/business-profile', [BusinessSetupController::class, 'showProfile'])->name('business-setup.business-profile');
+        Route::post('business-setup/business-profile', [BusinessSetupController::class, 'updateProfile']);
+        Route::get('business-setup/business-address', [BusinessSetupController::class, 'showAddress'])->name('business-setup.business-address');
+        Route::post('business-setup/business-address', [BusinessSetupController::class, 'updateAddress']);
+        Route::get('business-setup/business-social-links', [BusinessSetupController::class, 'showSocialLinks'])->name('business-setup.business-social-links');
+        Route::post('business-setup/business-social-links', [BusinessSetupController::class, 'updateSocialLinks']);
+        Route::get('business-setup/business-working-hours', [BusinessSetupController::class, 'showWorkingHours'])->name('business-setup.business-working-hours');
+        Route::post('business-setup/business-working-hours', [BusinessSetupController::class, 'updateWorkingHours']);
+        Route::get('business-setup/business-settings', [BusinessSetupController::class, 'showSettings'])->name('business-setup.business-settings');
+        Route::post('business-setup/business-settings', [BusinessSetupController::class, 'updateSettings']);
+        Route::get('business-setup/website-auto-fill-scrape-result', [BusinessSetupController::class, 'showScrapeResult'])->name('business-setup.website-auto-fill-scrape-result');
+        Route::get('business-setup/business-switcher', [BusinessSetupController::class, 'showSwitcher'])->name('business-setup.business-switcher');
+        Route::post('business-setup/business-switcher/{id}', [BusinessSetupController::class, 'switchBusiness']);
+
+        // Dashboards (021 - 024)
+        Route::get('dashboard/owner-dashboard', [DashboardController::class, 'showOwnerDashboard'])->name('dashboard.owner-dashboard');
+        Route::get('dashboard/branch-manager-dashboard', [DashboardController::class, 'showBranchManagerDashboard'])->name('dashboard.branch-manager-dashboard');
+        Route::get('dashboard/employee-dashboard', [DashboardController::class, 'showEmployeeDashboard'])->name('dashboard.employee-dashboard');
+        Route::get('dashboard/analytics-drill-down', [DashboardController::class, 'showAnalyticsDrilldown'])->name('dashboard.analytics-drill-down');
+        Route::view('voice-calling', 'admin.voice-calling')->middleware('web.permission:voice.view')->name('voice-calling');
+
+        // Leads Module (025 - 043)
+        Route::get('leads/lead-list', [LeadsController::class, 'index'])->name('leads.lead-list');
+        Route::get('leads/create-lead', [LeadsController::class, 'create'])->name('leads.create-lead');
+        Route::post('leads/create-lead', [LeadsController::class, 'store']);
+        Route::get('leads/lead-details/{id}', [LeadsController::class, 'show'])->name('leads.lead-details');
+        Route::get('leads/edit-lead/{id}', [LeadsController::class, 'edit'])->name('leads.edit-lead');
+        Route::post('leads/edit-lead/{id}', [LeadsController::class, 'update']);
+        Route::post('leads/lead-details/{id}/merge', [LeadsController::class, 'merge'])->name('leads.merge');
+        Route::post('leads/lead-details/{id}/assign', [LeadsController::class, 'assign'])->name('leads.assign');
+        Route::post('leads/lead-details/{id}/remarks', [LeadsController::class, 'addRemark'])->name('leads.remarks.store');
+        Route::post('leads/lead-details/{id}/activities', [LeadsController::class, 'addActivity'])->name('leads.activities.store');
+        Route::post('leads/lead-details/{id}/followups', [\App\Http\Controllers\Web\BusinessAdmin\FollowupController::class, 'store'])->name('leads.followups.store');
+        Route::post('leads/followups/{followup}', [\App\Http\Controllers\Web\BusinessAdmin\FollowupController::class, 'update'])->name('leads.followups.update');
+        Route::post('leads/lead-details/{id}/status', [LeadsController::class, 'changeStatus'])->name('leads.status');
+        Route::get('leads/pipeline-kanban', [LeadsController::class, 'kanban'])->name('leads.pipeline-kanban');
+        Route::get('leads/lead-assignment', [LeadsController::class, 'assignment'])->name('leads.lead-assignment');
+        Route::get('leads/assignment-rules', [LeadsController::class, 'assignmentRules'])->name('leads.assignment-rules');
+        Route::get('leads/lead-activity-timeline/{id}', [LeadsController::class, 'activityTimeline'])->name('leads.lead-activity-timeline');
+        Route::get('leads/lead-remarks/{id}', [LeadsController::class, 'remarks'])->name('leads.lead-remarks');
+        Route::get('leads/follow-up-calendar', [\App\Http\Controllers\Web\BusinessAdmin\FollowupController::class, 'index'])->name('leads.follow-up-calendar');
+        Route::get('leads/create-follow-up', [\App\Http\Controllers\Web\BusinessAdmin\FollowupController::class, 'index'])->name('leads.create-follow-up');
+        Route::get('leads/lead-tags', [LeadsController::class, 'tags'])->name('leads.lead-tags');
+        Route::get('leads/custom-fields', [LeadsController::class, 'customFields'])->name('leads.custom-fields');
+        Route::get('leads/lead-import', [LeadsController::class, 'showImport'])->name('leads.lead-import');
+        Route::get('leads/import-mapping-validation', [LeadsController::class, 'showImportMapping'])->name('leads.import-mapping-validation');
+        Route::get('leads/import-job-result', [LeadsController::class, 'showImportResult'])->name('leads.import-job-result');
+        Route::get('leads/lead-export', [LeadsController::class, 'showExport'])->name('leads.lead-export');
+        Route::get('leads/lost-lead-reason', [LeadsController::class, 'showLostReasons'])->name('leads.lost-lead-reason');
+        // SECURITY (second pass): this changes a lead, so it is POST (needs the CSRF token and the leads update
+        // permission). As a GET link it could be fired from another website and by view-only staff.
+        Route::post('leads/convert-lead-to-customer/{id}', [LeadsController::class, 'convertToCustomer'])->name('leads.convert-lead-to-customer');
+
+        // Customers Module (044 - 051)
+        Route::get('customers/customer-list', [CustomersController::class, 'index'])->name('customers.customer-list');
+        Route::get('customers/customer-details/{id}', [CustomersController::class, 'show'])->name('customers.customer-details');
+        Route::get('customers/create-edit-customer', [CustomersController::class, 'create'])->name('customers.create-edit-customer');
+        Route::post('customers/create-edit-customer', [CustomersController::class, 'store'])->name('customers.store');
+        Route::get('customers/{id}/edit', [CustomersController::class, 'edit'])->name('customers.edit');
+        Route::put('customers/{id}', [CustomersController::class, 'update'])->name('customers.update');
+        Route::delete('customers/{id}', [CustomersController::class, 'destroy'])->name('customers.destroy');
+        Route::get('customers/customer-preferences-consent/{id}', [CustomersController::class, 'preferences'])->name('customers.customer-preferences-consent');
+        Route::post('customers/customer-preferences-consent/{id}', [CustomersController::class, 'updatePreferences'])->name('customers.customer-preferences-consent.update');
+        Route::get('customers/customer-special-dates/{id}', [CustomersController::class, 'specialDates'])->name('customers.customer-special-dates');
+        Route::post('customers/customer-special-dates/{id}', [CustomersController::class, 'storeSpecialDate'])->name('customers.customer-special-dates.store');
+        Route::put('customers/customer-special-dates/{id}/{dateId}', [CustomersController::class, 'updateSpecialDate'])->name('customers.customer-special-dates.update');
+        Route::delete('customers/customer-special-dates/{id}/{dateId}', [CustomersController::class, 'destroySpecialDate'])->name('customers.customer-special-dates.destroy');
+        Route::get('customers/customer-services-history/{id}', [CustomersController::class, 'servicesHistory'])->name('customers.customer-services-history');
+        Route::get('customers/services/{serviceId}/pdf', [CustomersController::class, 'downloadServicePdf'])->name('customers.services.pdf');
+        Route::get('customers/{id}/services-history-pdf', [CustomersController::class, 'downloadServicesSummaryPdf'])->name('customers.services.summary-pdf');
+        Route::get('customers/customer-import-export', [CustomersController::class, 'importExport'])->name('customers.customer-import-export');
+        Route::post('customers/customer-import', [CustomersController::class, 'import'])->name('customers.import');
+        Route::get('customers/customer-export', [CustomersController::class, 'export'])->name('customers.export');
+        Route::get('customers/customer-segments', [CustomersController::class, 'segments'])->name('customers.customer-segments');
+
+        // WhatsApp Module (052 - 064)
+        Route::get('whatsapp/whatsapp-accounts', [WhatsappController::class, 'accounts'])->name('whatsapp.whatsapp-accounts');
+        Route::get('whatsapp/connect-whatsapp-account', [WhatsappController::class, 'connect'])->name('whatsapp.connect-whatsapp-account');
+        Route::post('whatsapp/qr-session', [WhatsappController::class, 'startQrSession'])->name('whatsapp.qr-session');
+        Route::get('whatsapp/qr-session/{instance}/status', [WhatsappController::class, 'qrSessionStatus'])->name('whatsapp.qr-session.status');
+        Route::get('whatsapp/account-health-sync', [WhatsappController::class, 'healthSync'])->name('whatsapp.account-health-sync');
+        Route::get('whatsapp/whatsapp-inbox', [WhatsappController::class, 'inbox'])->name('whatsapp.whatsapp-inbox');
+        Route::post('whatsapp/ai-reply', [WhatsappController::class, 'updateAiReply'])->name('whatsapp.ai-reply');
+        Route::get('whatsapp/unread-count', [WhatsappController::class, 'unreadCount'])->name('whatsapp.unread-count');
+        Route::get('whatsapp/conversations/{conversation}/messages', [WhatsappController::class, 'messages'])->name('whatsapp.messages');
+        Route::post('whatsapp/conversations/{conversation}/messages', [WhatsappController::class, 'sendMessage'])->name('whatsapp.messages.send');
+        Route::post('whatsapp/conversations/{conversation}/read', [WhatsappController::class, 'markRead'])->name('whatsapp.read');
+        Route::get('whatsapp/conversations/{conversation}/messages/{message}/media', [WhatsappController::class, 'media'])->name('whatsapp.media');
+        Route::post('whatsapp/conversations/{conversation}/takeover', [WhatsappController::class, 'takeover'])->name('whatsapp.takeover');
+        Route::post('whatsapp/conversations/{conversation}/release-to-ai', [WhatsappController::class, 'releaseToAi'])->name('whatsapp.release-to-ai');
+        Route::post('whatsapp/accounts/{account}/disconnect', [WhatsappController::class, 'disconnect'])->name('whatsapp.disconnect');
+        Route::get('whatsapp/conversation-details/{id}', [WhatsappController::class, 'conversationDetails'])->name('whatsapp.conversation-details');
+        Route::get('whatsapp/message-composer', [WhatsappController::class, 'composer'])->name('whatsapp.message-composer');
+        Route::get('whatsapp/msgking', [MsgKingController::class, 'index'])->name('whatsapp.msgking');
+        Route::post('whatsapp/msgking/settings', [MsgKingController::class, 'settings'])->name('whatsapp.msgking.settings');
+        Route::post('whatsapp/msgking/send', [MsgKingController::class, 'send'])->name('whatsapp.msgking.send');
+        Route::post('whatsapp/msgking/bulk', [MsgKingController::class, 'bulk'])->name('whatsapp.msgking.bulk');
+        Route::get('whatsapp/msgking/campaigns/{campaign}', [MsgKingController::class, 'campaign'])->name('whatsapp.msgking.campaign');
+        Route::get('whatsapp/msgking/campaigns/{campaign}/export', [MsgKingController::class, 'export'])->name('whatsapp.msgking.campaign.export');
+        Route::get('whatsapp/media-attachments', [WhatsappController::class, 'mediaAttachments'])->name('whatsapp.media-attachments');
+        Route::get('whatsapp/template-list', [WhatsappController::class, 'templates'])->name('whatsapp.template-list');
+        Route::get('whatsapp/create-edit-template', [WhatsappController::class, 'createTemplate'])->name('whatsapp.create-edit-template');
+        Route::get('whatsapp/template-approval-status', [WhatsappController::class, 'templateApprovalStatus'])->name('whatsapp.template-approval-status');
+        Route::get('whatsapp/human-takeover-assignment', [WhatsappController::class, 'humanTakeover'])->name('whatsapp.human-takeover-assignment');
+        Route::get('whatsapp/webhook-event-monitor', [WhatsappController::class, 'webhookMonitor'])->name('whatsapp.webhook-event-monitor');
+        Route::get('whatsapp/whatsapp-automation-rules', [WhatsappController::class, 'automationRules'])->name('whatsapp.whatsapp-automation-rules');
+
+        // Team & Access Module (065 - 077)
+        Route::get('team-access/employee-list', [TeamAccessController::class, 'index'])->name('team-access.employee-list');
+        Route::get('team-access/invite-employee', [TeamAccessController::class, 'invite'])->name('team-access.invite-employee');
+        Route::post('team-access/invite-employee', [TeamAccessController::class, 'sendInvitation']);
+        Route::get('team-access/employee-details/{id}', [TeamAccessController::class, 'show'])->name('team-access.employee-details');
+        Route::get('team-access/edit-employee/{id}', [TeamAccessController::class, 'edit'])->name('team-access.edit-employee');
+        Route::put('team-access/edit-employee/{id}', [TeamAccessController::class, 'update'])->name('team-access.update-employee');
+        Route::get('team-access/departments', [TeamAccessController::class, 'departments'])->name('team-access.departments');
+        Route::get('team-access/roles', [TeamAccessController::class, 'roles'])->name('team-access.roles');
+        Route::get('team-access/roles/create', [TeamAccessController::class, 'createRole'])->name('team-access.roles.create');
+        Route::post('team-access/roles', [TeamAccessController::class, 'storeRole'])->name('team-access.roles.store');
+        Route::get('team-access/role-permissions/{id}', [TeamAccessController::class, 'rolePermissions'])->name('team-access.role-permissions');
+        Route::put('team-access/role-permissions/{id}', [TeamAccessController::class, 'updateRole'])->name('team-access.roles.update');
+        Route::get('team-access/user-permission-overrides/{id}', [TeamAccessController::class, 'userOverrides'])->name('team-access.user-permission-overrides');
+        Route::put('team-access/user-permission-overrides/{id}', [TeamAccessController::class, 'saveUserOverrides'])->name('team-access.user-permission-overrides.update');
+        Route::get('team-access/employee-availability', [TeamAccessController::class, 'availability'])->name('team-access.employee-availability');
+        Route::get('team-access/employee-schedules', [TeamAccessController::class, 'schedules'])->name('team-access.employee-schedules');
+        Route::get('team-access/employee-performance', [TeamAccessController::class, 'performance'])->name('team-access.employee-performance');
+        Route::get('team-access/employee-ratings', [TeamAccessController::class, 'ratings'])->name('team-access.employee-ratings');
+        Route::get('team-access/invitation-status', [TeamAccessController::class, 'invitationStatus'])->name('team-access.invitation-status');
+
+        // Branches Module (078 - 087)
+        Route::get('branches/branch-list', [BranchesController::class, 'index'])->name('branches.branch-list');
+        Route::get('branches/create-branch', [BranchesController::class, 'create'])->name('branches.create-branch');
+        Route::post('branches/create-branch', [BranchesController::class, 'store']);
+        Route::get('branches/branch-details/{id}', [BranchesController::class, 'show'])->name('branches.branch-details');
+        Route::get('branches/edit-branch/{id}', [BranchesController::class, 'edit'])->name('branches.edit-branch');
+        Route::post('branches/edit-branch/{id}', [BranchesController::class, 'update']);
+        Route::delete('branches/{id}', [BranchesController::class, 'destroy'])->name('branches.destroy');
+        Route::get('branches/branch-address/{id}', [BranchesController::class, 'address'])->name('branches.branch-address');
+        Route::get('branches/branch-working-hours/{id}', [BranchesController::class, 'workingHours'])->name('branches.branch-working-hours');
+        Route::get('branches/assign-branch-manager/{id}', [BranchesController::class, 'assignManager'])->name('branches.assign-branch-manager');
+        Route::post('branches/assign-branch-manager/{id}', [BranchesController::class, 'processAssignManager']);
+        Route::get('branches/branch-team/{id}', [BranchesController::class, 'team'])->name('branches.branch-team');
+        Route::get('branches/branch-performance/{id}', [BranchesController::class, 'performance'])->name('branches.branch-performance');
+        Route::get('branches/branch-switcher', [BranchesController::class, 'showSwitcher'])->name('branches.branch-switcher');
+        Route::post('branches/branch-switcher/{id}', [BranchesController::class, 'switchBranch']);
+
+        // AI Training Module (088 - 101)
+        Route::get('ai-training/ai-readiness-dashboard', [AiTrainingController::class, 'readinessDashboard'])->name('ai-training.ai-readiness-dashboard');
+        Route::get('ai-training/ai-provider-settings', [AiTrainingController::class, 'providerSettings'])->name('ai-training.ai-provider-settings');
+        Route::get('ai-training/training-categories', [AiTrainingController::class, 'categories'])->name('ai-training.training-categories');
+        Route::get('ai-training/training-questions', [AiTrainingController::class, 'questions'])->name('ai-training.training-questions');
+        Route::get('ai-training/training-session', [AiTrainingController::class, 'session'])->name('ai-training.training-session');
+        Route::post('ai-training/training-session/start', [AiTrainingController::class, 'start'])->name('ai-training.start');
+        Route::post('ai-training/training-session/{session}/next-question', [AiTrainingController::class, 'nextQuestion'])->name('ai-training.next-question');
+        Route::post('ai-training/training-session/{session}/answer', [AiTrainingController::class, 'saveAnswer'])->name('ai-training.answer');
+        Route::post('ai-training/training-session/{session}/publish', [AiTrainingController::class, 'publish'])->name('ai-training.publish');
+        Route::get('ai-training/training-answers', [AiTrainingController::class, 'answers'])->name('ai-training.training-answers');
+        Route::put('ai-training/training-answers/{answer}', [AiTrainingController::class, 'updateAnswer'])->name('ai-training.answers.update');
+        Route::get('ai-training/knowledge-sources', [AiTrainingController::class, 'knowledgeSources'])->name('ai-training.knowledge-sources');
+        Route::get('ai-training/upload-knowledge-document', [AiTrainingController::class, 'uploadDocument'])->name('ai-training.upload-knowledge-document');
+        Route::post('ai-training/upload-knowledge-document', [AiTrainingController::class, 'storeDocument'])->name('ai-training.documents.store');
+        Route::get('ai-training/knowledge-sources/{source}/status', [AiTrainingController::class, 'documentStatusJson'])->name('ai-training.document-status-json');
+        Route::get('ai-training/website-knowledge-sync', [AiTrainingController::class, 'websiteSync'])->name('ai-training.website-knowledge-sync');
+        Route::get('ai-training/document-processing-status', [AiTrainingController::class, 'documentStatus'])->name('ai-training.document-processing-status');
+        Route::get('ai-training/knowledge-chunk-search', [AiTrainingController::class, 'chunkSearch'])->name('ai-training.knowledge-chunk-search');
+        Route::get('ai-training/test-ai-playground', [AiTrainingController::class, 'playground'])->name('ai-training.test-ai-playground');
+        Route::get('ai-training/ai-generation-history', [AiTrainingController::class, 'generationHistory'])->name('ai-training.ai-generation-history');
+        Route::get('ai-training/ai-lead-analysis', [AiTrainingController::class, 'leadAnalysis'])->name('ai-training.ai-lead-analysis');
+
+        // Feedback & Re-engagement (102 - 113)
+        Route::get('feedback-re-engagement/feedback-forms', [FeedbackReEngagementController::class, 'forms'])->name('feedback-re-engagement.feedback-forms');
+        Route::get('feedback-re-engagement/create-feedback-form', [FeedbackReEngagementController::class, 'createForm'])->name('feedback-re-engagement.create-feedback-form');
+        Route::get('feedback-re-engagement/feedback-requests', [FeedbackReEngagementController::class, 'requests'])->name('feedback-re-engagement.feedback-requests');
+        Route::get('feedback-re-engagement/feedback-response-details/{id}', [FeedbackReEngagementController::class, 'responseDetails'])->name('feedback-re-engagement.feedback-response-details');
+        Route::get('feedback-re-engagement/nps-sentiment-dashboard', [FeedbackReEngagementController::class, 'npsDashboard'])->name('feedback-re-engagement.nps-sentiment-dashboard');
+        Route::get('feedback-re-engagement/re-engagement-scores', [FeedbackReEngagementController::class, 'scores'])->name('feedback-re-engagement.re-engagement-scores');
+        Route::get('feedback-re-engagement/customer-re-engagement-segments', [FeedbackReEngagementController::class, 'segments'])->name('feedback-re-engagement.customer-re-engagement-segments');
+        Route::get('feedback-re-engagement/re-engagement-campaigns', [FeedbackReEngagementController::class, 'campaigns'])->name('feedback-re-engagement.re-engagement-campaigns');
+        Route::get('feedback-re-engagement/create-campaign', [FeedbackReEngagementController::class, 'createCampaign'])->name('feedback-re-engagement.create-campaign');
+        Route::get('feedback-re-engagement/campaign-customer-status', [FeedbackReEngagementController::class, 'campaignCustomerStatus'])->name('feedback-re-engagement.campaign-customer-status');
+        Route::get('feedback-re-engagement/greeting-automations', [FeedbackReEngagementController::class, 'greetingAutomations'])->name('feedback-re-engagement.greeting-automations');
+        Route::get('feedback-re-engagement/scheduled-customer-messages', [FeedbackReEngagementController::class, 'scheduledMessages'])->name('feedback-re-engagement.scheduled-customer-messages');
+
+        // AI Content Studio (114 - 123)
+        Route::get('ai-content/content-projects', [AiContentController::class, 'projects'])->name('ai-content.content-projects');
+        Route::get('ai-content/create-content-project', [AiContentController::class, 'createProject'])->name('ai-content.create-content-project');
+        Route::get('ai-content/prompt-studio', [AiContentController::class, 'promptStudio'])->name('ai-content.prompt-studio');
+        Route::get('ai-content/generated-assets', [AiContentController::class, 'assets'])->name('ai-content.generated-assets');
+        Route::get('ai-content/asset-preview-download/{id}', [AiContentController::class, 'previewAsset'])->name('ai-content.asset-preview-download');
+        Route::get('ai-content/brand-kits', [AiContentController::class, 'brandKits'])->name('ai-content.brand-kits');
+        Route::get('ai-content/create-edit-brand-kit', [AiContentController::class, 'createBrandKit'])->name('ai-content.create-edit-brand-kit');
+        Route::get('ai-content/image-generation', [AiContentController::class, 'imageGen'])->name('ai-content.image-generation');
+        Route::get('ai-content/image-generation/configuration', [ImageGenerationController::class, 'configuration'])->name('ai-content.image-generation.configuration');
+        Route::post('ai-content/image-generation/jobs', [ImageGenerationController::class, 'enqueue'])->name('ai-content.image-generation.jobs.store');
+        Route::get('ai-content/image-generation/jobs/{job}', [ImageGenerationController::class, 'status'])->name('ai-content.image-generation.jobs.show');
+        Route::get('ai-content/image-library', [ImageGenerationController::class, 'library'])->name('ai-content.image-library');
+        Route::get('ai-content/image-library/{asset}', [ImageGenerationController::class, 'show'])->name('ai-content.image-library.show');
+        Route::get('ai-content/image-library/{asset}/download', [ImageGenerationController::class, 'download'])->name('ai-content.image-library.download');
+        Route::get('ai-content/video-generation', [AiContentController::class, 'videoGen'])->middleware('web.permission:videos.view')->name('ai-content.video-generation');
+        Route::post('ai-content/video-generation/jobs', [VideoGenerationController::class, 'enqueue'])->defaults('experience', 'video')->middleware('web.permission:videos.create')->name('ai-content.video-generation.jobs.store');
+        Route::get('ai-content/video-generation/jobs/{job}', [VideoGenerationController::class, 'status'])->middleware('web.permission:videos.view')->name('ai-content.video-generation.jobs.show');
+        Route::get('ai-content/motion-studio', [AiContentController::class, 'motionStudio'])->middleware('web.permission:videos.view')->name('ai-content.motion-studio');
+        Route::post('ai-content/motion-studio/jobs', [VideoGenerationController::class, 'enqueue'])->defaults('experience', 'motion')->middleware('web.permission:videos.create')->name('ai-content.motion-studio.jobs.store');
+        Route::get('ai-content/motion-studio/jobs/{job}', [VideoGenerationController::class, 'status'])->middleware('web.permission:videos.view')->name('ai-content.motion-studio.jobs.show');
+        Route::get('ai-content/product-catalog', [AiContentController::class, 'productCatalog'])->name('ai-content.product-catalog');
+        Route::get('ai-training/business-qa', [KnowledgeCommerceController::class, 'qa'])->name('ai-training.business-qa');
+        Route::post('ai-training/business-qa', [KnowledgeCommerceController::class, 'saveQa'])->name('ai-training.business-qa.store');
+        Route::put('ai-training/business-qa/{entry}', [KnowledgeCommerceController::class, 'saveQa'])->name('ai-training.business-qa.update');
+        Route::post('ai-training/business-qa/suggest', [KnowledgeCommerceController::class, 'suggestQa'])->name('ai-training.business-qa.suggest');
+        Route::delete('ai-training/business-qa/{entry}', [KnowledgeCommerceController::class, 'deleteQa'])->name('ai-training.business-qa.delete');
+        Route::get('ai-content/catalog', [KnowledgeCommerceController::class, 'products'])->name('ai-content.catalog');
+        Route::post('ai-content/catalog', [KnowledgeCommerceController::class, 'saveProduct'])->name('ai-content.catalog.store');
+        Route::put('ai-content/catalog/{product}', [KnowledgeCommerceController::class, 'saveProduct'])->name('ai-content.catalog.update');
+        Route::delete('ai-content/catalog/{product}', [KnowledgeCommerceController::class, 'deleteProduct'])->name('ai-content.catalog.delete');
+        Route::get('ai-content/brand-ambassadors', [BrandAmbassadorMarketplaceController::class, 'index'])->name('ai-content.brand-ambassadors');
+        Route::get('ai-content/brand-ambassadors/{ambassador}', [BrandAmbassadorMarketplaceController::class, 'show'])->name('ai-content.brand-ambassadors.show');
+        Route::post('ai-content/brand-ambassadors/{ambassador}/purchase', [BrandAmbassadorMarketplaceController::class, 'purchase'])->name('ai-content.brand-ambassadors.purchase');
+        Route::get('ai-content/generation-job-status', [AiContentController::class, 'jobStatus'])->name('ai-content.generation-job-status');
+
+        // Meta Ads Module (124 - 137)
+        Route::get('meta-ads/social-accounts', [MetaAdsController::class, 'socialAccounts'])->name('meta-ads.social-accounts');
+        Route::get('meta-ads/connect-facebook-instagram', [MetaAdsController::class, 'connectSocial'])->name('meta-ads.connect-facebook-instagram');
+        Route::get('meta-ads/ad-accounts', [MetaAdsController::class, 'adAccounts'])->name('meta-ads.ad-accounts');
+        Route::get('meta-ads/campaign-list', [MetaAdsController::class, 'campaignList'])->name('meta-ads.campaign-list');
+        Route::get('meta-ads/create-edit-campaign', [MetaCampaignWizardController::class, 'campaign'])->name('meta-ads.create-edit-campaign');
+        Route::post('meta-ads/create-edit-campaign', [MetaCampaignWizardController::class, 'saveCampaign'])->name('meta-ads.wizard.campaign.store');
+        Route::post('meta-ads/connect', [MetaCampaignWizardController::class, 'start'])->name('meta-ads.connect');
+        Route::post('meta-ads/social-accounts/{account}/disconnect', [MetaCampaignWizardController::class, 'disconnect'])->name('meta-ads.disconnect');
+        Route::get('meta-ads/campaigns/{campaign}/ad-set', [MetaCampaignWizardController::class, 'adSet'])->name('meta-ads.wizard.ad-set');
+        Route::post('meta-ads/campaigns/{campaign}/ad-set', [MetaCampaignWizardController::class, 'saveAdSet'])->name('meta-ads.wizard.ad-set.store');
+        Route::get('meta-ads/campaigns/{campaign}/creative', [MetaCampaignWizardController::class, 'creative'])->name('meta-ads.wizard.creative');
+        Route::post('meta-ads/campaigns/{campaign}/creative', [MetaCampaignWizardController::class, 'saveCreative'])->name('meta-ads.wizard.creative.store');
+        Route::get('meta-ads/campaigns/{campaign}/review', [MetaCampaignWizardController::class, 'review'])->name('meta-ads.wizard.review');
+        Route::post('meta-ads/campaigns/{campaign}/publish', [MetaCampaignWizardController::class, 'publish'])->name('meta-ads.wizard.publish');
+        Route::get('meta-ads/ad-sets', [MetaAdsController::class, 'adSets'])->name('meta-ads.ad-sets');
+        Route::get('meta-ads/create-edit-ad-set', [MetaAdsController::class, 'createAdSet'])->name('meta-ads.create-edit-ad-set');
+        Route::get('meta-ads/ads', [MetaAdsController::class, 'ads'])->name('meta-ads.ads');
+        Route::get('meta-ads/create-edit-ad', [MetaAdsController::class, 'createAd'])->name('meta-ads.create-edit-ad');
+        Route::get('meta-ads/ad-creatives', [MetaAdsController::class, 'adCreatives'])->name('meta-ads.ad-creatives');
+        Route::get('meta-ads/lead-forms-mapping', [MetaAdsController::class, 'leadFormsMapping'])->name('meta-ads.lead-forms-mapping');
+        Route::get('meta-ads/ad-lead-events', [MetaAdsController::class, 'adLeadEvents'])->name('meta-ads.ad-lead-events');
+        Route::get('meta-ads/ads-insights-dashboard', [MetaAdsController::class, 'insightsDashboard'])->name('meta-ads.ads-insights-dashboard');
+        Route::get('meta-ads/ad-sync-errors', [MetaAdsController::class, 'syncErrors'])->name('meta-ads.ad-sync-errors');
+
+        // Billing & Credits (138 - 149)
+        Route::get('billing-credits/current-plan', [BillingCreditsController::class, 'currentPlan'])->name('billing-credits.current-plan');
+        Route::get('billing-credits/plan-comparison', [BillingCreditsController::class, 'planComparison'])->name('billing-credits.plan-comparison');
+        Route::get('billing-credits/subscription-details', [BillingCreditsController::class, 'subscriptionDetails'])->name('billing-credits.subscription-details');
+        Route::get('billing-credits/upgrade-downgrade', [BillingCreditsController::class, 'upgradeDowngrade'])->name('billing-credits.upgrade-downgrade');
+        Route::post('billing-credits/subscription-change', [BillingCreditsController::class, 'requestPlanChange'])->name('billing-credits.subscription-change');
+        Route::get('billing-credits/credit-wallet', [BillingCreditsController::class, 'creditWallet'])->name('billing-credits.credit-wallet');
+        Route::get('billing-credits/credit-transactions', [BillingCreditsController::class, 'creditTransactions'])->name('billing-credits.credit-transactions');
+        Route::get('billing-credits/buy-credit-pack', [BillingCreditsController::class, 'buyCreditPack'])->name('billing-credits.buy-credit-pack');
+        Route::post('billing-credits/buy-credit-pack', [BillingCreditsController::class, 'purchaseCreditPack'])->name('billing-credits.buy-credit-pack.store');
+        Route::get('billing-credits/orders', [BillingCreditsController::class, 'orders'])->name('billing-credits.orders');
+        Route::get('billing-credits/payments', [BillingCreditsController::class, 'payments'])->name('billing-credits.payments');
+        Route::get('billing-credits/invoices', [BillingCreditsController::class, 'invoices'])->name('billing-credits.invoices');
+        Route::get('billing-credits/invoices/{invoice}/download', [BillingCreditsController::class, 'downloadInvoice'])->name('billing-credits.invoices.download');
+        Route::get('billing-credits/coupons', [BillingCreditsController::class, 'coupons'])->name('billing-credits.coupons');
+        Route::get('billing-credits/billing-details', [BillingCreditsController::class, 'billingDetails'])->name('billing-credits.billing-details');
+
+        // Integrations & System (150 - 162)
+        Route::get('integrations-system/integration-connections', [IntegrationsSystemController::class, 'connections'])->name('integrations-system.integration-connections');
+        Route::get('integrations-system/connect-integration', [IntegrationsSystemController::class, 'connect'])->name('integrations-system.connect-integration');
+        Route::get('integrations-system/outgoing-webhooks', [IntegrationsSystemController::class, 'outgoingWebhooks'])->name('integrations-system.outgoing-webhooks');
+        Route::get('integrations-system/webhook-deliveries', [IntegrationsSystemController::class, 'webhookDeliveries'])->name('integrations-system.webhook-deliveries');
+        Route::get('integrations-system/scheduled-jobs', [IntegrationsSystemController::class, 'scheduledJobs'])->name('integrations-system.scheduled-jobs');
+        Route::get('integrations-system/data-exports', [IntegrationsSystemController::class, 'dataExports'])->name('integrations-system.data-exports');
+        Route::get('integrations-system/notifications', [IntegrationsSystemController::class, 'notifications'])->name('integrations-system.notifications');
+        Route::post('integrations-system/notifications/read-all', [IntegrationsSystemController::class, 'readAllNotifications'])->name('integrations-system.notifications.read-all');
+        Route::post('integrations-system/notifications/{notification}/read', [IntegrationsSystemController::class, 'readNotification'])->name('integrations-system.notifications.read');
+        Route::post('integrations-system/notification-preferences', [IntegrationsSystemController::class, 'updateNotificationPreferences'])->name('integrations-system.notification-preferences.update');
+        Route::get('integrations-system/support-tickets', [IntegrationsSystemController::class, 'supportTickets'])->name('integrations-system.support-tickets');
+        Route::get('integrations-system/create-support-ticket', [IntegrationsSystemController::class, 'createSupportTicket'])->name('integrations-system.create-support-ticket');
+        Route::post('integrations-system/create-support-ticket', [IntegrationsSystemController::class, 'storeSupportTicket'])->name('integrations-system.support-tickets.store');
+        Route::get('integrations-system/ticket-conversation/{id}', [IntegrationsSystemController::class, 'ticketConversation'])->name('integrations-system.ticket-conversation');
+        Route::post('integrations-system/ticket-conversation/{id}', [IntegrationsSystemController::class, 'replyTicket'])->name('integrations-system.ticket-conversation.reply');
+        Route::get('integrations-system/support-attachments/{attachment}/download', [IntegrationsSystemController::class, 'downloadAttachment'])->name('integrations-system.support-attachments.download');
+        Route::get('integrations-system/product-training', [IntegrationsSystemController::class, 'productTraining'])->name('integrations-system.product-training');
+        Route::post('integrations-system/product-training', [IntegrationsSystemController::class, 'bookProductTraining'])->name('integrations-system.product-training.store');
+        Route::get('integrations-system/audit-logs', [IntegrationsSystemController::class, 'auditLogs'])->name('integrations-system.audit-logs');
+        Route::get('integrations-system/account-deletion-request', [IntegrationsSystemController::class, 'accountDeletionRequest'])->name('integrations-system.account-deletion-request');
+        Route::get('integrations-system/privacy-data-controls', [IntegrationsSystemController::class, 'privacyDataControls'])->name('integrations-system.privacy-data-controls');
+    });
+});
+
+// ==========================================
+// PLATFORM SUPER ADMIN ROUTE GROUP (/super-admin)
+// ==========================================
+Route::prefix('super-admin')->name('super-admin.')->middleware('super-admin')->group(function () {
+
+    // Platform Access (163 - 166)
+    Route::get('platform-access/super-admin-login', [PlatformAccessController::class, 'showLogin'])->name('platform-access.super-admin-login');
+    Route::get('platform-access/super-admin-otp-mfa', [PlatformAccessController::class, 'showMfa'])->name('platform-access.super-admin-otp-mfa');
+    Route::get('platform-access/admin-sessions', [PlatformAccessController::class, 'sessions'])->name('platform-access.admin-sessions');
+    Route::get('platform-access/admin-profile-security', [PlatformAccessController::class, 'profileSecurity'])->name('platform-access.admin-profile-security');
+
+    // Platform Dashboard (167 - 172)
+    Route::get('platform-dashboard/platform-overview-dashboard', [PlatformDashboardController::class, 'overview'])->name('platform-dashboard.platform-overview-dashboard');
+    Route::get('platform-dashboard/revenue-subscription-dashboard', [PlatformDashboardController::class, 'revenueSubscription'])->name('platform-dashboard.revenue-subscription-dashboard');
+    Route::get('platform-dashboard/usage-credit-dashboard', [PlatformDashboardController::class, 'usageCredit'])->name('platform-dashboard.usage-credit-dashboard');
+    Route::get('platform-dashboard/ai-cost-dashboard', [PlatformDashboardController::class, 'aiCost'])->name('platform-dashboard.ai-cost-dashboard');
+    Route::get('platform-dashboard/whatsapp-health-dashboard', [PlatformDashboardController::class, 'whatsappHealth'])->name('platform-dashboard.whatsapp-health-dashboard');
+    Route::get('platform-dashboard/growth-conversion-analytics', [PlatformDashboardController::class, 'growthConversion'])->name('platform-dashboard.growth-conversion-analytics');
+
+    // Business Management (173 - 182)
+    Route::get('business-management/business-list', [BusinessManagementController::class, 'businessList'])->name('business-management.business-list');
+    Route::get('business-management/business-details/{id}', [BusinessManagementController::class, 'businessDetails'])->name('business-management.business-details');
+    Route::get('business-management/approve-suspend-business', [BusinessManagementController::class, 'approveSuspend'])->name('business-management.approve-suspend-business');
+    Route::get('business-management/business-users-memberships/{id}', [BusinessManagementController::class, 'usersMemberships'])->name('business-management.business-users-memberships');
+    Route::get('business-management/business-branches/{id}', [BusinessManagementController::class, 'branches'])->name('business-management.business-branches');
+    Route::get('business-management/business-usage/{id}', [BusinessManagementController::class, 'usage'])->name('business-management.business-usage');
+    Route::get('business-management/business-subscription-override/{id}', [BusinessManagementController::class, 'subscriptionOverride'])->name('business-management.business-subscription-override');
+    Route::get('business-management/business-credits-adjustment/{id}', [BusinessManagementController::class, 'creditsAdjustment'])->name('business-management.business-credits-adjustment');
+    Route::get('business-management/business-data-export/{id}', [BusinessManagementController::class, 'dataExport'])->name('business-management.business-data-export');
+    Route::get('business-management/business-deletion-anonymization/{id}', [BusinessManagementController::class, 'deletionAnonymization'])->name('business-management.business-deletion-anonymization');
+
+    // User & Access (183 - 192)
+    Route::get('user-access/platform-user-list', [UserAccessController::class, 'userList'])->name('user-access.platform-user-list');
+    Route::get('user-access/user-details/{id}', [UserAccessController::class, 'userDetails'])->name('user-access.user-details');
+    Route::get('user-access/verify-suspend-user/{id}', [UserAccessController::class, 'verifySuspend'])->name('user-access.verify-suspend-user');
+    Route::get('user-access/user-businesses/{id}', [UserAccessController::class, 'userBusinesses'])->name('user-access.user-businesses');
+    Route::get('user-access/user-sessions-devices/{id}', [UserAccessController::class, 'userSessionsDevices'])->name('user-access.user-sessions-devices');
+    Route::get('user-access/global-roles-permissions', [UserAccessController::class, 'globalRolesPermissions'])->name('user-access.global-roles-permissions');
+    Route::get('user-access/platform-admin-accounts', [UserAccessController::class, 'adminAccounts'])->name('user-access.platform-admin-accounts');
+    Route::get('user-access/admin-permission-assignment', [UserAccessController::class, 'adminPermissionAssignment'])->name('user-access.admin-permission-assignment');
+    Route::get('user-access/referral-codes', [UserAccessController::class, 'referralCodes'])->name('user-access.referral-codes');
+    Route::get('user-access/referral-usage', [UserAccessController::class, 'referralUsage'])->name('user-access.referral-usage');
+
+    // Masters (193 - 204)
+    Route::get('masters/languages', [MastersController::class, 'languages'])->name('masters.languages');
+    Route::get('masters/countries', [MastersController::class, 'countries'])->name('masters.countries');
+    Route::get('masters/states', [MastersController::class, 'states'])->name('masters.states');
+    Route::get('masters/cities', [MastersController::class, 'cities'])->name('masters.cities');
+    Route::get('masters/business-categories', [MastersController::class, 'businessCategories'])->name('masters.business-categories');
+    Route::get('masters/customer-sources', [MastersController::class, 'customerSources'])->name('masters.customer-sources');
+    Route::get('masters/dhanode-tools', [MastersController::class, 'dhanodeTools'])->name('masters.dhanode-tools');
+    Route::get('masters/acquisition-sources', [MastersController::class, 'acquisitionSources'])->name('masters.acquisition-sources');
+    Route::get('masters/company-roles', [MastersController::class, 'companyRoles'])->name('masters.company-roles');
+    Route::get('masters/lead-sources', [MastersController::class, 'leadSources'])->name('masters.lead-sources');
+    Route::get('masters/lead-statuses', [MastersController::class, 'leadStatuses'])->name('masters.lead-statuses');
+    Route::get('masters/lead-lost-reasons', [MastersController::class, 'leadLostReasons'])->name('masters.lead-lost-reasons');
+
+    // Plans & Revenue (205 - 216)
+    Route::get('plans-revenue/plans', [PlansRevenueController::class, 'plans'])->name('plans-revenue.plans');
+    Route::get('plans-revenue/plan-features', [PlansRevenueController::class, 'planFeatures'])->name('plans-revenue.plan-features');
+    Route::get('plans-revenue/features-master', [PlansRevenueController::class, 'featuresMaster'])->name('plans-revenue.features-master');
+    Route::get('plans-revenue/subscriptions', [PlansRevenueController::class, 'subscriptions'])->name('plans-revenue.subscriptions');
+    Route::get('plans-revenue/subscription-changes', [PlansRevenueController::class, 'subscriptionChanges'])->name('plans-revenue.subscription-changes');
+    Route::get('plans-revenue/orders', [PlansRevenueController::class, 'orders'])->name('plans-revenue.orders');
+    Route::get('plans-revenue/payments', [PlansRevenueController::class, 'payments'])->name('plans-revenue.payments');
+    Route::get('plans-revenue/invoices', [PlansRevenueController::class, 'invoices'])->name('plans-revenue.invoices');
+    Route::get('plans-revenue/coupons', [PlansRevenueController::class, 'coupons'])->name('plans-revenue.coupons');
+    Route::post('plans-revenue/coupons', [PlansRevenueController::class, 'storeCoupon'])->name('plans-revenue.coupons.store');
+    Route::patch('plans-revenue/coupons/{coupon}/toggle', [PlansRevenueController::class, 'toggleCoupon'])->name('plans-revenue.coupons.toggle');
+    Route::get('plans-revenue/coupon-usage', [PlansRevenueController::class, 'couponUsage'])->name('plans-revenue.coupon-usage');
+    Route::get('plans-revenue/revenue-reports', [PlansRevenueController::class, 'revenueReports'])->name('plans-revenue.revenue-reports');
+    Route::get('plans-revenue/failed-payment-monitor', [PlansRevenueController::class, 'failedPaymentMonitor'])->name('plans-revenue.failed-payment-monitor');
+
+    // Credits (217 - 222)
+    Route::get('credits/credit-wallets', [CreditsController::class, 'wallets'])->name('credits.credit-wallets');
+    Route::get('credits/credit-ledger', [CreditsController::class, 'ledger'])->name('credits.credit-ledger');
+    Route::get('credits/credit-reservations', [CreditsController::class, 'reservations'])->name('credits.credit-reservations');
+    Route::get('credits/credit-rate-cards', [CreditsController::class, 'rateCards'])->name('credits.credit-rate-cards');
+    Route::get('credits/manual-credit-adjustment', [CreditsController::class, 'manualAdjustment'])->name('credits.manual-credit-adjustment');
+    Route::get('credits/credit-expiry-liability-report', [CreditsController::class, 'expiryLiabilityReport'])->name('credits.credit-expiry-liability-report');
+
+    // AI Platform (223 - 232)
+    Route::get('ai-platform/ai-providers', [AiPlatformController::class, 'providers'])->name('ai-platform.ai-providers');
+    Route::get('ai-platform/ai-models', [AiPlatformController::class, 'models'])->name('ai-platform.ai-models');
+    Route::get('ai-platform/provider-credentials', [AiPlatformController::class, 'credentials'])->name('ai-platform.provider-credentials');
+    Route::get('ai-platform/business-ai-configurations', [AiPlatformController::class, 'businessAiConfigs'])->name('ai-platform.business-ai-configurations');
+    Route::get('ai-platform/global-training-categories', [AiPlatformController::class, 'globalCategories'])->name('ai-platform.global-training-categories');
+    Route::get('ai-platform/global-training-questions', [AiPlatformController::class, 'globalQuestions'])->name('ai-platform.global-training-questions');
+    Route::get('ai-platform/ai-generations-monitor', [AiPlatformController::class, 'generationsMonitor'])->name('ai-platform.ai-generations-monitor');
+    Route::get('ai-platform/ai-content-inspection-redacted', [AiPlatformController::class, 'contentInspection'])->name('ai-platform.ai-content-inspection-redacted');
+    Route::get('ai-platform/ai-lead-analysis-monitor', [AiPlatformController::class, 'leadAnalysisMonitor'])->name('ai-platform.ai-lead-analysis-monitor');
+    Route::get('ai-platform/ai-failures-cost-report', [AiPlatformController::class, 'failuresCostReport'])->name('ai-platform.ai-failures-cost-report');
+
+    // WhatsApp & Meta Ops (233 - 242)
+    Route::get('whatsapp-meta-ops/whatsapp-accounts-monitor', [WhatsappMetaOpsController::class, 'accountsMonitor'])->name('whatsapp-meta-ops.whatsapp-accounts-monitor');
+    Route::get('whatsapp-meta-ops/whatsapp-message-volume', [WhatsappMetaOpsController::class, 'messageVolume'])->name('whatsapp-meta-ops.whatsapp-message-volume');
+    Route::get('whatsapp-meta-ops/webhook-event-failures', [WhatsappMetaOpsController::class, 'webhookFailures'])->name('whatsapp-meta-ops.webhook-event-failures');
+    Route::get('whatsapp-meta-ops/template-monitor', [WhatsappMetaOpsController::class, 'templateMonitor'])->name('whatsapp-meta-ops.template-monitor');
+    Route::get('whatsapp-meta-ops/automation-monitor', [WhatsappMetaOpsController::class, 'automationMonitor'])->name('whatsapp-meta-ops.automation-monitor');
+    Route::get('whatsapp-meta-ops/social-accounts-monitor', [WhatsappMetaOpsController::class, 'socialAccountsMonitor'])->name('whatsapp-meta-ops.social-accounts-monitor');
+    Route::get('whatsapp-meta-ops/ad-accounts-monitor', [WhatsappMetaOpsController::class, 'adAccountsMonitor'])->name('whatsapp-meta-ops.ad-accounts-monitor');
+    Route::get('whatsapp-meta-ops/campaign-sync-monitor', [WhatsappMetaOpsController::class, 'campaignSyncMonitor'])->name('whatsapp-meta-ops.campaign-sync-monitor');
+    Route::get('whatsapp-meta-ops/ad-lead-event-failures', [WhatsappMetaOpsController::class, 'adLeadEventFailures'])->name('whatsapp-meta-ops.ad-lead-event-failures');
+    Route::get('whatsapp-meta-ops/provider-health', [WhatsappMetaOpsController::class, 'providerHealth'])->name('whatsapp-meta-ops.provider-health');
+
+    // Operations & Support (243 - 254)
+    Route::get('operations-support/support-ticket-queue', [OperationsSupportController::class, 'ticketQueue'])->name('operations-support.support-ticket-queue');
+    Route::get('operations-support/ticket-details-internal-notes/{id}', [OperationsSupportController::class, 'ticketDetails'])->name('operations-support.ticket-details-internal-notes');
+    Route::get('operations-support/support-categories-sla-view', [OperationsSupportController::class, 'categoriesSla'])->name('operations-support.support-categories-sla-view');
+    Route::get('operations-support/notifications-broadcast', [OperationsSupportController::class, 'broadcast'])->name('operations-support.notifications-broadcast');
+    Route::get('operations-support/scheduled-jobs-monitor', [OperationsSupportController::class, 'scheduledJobsMonitor'])->name('operations-support.scheduled-jobs-monitor');
+    Route::get('operations-support/data-export-monitor', [OperationsSupportController::class, 'dataExportMonitor'])->name('operations-support.data-export-monitor');
+    Route::get('operations-support/integration-connections-monitor', [OperationsSupportController::class, 'integrationConnectionsMonitor'])->name('operations-support.integration-connections-monitor');
+    Route::get('operations-support/outgoing-webhook-failures', [OperationsSupportController::class, 'outgoingWebhookFailures'])->name('operations-support.outgoing-webhook-failures');
+    Route::get('operations-support/audit-log-explorer', [OperationsSupportController::class, 'auditLogExplorer'])->name('operations-support.audit-log-explorer');
+    Route::get('operations-support/security-events-suspicious-sessions', [OperationsSupportController::class, 'securityEvents'])->name('operations-support.security-events-suspicious-sessions');
+    Route::get('operations-support/account-deletion-queue', [OperationsSupportController::class, 'deletionQueue'])->name('operations-support.account-deletion-queue');
+    Route::get('operations-support/system-health-queue-dashboard', [OperationsSupportController::class, 'systemHealthQueueDashboard'])->name('operations-support.system-health-queue-dashboard');
+});

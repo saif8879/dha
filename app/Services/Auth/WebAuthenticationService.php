@@ -1,0 +1,198 @@
+<?php
+
+namespace App\Services\Auth;
+
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
+use PragmaRX\Google2FA\Google2FA;
+use RuntimeException;
+
+class WebAuthenticationService
+{
+    public function __construct(private readonly OtpDeliveryService $delivery) {}
+
+    public function requestOtp(User $user, string $channel, string $destination, string $purpose, Request $request): array
+    {
+        $destination = $channel === 'email' ? trim($destination) : preg_replace('/\D+/', '', $destination);
+        $key = 'web-otp:'.hash('sha256', Str::lower($destination).'|'.$purpose.'|'.$request->ip());
+        $max = (int) config('auth_otp.max_requests', 5);
+        if (RateLimiter::tooManyAttempts($key, $max)) {
+            throw new RuntimeException('Too many OTP requests. Please try again later.');
+        }
+
+        $last = DB::table('otp_requests')->where('user_id', $user->id)->where('destination', $destination)
+            ->where('purpose', $purpose)->latest('id')->first();
+        $resendAfter = max(1, (int) config('auth_otp.resend_after_seconds', 60));
+        if ($last && Carbon::parse($last->created_at)->addSeconds($resendAfter)->isFuture()) {
+            throw new RuntimeException('Please wait before requesting another OTP.');
+        }
+
+        RateLimiter::hit($key, 900);
+        // SECURITY: a fixed test OTP is used only when BOTH the environment is local/testing AND
+        // TEMPORARY_LOGIN_OTP_ENABLED=true. A server left on APP_ENV=local no longer gets '123456'.
+        $staticOtp = $this->testOtpAllowed()
+            ? (string) (config('auth_otp.temporary_code') ?: '')
+            : null;
+        $otp = ($staticOtp && preg_match('/^\d{6}$/', $staticOtp))
+            ? $staticOtp
+            : (string) random_int(100000, 999999);
+        $id = DB::table('otp_requests')->insertGetId([
+            'public_id' => (string) Str::ulid(), 'user_id' => $user->id, 'channel' => $channel,
+            'destination' => $destination, 'purpose' => $purpose, 'otp_hash' => Hash::make($otp),
+            'attempts' => 0, 'max_attempts' => 5, 'expires_at' => now()->addSeconds(max(1, (int) config('auth_otp.expires_seconds', 300))),
+            'request_ip' => $request->ip(), 'user_agent' => Str::limit((string) $request->userAgent(), 1000, ''),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        try {
+            $this->delivery->send($channel, $destination, $otp, $purpose);
+            logger()->info('Web OTP delivery succeeded', ['request_id' => $id, 'channel' => $channel, 'purpose' => $purpose, 'destination' => $this->mask($destination)]);
+        } catch (\Throwable $e) {
+            if ($this->testOtpAllowed()) {
+                logger()->info('Web OTP delivery simulated for local/testing environment', ['request_id' => $id, 'channel' => $channel, 'purpose' => $purpose, 'destination' => $this->mask($destination), 'error' => $e->getMessage()]);
+            } else {
+                DB::table('otp_requests')->where('id', $id)->delete();
+                logger()->warning('Web OTP delivery failed', ['request_id' => $id, 'channel' => $channel, 'purpose' => $purpose, 'destination' => $this->mask($destination), 'provider_error' => class_basename($e)]);
+                throw new RuntimeException('OTP could not be delivered right now. Please try again.');
+            }
+        }
+
+        return ['id' => $id, 'debug_otp' => $this->testOtpAllowed() ? $otp : null];
+    }
+
+    public function testOtpAllowed(): bool
+    {
+        return (bool) config('auth_otp.temporary_enabled')
+            && app()->environment(['local', 'testing'])
+            && ! app()->isProduction();
+    }
+
+    public function verifyOtp(User $user, string $purpose, string $code, ?string $channel = null): bool
+    {
+        return DB::transaction(function () use ($user, $purpose, $code, $channel) {
+            $query = DB::table('otp_requests')->where('user_id', $user->id)->where('purpose', $purpose)
+                ->whereNull('verified_at')->whereNull('blocked_until')->latest('id')->lockForUpdate();
+            if ($channel) {
+                $query->where('channel', $channel);
+            }
+            $otp = $query->first();
+
+            if (! $otp || ! $otp->expires_at || Carbon::parse($otp->expires_at)->isPast()) {
+                return false;
+            }
+            if ((int) $otp->attempts >= (int) $otp->max_attempts) {
+                return false;
+            }
+            if (! Hash::check($code, $otp->otp_hash)) {
+                DB::table('otp_requests')->where('id', $otp->id)->increment('attempts');
+
+                return false;
+            }
+            DB::table('otp_requests')->where('id', $otp->id)->update(['verified_at' => now(), 'updated_at' => now()]);
+
+            return true;
+        });
+    }
+
+    public function verifySecondFactor(User $user, string $code): bool
+    {
+        if (! $user->two_factor_confirmed_at || ! $user->two_factor_secret) {
+            return true;
+        }
+        if ((new Google2FA)->verifyKey($user->two_factor_secret, $code, 1)) {
+            return true;
+        }
+        $codes = $user->two_factor_recovery_codes ?? [];
+        foreach ($codes as $index => $hash) {
+            if (Hash::check(Str::upper(trim($code)), $hash)) {
+                unset($codes[$index]);
+                $user->forceFill(['two_factor_recovery_codes' => array_values($codes)])->save();
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function beginTwoFactor(User $user): array
+    {
+        $google = new Google2FA;
+        $secret = $user->two_factor_secret ?: $google->generateSecretKey();
+        $plainCodes = [];
+
+        if (! $user->two_factor_secret) {
+            $plainCodes = array_map(fn () => Str::upper(Str::random(10)), range(1, 8));
+            $user->forceFill([
+                'two_factor_secret' => $secret,
+                'two_factor_recovery_codes' => array_map(fn ($code) => Hash::make($code), $plainCodes),
+                'two_factor_confirmed_at' => null,
+            ])->save();
+        }
+
+        return ['secret' => $secret, 'otpauth_url' => $google->getQRCodeUrl(config('app.name'), $user->email ?: $user->public_id, $secret), 'recovery_codes' => $plainCodes];
+    }
+
+    public function confirmTwoFactor(User $user, string $code): bool
+    {
+        if (! $user->two_factor_secret || ! (new Google2FA)->verifyKey($user->two_factor_secret, $code, 1)) {
+            return false;
+        }
+        $user->forceFill(['two_factor_confirmed_at' => now()])->save();
+
+        return true;
+    }
+
+    public function disableTwoFactor(User $user, string $code): bool
+    {
+        if (! $this->verifySecondFactor($user, $code)) {
+            return false;
+        }
+        $user->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
+
+        return true;
+    }
+
+    public function recordWebSession(User $user, Request $request): string
+    {
+        $token = hash('sha256', $request->session()->getId());
+        DB::table('user_sessions')->updateOrInsert(['token_id' => $token], [
+            'user_id' => $user->id, 'device_name' => $this->browserName((string) $request->userAgent()),
+            'device_type' => 'desktop', 'platform' => 'web', 'ip_address' => $request->ip(),
+            'user_agent' => Str::limit((string) $request->userAgent(), 2000, ''), 'last_activity_at' => now(),
+            'expires_at' => now()->addMinutes((int) config('session.lifetime', 120)), 'revoked_at' => null,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $request->session()->put('web_session_token', $token);
+        $user->forceFill(['last_login_at' => now(), 'last_login_ip' => $request->ip()])->save();
+
+        return $token;
+    }
+
+    public function revoke(User $user, int $sessionId): bool
+    {
+        return DB::table('user_sessions')->where('id', $sessionId)->where('user_id', $user->id)->whereNull('revoked_at')
+            ->update(['revoked_at' => now(), 'updated_at' => now()]) === 1;
+    }
+
+    private function browserName(string $ua): string
+    {
+        foreach (['Edg' => 'Microsoft Edge', 'Chrome' => 'Google Chrome', 'Firefox' => 'Mozilla Firefox', 'Safari' => 'Safari'] as $needle => $name) {
+            if (str_contains($ua, $needle)) {
+                return $name.' on Web';
+            }
+        }
+
+        return 'Web Browser';
+    }
+
+    private function mask(string $value): string
+    {
+        return str_contains($value, '@') ? substr($value, 0, 1).'***'.strstr($value, '@') : str_repeat('*', max(0, strlen($value) - 4)).substr($value, -4);
+    }
+}

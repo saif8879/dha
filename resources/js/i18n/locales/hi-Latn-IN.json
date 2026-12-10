@@ -1,0 +1,4 @@
+{
+  "common": {"settings":"Settings","logout":"Log out","language":"Bhasha","english":"English","hinglish":"Hinglish","notifications":"Notifications","save":"Changes save karein","cancel":"Cancel","loading":"Load ho raha hai…"},
+  "notifications": {"emptyTitle":"Abhi koi notification nahi hai","emptyBody":"Dhanode ke naye updates yahan dikhenge.","loadError":"Notifications load nahi ho paaye"}
+}

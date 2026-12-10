@@ -1,0 +1,54 @@
+<?php
+
+use App\Jobs\ExecuteScheduledAiGeneration;
+use App\Jobs\LaunchMsgKingBulkCampaign;
+use App\Jobs\SendLeadFollowupAutoReply;
+use App\Models\MsgKingBulkCampaign;
+use Illuminate\Foundation\Inspiring;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schedule;
+
+Schedule::command('leads:send-followup-reminders')->everyMinute()->withoutOverlapping();
+
+Artisan::command('inspire', function () {
+    $this->comment(Inspiring::quote());
+})->purpose('Display an inspiring quote');
+
+Schedule::call(function (): void {
+    DB::table('scheduled_jobs')->whereIn('job_type', ['ai_image_generation', 'ai_video_generation'])
+        ->where('status', 'pending')->where('scheduled_at', '<=', now())->orderBy('id')->limit(20)->get()
+        ->each(function ($job): void {
+            $claimed = DB::table('scheduled_jobs')->where('id', $job->id)->where('status', 'pending')
+                ->update(['status' => 'queued', 'updated_at' => now()]);
+            if ($claimed) {
+                ExecuteScheduledAiGeneration::dispatch($job->id);
+            }
+        });
+})->name('dispatch-scheduled-ai-generations')->everyMinute()->withoutOverlapping();
+
+Schedule::call(function (): void {
+    DB::table('lead_followups')
+        ->where('auto_reply_enabled', true)
+        ->where('auto_reply_status', 'scheduled')
+        ->whereNull('auto_reply_sent_at')
+        ->whereIn('status', ['pending', 'scheduled'])
+        ->where('scheduled_at', '<=', now())
+        ->orderBy('id')
+        ->limit(50)
+        ->pluck('id')
+        ->each(fn ($id) => SendLeadFollowupAutoReply::dispatch((int) $id));
+})->name('dispatch-lead-followup-auto-replies')->everyMinute()->withoutOverlapping();
+
+Schedule::call(function (): void {
+    MsgKingBulkCampaign::query()
+        ->whereIn('status', ['scheduled', 'queued'])
+        ->where(fn ($query) => $query->whereNull('scheduled_at')->orWhere('scheduled_at', '<=', now()))
+        ->orderBy('id')
+        ->limit(25)
+        ->pluck('id')
+        ->each(fn ($id) => LaunchMsgKingBulkCampaign::dispatch((int) $id));
+})->name('dispatch-msgking-bulk-campaigns')->everyMinute()->withoutOverlapping();
+
+Schedule::command('platform:retention --execute')->dailyAt('02:30')->when(fn (): bool => (bool) config('launch.retention_enabled'))->withoutOverlapping();
+Schedule::command('media:archive-whatsapp --limit=30')->everyTenMinutes()->withoutOverlapping(120);

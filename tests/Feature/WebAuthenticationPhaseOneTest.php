@@ -1,0 +1,266 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Services\Auth\OtpDeliveryService;
+use App\Services\Auth\WebAuthenticationService;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
+use Mockery;
+use PragmaRX\Google2FA\Google2FA;
+use Tests\TestCase;
+
+class WebAuthenticationPhaseOneTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        RateLimiter::clear('unused');
+    }
+
+    public function test_registration_can_continue_after_verifying_only_email(): void
+    {
+        $delivery = Mockery::mock(OtpDeliveryService::class);
+        $delivery->shouldReceive('send')->once()->with('email', 'phase1@example.test', Mockery::pattern('/^\d{6}$/'), 'registration');
+        $this->app->instance(OtpDeliveryService::class, $delivery);
+        $this->post('/admin/registration-onboarding/registration-start', ['name' => 'Phase One', 'email' => 'phase1@example.test'])
+            ->assertRedirect('/admin/registration-onboarding/verify-email-and-mobile');
+        $this->get('/admin/registration-onboarding/verify-email-and-mobile')->assertOk()
+            ->assertSee('Enter the six-digit code sent to your email address.')
+            ->assertSee('<option value="email">', false)
+            ->assertDontSee('<option value="mobile">', false)
+            ->assertSee('id="resend-channel" type="hidden" name="channel" value="email"', false);
+        $user = User::where('email', 'phase1@example.test')->firstOrFail();
+        DB::table('otp_requests')->where('user_id', $user->id)->update(['otp_hash' => Hash::make('123456')]);
+        $this->post('/admin/registration-onboarding/verify-email-and-mobile', ['channel' => 'email', 'otp' => '123456'])
+            ->assertRedirect('/admin/registration-onboarding/organization-setup');
+        $this->assertNotNull($user->fresh()->email_verified_at);
+        $this->assertNull($user->fresh()->mobile_verified_at);
+    }
+
+    public function test_registration_can_continue_after_verifying_only_mobile(): void
+    {
+        $delivery = Mockery::mock(OtpDeliveryService::class);
+        $delivery->shouldReceive('send')->once()->with('mobile', '9000000011', Mockery::pattern('/^\d{6}$/'), 'registration');
+        $this->app->instance(OtpDeliveryService::class, $delivery);
+        $this->post('/admin/registration-onboarding/registration-start', ['name' => 'Mobile User', 'mobile_country_code' => '+91', 'mobile' => '9000000011'])
+            ->assertRedirect('/admin/registration-onboarding/verify-email-and-mobile');
+        $user = User::where('mobile', '9000000011')->firstOrFail();
+        DB::table('otp_requests')->where('user_id', $user->id)->update(['otp_hash' => Hash::make('654321')]);
+        $this->post('/admin/registration-onboarding/verify-email-and-mobile', ['channel' => 'mobile', 'otp' => '654321'])
+            ->assertRedirect('/admin/registration-onboarding/organization-setup');
+        $this->assertNotNull($user->fresh()->mobile_verified_at);
+    }
+
+    public function test_registration_with_email_and_mobile_uses_only_sms(): void
+    {
+        $delivery = Mockery::mock(OtpDeliveryService::class);
+        $delivery->shouldReceive('send')->once()->with('mobile', '9000000012', Mockery::pattern('/^\d{6}$/'), 'registration');
+        $this->app->instance(OtpDeliveryService::class, $delivery);
+
+        $this->post('/admin/registration-onboarding/registration-start', [
+            'name' => 'SMS First', 'email' => 'sms-first@example.test',
+            'mobile_country_code' => '+91', 'mobile' => '9000000012',
+        ])->assertRedirect('/admin/registration-onboarding/verify-email-and-mobile');
+
+        $user = User::where('mobile', '9000000012')->firstOrFail();
+        $this->assertDatabaseHas('otp_requests', ['user_id' => $user->id, 'channel' => 'mobile']);
+        $this->assertDatabaseMissing('otp_requests', ['user_id' => $user->id, 'channel' => 'email']);
+        $this->get('/admin/registration-onboarding/verify-email-and-mobile')->assertOk()
+            ->assertSee('Enter the six-digit SMS code sent to your mobile number.')
+            ->assertSee('<option value="mobile">', false)
+            ->assertDontSee('<option value="email">', false)
+            ->assertSee('id="resend-channel" type="hidden" name="channel" value="mobile"', false);
+
+        DB::table('otp_requests')->where('user_id', $user->id)->update(['otp_hash' => Hash::make('654321')]);
+        $this->post('/admin/registration-onboarding/verify-email-and-mobile', [
+            'channel' => 'mobile', 'otp' => '654321',
+        ])->assertRedirect('/admin/registration-onboarding/organization-setup');
+        $this->assertNotNull($user->fresh()->mobile_verified_at);
+        $this->assertNull($user->fresh()->email_verified_at);
+    }
+
+    public function test_login_cannot_bypass_enabled_second_factor(): void
+    {
+        $google = new Google2FA;
+        $user = $this->user(['two_factor_secret' => $google->generateSecretKey(), 'two_factor_confirmed_at' => now()]);
+        $delivery = Mockery::mock(OtpDeliveryService::class);
+        $delivery->shouldReceive('send')->once();
+        $this->app->instance(OtpDeliveryService::class, $delivery);
+        $this->post('/admin/authentication/login-email-or-mobile', ['login' => $user->email]);
+        DB::table('otp_requests')->where('user_id', $user->id)->update(['otp_hash' => Hash::make('123456')]);
+        $this->post('/admin/authentication/otp-verification', ['otp' => '123456'])->assertSessionHasErrors('two_factor_code');
+        $this->assertGuest();
+        $this->assertDatabaseCount('user_sessions', 0);
+    }
+
+    public function test_valid_otp_and_authenticator_create_browser_session(): void
+    {
+        $google = new Google2FA;
+        $secret = $google->generateSecretKey();
+        $user = $this->user(['two_factor_secret' => $secret, 'two_factor_confirmed_at' => now()]);
+        $delivery = Mockery::mock(OtpDeliveryService::class);
+        $delivery->shouldReceive('send')->once();
+        $this->app->instance(OtpDeliveryService::class, $delivery);
+        $this->post('/admin/authentication/login-email-or-mobile', ['login' => $user->email]);
+        DB::table('otp_requests')->where('user_id', $user->id)->update(['otp_hash' => Hash::make('123456')]);
+        $this->post('/admin/authentication/otp-verification', ['otp' => '123456', 'two_factor_code' => $google->getCurrentOtp($secret)])
+            ->assertRedirect('/admin/dashboard/owner-dashboard');
+        $this->assertAuthenticatedAs($user);
+        $this->assertDatabaseHas('user_sessions', ['user_id' => $user->id, 'platform' => 'web', 'revoked_at' => null]);
+    }
+
+    public function test_login_otp_remains_valid_after_two_minutes_and_uses_a_five_minute_expiry(): void
+    {
+        $user = $this->user();
+        $delivery = Mockery::mock(OtpDeliveryService::class);
+        $delivery->shouldReceive('send')->once();
+        $this->app->instance(OtpDeliveryService::class, $delivery);
+
+        $this->post('/admin/authentication/login-email-or-mobile', ['login' => $user->email])
+            ->assertRedirect('/admin/authentication/otp-verification');
+        $otp = DB::table('otp_requests')->where('user_id', $user->id)->latest('id')->first();
+        $this->assertEqualsWithDelta(300, now()->diffInSeconds($otp->expires_at, false), 1);
+        DB::table('otp_requests')->where('id', $otp->id)->update(['otp_hash' => Hash::make('123456')]);
+
+        $this->travel(2)->minutes();
+        $this->post('/admin/authentication/otp-verification', ['otp' => '123456'])
+            ->assertRedirect('/admin/dashboard/owner-dashboard');
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_web_login_resend_is_blocked_for_sixty_seconds_then_sends_a_new_code(): void
+    {
+        $user = $this->user();
+        $delivery = Mockery::mock(OtpDeliveryService::class);
+        $delivery->shouldReceive('send')->twice();
+        $this->app->instance(OtpDeliveryService::class, $delivery);
+
+        $this->post('/admin/authentication/login-email-or-mobile', ['login' => $user->email]);
+        $this->post('/admin/authentication/otp-verification/resend')
+            ->assertSessionHasErrors('otp');
+        $this->assertSame(1, DB::table('otp_requests')->where('user_id', $user->id)->count());
+
+        $this->travel(61)->seconds();
+        $this->post('/admin/authentication/otp-verification/resend')
+            ->assertSessionHasNoErrors()->assertSessionHas('status');
+        $this->assertSame(2, DB::table('otp_requests')->where('user_id', $user->id)->count());
+    }
+
+    public function test_web_registration_resend_uses_the_selected_channel_after_sixty_seconds(): void
+    {
+        $delivery = Mockery::mock(OtpDeliveryService::class);
+        $delivery->shouldReceive('send')->twice()->with(
+            'email',
+            'resend-registration@example.test',
+            Mockery::pattern('/^\d{6}$/'),
+            'registration'
+        );
+        $this->app->instance(OtpDeliveryService::class, $delivery);
+
+        $this->post('/admin/registration-onboarding/registration-start', [
+            'name' => 'Registration Resend',
+            'email' => 'resend-registration@example.test',
+        ]);
+        $this->post('/admin/registration-onboarding/verify-email-and-mobile/resend', ['channel' => 'email'])
+            ->assertSessionHasErrors('otp');
+
+        $this->travel(61)->seconds();
+        $this->post('/admin/registration-onboarding/verify-email-and-mobile/resend', ['channel' => 'email'])
+            ->assertSessionHasNoErrors()->assertSessionHas('status');
+        $this->assertSame(2, DB::table('otp_requests')->where('destination', 'resend-registration@example.test')->count());
+    }
+
+    public function test_onboarding_allows_two_businesses_to_share_the_same_display_name(): void
+    {
+        $existingOwner = $this->user(['email' => 'existing-owner@example.test']);
+        // The onboarding steps now require a verified email or mobile OTP (security fix), as in the real flow.
+        $newOwner = $this->user(['email' => 'new-owner@example.test', 'status' => 'pending', 'onboarding_completed_at' => null, 'email_verified_at' => now()]);
+        $categoryId = DB::table('business_categories')->value('id');
+        $languageId = DB::table('languages')->value('id');
+        DB::table('businesses')->insert([
+            'public_id' => (string) Str::ulid(), 'owner_user_id' => $existingOwner->id,
+            'category_id' => $categoryId, 'name' => 'Sharma Traders',
+            'slug' => 'sharma-traders-existing', 'default_language_id' => $languageId,
+            'timezone' => 'Asia/Kolkata', 'currency_code' => 'INR', 'date_format' => 'd-m-Y',
+            'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('registration_profiles')->insert([
+            'user_id' => $newOwner->id, 'organization_name' => 'Sharma Traders',
+            'onboarding_step' => 7, 'completed_steps' => json_encode([]),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->withSession(['registration_user_id' => $newOwner->id, 'org_name' => 'Sharma Traders'])
+            ->post('/admin/registration-onboarding/discovery-source-company-role')
+            ->assertRedirect('/admin/registration-onboarding/registration-complete')
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(2, DB::table('businesses')->where('name', 'Sharma Traders')->count());
+        $this->assertSame(2, DB::table('businesses')->where('name', 'Sharma Traders')->distinct()->count('slug'));
+    }
+
+    public function test_revoked_browser_session_is_blocked_immediately(): void
+    {
+        $user = $this->user();
+        $token = hash('sha256', 'known-session');
+        DB::table('user_sessions')->insert(['user_id' => $user->id, 'token_id' => $token, 'platform' => 'web', 'last_activity_at' => now(), 'expires_at' => now()->addHour(), 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($user)->withSession(['web_session_token' => $token]);
+        DB::table('user_sessions')->where('token_id', $token)->update(['revoked_at' => now()]);
+        $this->get('/app')->assertRedirect('/login');
+        $this->assertGuest();
+    }
+
+    public function test_two_factor_recovery_code_is_single_use(): void
+    {
+        $user = $this->user();
+        $service = app(WebAuthenticationService::class);
+        $setup = $service->beginTwoFactor($user);
+        $user->forceFill(['two_factor_confirmed_at' => now()])->save();
+        $code = $setup['recovery_codes'][0];
+        $this->assertTrue($service->verifySecondFactor($user->fresh(), $code));
+        $this->assertFalse($service->verifySecondFactor($user->fresh(), $code));
+    }
+
+    public function test_registration_flow_uses_static_otp_in_local_or_testing(): void
+    {
+        config()->set('auth_otp.temporary_enabled', true);
+        config()->set('auth_otp.temporary_code', '123456');
+
+        $this->post('/admin/registration-onboarding/registration-start', [
+            'name' => 'Static OTP User',
+            'email' => 'static-otp@example.test',
+        ])->assertRedirect('/admin/registration-onboarding/verify-email-and-mobile')
+            ->assertSessionHas('debug_registration_otps', ['email' => '123456']);
+
+        $user = User::where('email', 'static-otp@example.test')->firstOrFail();
+
+        // Check that verifyForm pre-populates or passes staticOtp
+        $this->withSession(['registration_user_id' => $user->id])
+            ->get('/admin/registration-onboarding/verify-email-and-mobile')
+            ->assertOk()
+            ->assertSee('123456');
+
+        // Verify directly using static OTP 123456
+        $this->withSession(['registration_user_id' => $user->id])
+            ->post('/admin/registration-onboarding/verify-email-and-mobile', [
+                'channel' => 'email',
+                'otp' => '123456',
+            ])->assertRedirect('/admin/registration-onboarding/organization-setup');
+
+        $this->assertNotNull($user->fresh()->email_verified_at);
+    }
+
+    private function user(array $extra = []): User
+    {
+        return User::create(array_merge(['public_id' => (string) Str::ulid(), 'name' => 'Phase One User', 'email' => Str::lower((string) Str::ulid()).'@example.test', 'mobile_country_code' => '+91', 'mobile' => null, 'timezone' => 'Asia/Kolkata', 'platform_role' => 'user', 'status' => 'active', 'onboarding_completed_at' => now()], $extra));
+    }
+}

@@ -1,0 +1,8 @@
+@extends('layouts.admin')
+@section('content')
+<x-page-header title="Active Sessions & Devices" subtitle="Sign out a lost or stolen device immediately. Only active, non-revoked sessions are listed." :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Sessions'=>'#']"/>
+<div class="card card-custom p-4 mb-4"><h5>Active browser sessions</h5><div class="table-responsive"><table class="table align-middle"><thead><tr><th>Device</th><th>IP</th><th>Last activity</th><th></th></tr></thead><tbody>
+@forelse($sessions as $session)<tr><td><strong>{{ $session->device_name ?: 'Web Browser' }}</strong>@if($session->is_current)<span class="badge bg-success ms-2">This device</span>@endif<div class="small text-muted">{{ Str::limit($session->user_agent,65) }}</div></td><td>{{ $session->ip_address ?: 'Unknown' }}</td><td>{{ $session->last_activity_at ?: $session->created_at }}</td><td><form method="post" action="/admin/authentication/session-device-management/{{ $session->id }}/revoke">@csrf<button class="btn btn-sm btn-outline-danger">Sign out device</button></form></td></tr>@empty<tr><td colspan="4" class="text-muted text-center">No active browser sessions.</td></tr>@endforelse
+</tbody></table></div></div>
+<div class="card card-custom p-4"><h5>Registered app devices</h5>@forelse($devices as $device)<div class="border-bottom py-2"><strong>{{ ucfirst($device->platform) }}</strong><span class="badge {{ $device->notification_enabled ? 'bg-success':'bg-secondary' }} float-end">{{ $device->notification_enabled ? 'Push enabled':'Push disabled' }}</span><div class="small text-muted">Last seen: {{ $device->last_seen_at ?: 'Never' }}</div></div>@empty<div class="text-muted">No registered app devices.</div>@endforelse</div>
+@endsection

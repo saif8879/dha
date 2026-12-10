@@ -1,0 +1,5 @@
+@extends('layouts.admin')
+@section('content')
+<x-page-header title="Business Social Links" subtitle="Manage the active business social profiles" :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Business Setup'=>'#','Social Links'=>'#']" />
+<div class="card card-custom p-4 max-w-3xl"><form action="/admin/business-setup/business-social-links" method="POST">@csrf<div class="row g-3">@foreach(['facebook','instagram','linkedin','twitter','youtube'] as $platform)<div class="col-md-6"><label class="form-label">{{ ucfirst($platform) }} URL</label><input type="url" name="links[{{ $platform }}]" maxlength="500" class="form-control" value="{{ old('links.'.$platform,optional($social->get($platform))->url) }}"></div>@endforeach</div><button class="btn btn-navy mt-4">Save Social Links</button></form></div>
+@endsection

@@ -1,0 +1,7 @@
+@extends('layouts.admin')
+@section('content')
+<x-page-header title="Business Working Hours" subtitle="Define the weekly operating schedule" :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Business Setup'=>'#','Working Hours'=>'#']" />
+<div class="card card-custom p-4 max-w-3xl"><form action="/admin/business-setup/business-working-hours" method="POST">@csrf
+@foreach(['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'] as $index => $label) @php($row=$hours->get($index))<div class="row align-items-center py-2 border-bottom"><div class="col-md-3 fw-semibold">{{ $label }}</div><div class="col-md-3"><input type="hidden" name="days[{{ $index }}][closed]" value="0"><label><input type="checkbox" name="days[{{ $index }}][closed]" value="1" @checked($row->is_closed ?? false)> Closed</label></div><div class="col-md-3"><input type="time" name="days[{{ $index }}][opens_at]" class="form-control" value="{{ substr($row->opens_at ?? '09:00',0,5) }}"></div><div class="col-md-3"><input type="time" name="days[{{ $index }}][closes_at]" class="form-control" value="{{ substr($row->closes_at ?? '18:00',0,5) }}"></div></div>@endforeach
+<button class="btn btn-navy mt-4">Save Working Hours</button></form></div>
+@endsection

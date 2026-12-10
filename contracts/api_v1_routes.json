@@ -1,0 +1,2291 @@
+[
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/account-deletion-requests/{request}",
+        "name": "api.v1.220",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AccountController@deleteAccountDeletionRequests"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/account-deletion-requests",
+        "name": "api.v1.219",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AccountController@createAccountDeletionRequests"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/admin/ai-creative-credit-rates",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@getAdminImageCreditRates"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/admin/ai-creative-credit-rates",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@updateAdminImageCreditRates"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/admin/brand-ambassadors/{ambassador}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\BrandAmbassadorController@update"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/admin/brand-ambassadors",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\BrandAmbassadorController@store"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/admin/creative-collections",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@createAdminCreativeCollection"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/ai/models",
+        "name": "api.v1.110",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiSettingController@getAiModels"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/auth/access-help",
+        "name": "api.v1.017",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AuthenticationController@getAuthAccessHelp"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/auth/access-help",
+        "name": "api.v1.018",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AuthenticationController@createAuthAccessHelp"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/auth/login/request-otp",
+        "name": "api.v1.012",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AuthenticationController@createAuthLoginRequestOtp"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/auth/login/verify-otp",
+        "name": "api.v1.013",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AuthenticationController@createAuthLoginVerifyOtp"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/auth/logout-all",
+        "name": "api.v1.016",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AuthenticationController@createAuthLogoutAll"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/auth/logout",
+        "name": "api.v1.015",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AuthenticationController@createAuthLogout"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/auth/register/account",
+        "name": "api.v1.registration.account",
+        "action": "App\\Http\\Controllers\\Api\\V1\\RegistrationController@updateAuthRegisterAccount"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/auth/register/complete",
+        "name": "api.v1.011",
+        "action": "App\\Http\\Controllers\\Api\\V1\\RegistrationController@createAuthRegisterComplete"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/auth/register/customer-sources",
+        "name": "api.v1.007",
+        "action": "App\\Http\\Controllers\\Api\\V1\\RegistrationController@updateAuthRegisterCustomerSources"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/auth/register/discovery",
+        "name": "api.v1.009",
+        "action": "App\\Http\\Controllers\\Api\\V1\\RegistrationController@updateAuthRegisterDiscovery"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/auth/register/organization",
+        "name": "api.v1.006",
+        "action": "App\\Http\\Controllers\\Api\\V1\\RegistrationController@updateAuthRegisterOrganization"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/auth/register/resend-otp",
+        "name": "api.v1.003",
+        "action": "App\\Http\\Controllers\\Api\\V1\\RegistrationController@createAuthRegisterResendOtp"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/auth/register/role",
+        "name": "api.v1.010",
+        "action": "App\\Http\\Controllers\\Api\\V1\\RegistrationController@updateAuthRegisterRole"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/auth/register/start",
+        "name": "api.v1.002",
+        "action": "App\\Http\\Controllers\\Api\\V1\\RegistrationController@createAuthRegisterStart"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/auth/register/tools",
+        "name": "api.v1.008",
+        "action": "App\\Http\\Controllers\\Api\\V1\\RegistrationController@updateAuthRegisterTools"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/auth/register/verify-email",
+        "name": "api.v1.004",
+        "action": "App\\Http\\Controllers\\Api\\V1\\RegistrationController@createAuthRegisterVerifyEmail"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/auth/register/verify-mobile",
+        "name": "api.v1.005",
+        "action": "App\\Http\\Controllers\\Api\\V1\\RegistrationController@createAuthRegisterVerifyMobile"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/auth/token/refresh",
+        "name": "api.v1.014",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AuthenticationController@createAuthTokenRefresh"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/bootstrap",
+        "name": "api.v1.001",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BootstrapController@getBootstrap"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/branch-manager/dashboard",
+        "name": "api.v1.224",
+        "action": "App\\Http\\Controllers\\Api\\V1\\DashboardController@getBranchManagerDashboard"
+    },
+    {
+        "methods": [
+            "GET",
+            "POST"
+        ],
+        "uri": "api/v1/broadcasting/auth",
+        "name": null,
+        "action": "\\Illuminate\\Broadcasting\\BroadcastController@authenticate"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/business-owner/dashboard",
+        "name": "api.v1.225",
+        "action": "App\\Http\\Controllers\\Api\\V1\\DashboardController@getBusinessOwnerDashboard"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/ad-accounts",
+        "name": "api.v1.164",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MarketingController@getBusinessesAdAccounts"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/ad-campaigns/{campaign}/ad-sets",
+        "name": "api.v1.166",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MarketingController@createAdCampaignsAdSets"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/ad-campaigns/{campaign}/creatives",
+        "name": "api.v1.167",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MarketingController@createBusinessesAdCampaignsCreatives"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/ad-campaigns/{campaign}/performance",
+        "name": "api.v1.171",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MarketingController@getBusinessesAdCampaignsPerformance"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/ad-campaigns/{campaign}/publish",
+        "name": "api.v1.169",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MarketingController@createBusinessesAdCampaignsPublish"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/ad-campaigns/{campaign}/review",
+        "name": "api.v1.168",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MarketingController@getBusinessesAdCampaignsReview"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/ad-campaigns",
+        "name": "api.v1.170",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MarketingController@getBusinessesAdCampaigns"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/ad-campaigns",
+        "name": "api.v1.165",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MarketingController@createBusinessesAdCampaigns"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/address",
+        "name": "api.v1.027",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BusinessController@updateBusinessesAddress"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/ai/auto-reply",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiSettingController@getBusinessesAiAutoReplyReadiness"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/ai/auto-reply",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiSettingController@updateBusinessesAiAutoReply"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/ai/settings",
+        "name": "api.v1.111",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiSettingController@getBusinessesAiSettings"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/ai/settings",
+        "name": "api.v1.112",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiSettingController@updateBusinessesAiSettings"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/assignment-rules/simulate",
+        "name": "api.v1.063",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AssignmentRuleController@createBusinessesAssignmentRulesSimulate"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/assignment-rules/{rule}",
+        "name": "api.v1.062",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AssignmentRuleController@updateBusinessesAssignmentRules"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/assignment-rules",
+        "name": "api.v1.060",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AssignmentRuleController@getBusinessesAssignmentRules"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/assignment-rules",
+        "name": "api.v1.061",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AssignmentRuleController@createBusinessesAssignmentRules"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/branches/{branch}/working-hours",
+        "name": "api.v1.041",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BranchController@updateBusinessesBranchesWorkingHours"
+    },
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/businesses/{business}/branches/{branch}",
+        "name": "api.v1.040",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BranchController@deleteBusinessesBranches"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/branches/{branch}",
+        "name": "api.v1.038",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BranchController@getBusinessesBranches2"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/branches/{branch}",
+        "name": "api.v1.039",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BranchController@updateBusinessesBranches"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/branches",
+        "name": "api.v1.036",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BranchController@getBusinessesBranches"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/branches",
+        "name": "api.v1.037",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BranchController@createBusinessesBranches"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/brand-ambassadors/{ambassador}/purchase",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\BrandAmbassadorController@purchase"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/brand-ambassadors",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\BrandAmbassadorController@index"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/brand-kits",
+        "name": "api.v1.158",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@getBusinessesBrandKits"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/brand-kits",
+        "name": "api.v1.159",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@createBusinessesBrandKits"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/business-qa/suggest",
+        "name": "business-qa.suggest",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CatalogKnowledgeController@suggestAnswer"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/business-qa/{entry}",
+        "name": "business-qa.update",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CatalogKnowledgeController@updateQa"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/business-qa",
+        "name": "business-qa.index",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CatalogKnowledgeController@qaEntries"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/business-qa",
+        "name": "business-qa.store",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CatalogKnowledgeController@createQa"
+    },
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/businesses/{business}/catalog/products/{product}",
+        "name": "catalog.products.delete",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CatalogKnowledgeController@deleteProduct"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/catalog/products/{product}",
+        "name": "catalog.products.update",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CatalogKnowledgeController@updateProduct"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/catalog/products",
+        "name": "catalog.products.index",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CatalogKnowledgeController@products"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/catalog/products",
+        "name": "catalog.products.store",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CatalogKnowledgeController@createProduct"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/connected-apps",
+        "name": "api.v1.216",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AccountController@getBusinessesConnectedApps"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/content-projects",
+        "name": "api.v1.148",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@getBusinessesContentProjects"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/content-projects",
+        "name": "api.v1.149",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@createBusinessesContentProjects"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/content-prompts",
+        "name": "api.v1.151",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@getBusinessesContentPrompts"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/content/prompts/generate",
+        "name": "api.v1.150",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@createBusinessesContentPromptsGenerate"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/conversations-unread-count",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ConversationController@unreadCount"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/conversations/{conversation}/ai-suggestion/{generation}/send",
+        "name": "api.v1.100",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ConversationController@createConversationsAiSuggestionSend"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/conversations/{conversation}/ai-suggestion",
+        "name": "api.v1.099",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ConversationController@createBusinessesConversationsAiSuggestion"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/conversations/{conversation}/messages/{message}/media",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ConversationController@media"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/conversations/{conversation}/messages",
+        "name": "api.v1.097",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ConversationController@getBusinessesConversationsMessages"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/conversations/{conversation}/messages",
+        "name": "api.v1.098",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ConversationController@createBusinessesConversationsMessages"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/conversations/{conversation}/read",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ConversationController@markRead"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/conversations/{conversation}/release-to-ai",
+        "name": "api.v1.102",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ConversationController@createConversationsReleaseToAi"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/conversations/{conversation}/resolve",
+        "name": "api.v1.103",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ConversationController@createBusinessesConversationsResolve"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/conversations/{conversation}/takeover",
+        "name": "api.v1.101",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ConversationController@createBusinessesConversationsTakeover"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/conversations/{conversation}",
+        "name": "api.v1.096",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ConversationController@getBusinessesConversations2"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/conversations",
+        "name": "api.v1.095",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ConversationController@getBusinessesConversations"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/creative-collections",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@listBusinessesCreativeCollections"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/credit-orders",
+        "name": "api.v1.182",
+        "action": "App\\Http\\Controllers\\Api\\V1\\InstamojoCreditController@create"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/credit-transactions",
+        "name": "api.v1.180",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BillingController@getBusinessesCreditTransactions"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/credits",
+        "name": "api.v1.179",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BillingController@getBusinessesCredits"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/customer-segments",
+        "name": "api.v1.138",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerController@getBusinessesCustomerSegments"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/customers/{customer}/consents",
+        "name": "api.v1.133",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerController@createBusinessesCustomersConsents"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/customers/{customer}/preferences",
+        "name": "api.v1.132",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerController@updateBusinessesCustomersPreferences"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/customers/{customer}",
+        "name": "api.v1.130",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerController@getBusinessesCustomers2"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/customers/{customer}",
+        "name": "api.v1.131",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerController@updateBusinessesCustomers"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/customers",
+        "name": "api.v1.128",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerController@getBusinessesCustomers"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/customers",
+        "name": "api.v1.129",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerController@createBusinessesCustomers"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/employees/invite",
+        "name": "api.v1.045",
+        "action": "App\\Http\\Controllers\\Api\\V1\\EmployeeController@createBusinessesEmployeesInvite"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/employees/{user}/availability",
+        "name": "api.v1.056",
+        "action": "App\\Http\\Controllers\\Api\\V1\\EmployeeAvailabilityController@getBusinessesEmployeesAvailability"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/employees/{user}/availability",
+        "name": "api.v1.057",
+        "action": "App\\Http\\Controllers\\Api\\V1\\EmployeeAvailabilityController@updateBusinessesEmployeesAvailability"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/employees/{user}/performance",
+        "name": "api.v1.059",
+        "action": "App\\Http\\Controllers\\Api\\V1\\EmployeeAvailabilityController@getBusinessesEmployeesPerformance"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/employees/{user}/schedule",
+        "name": "api.v1.058",
+        "action": "App\\Http\\Controllers\\Api\\V1\\EmployeeAvailabilityController@updateBusinessesEmployeesSchedule"
+    },
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/businesses/{business}/employees/{user}",
+        "name": "api.v1.049",
+        "action": "App\\Http\\Controllers\\Api\\V1\\EmployeeController@deleteBusinessesEmployees"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/employees/{user}",
+        "name": "api.v1.047",
+        "action": "App\\Http\\Controllers\\Api\\V1\\EmployeeController@getBusinessesEmployees2"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/employees/{user}",
+        "name": "api.v1.048",
+        "action": "App\\Http\\Controllers\\Api\\V1\\EmployeeController@updateBusinessesEmployees"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/employees",
+        "name": "api.v1.044",
+        "action": "App\\Http\\Controllers\\Api\\V1\\EmployeeController@getBusinessesEmployees"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/feedback-requests",
+        "name": "api.v1.134",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerController@createBusinessesFeedbackRequests"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/feedback/{response}/analysis",
+        "name": "api.v1.137",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerController@getBusinessesFeedbackAnalysis"
+    },
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/businesses/{business}/generated-assets/{asset}",
+        "name": "api.v1.157",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@deleteBusinessesGeneratedAssets"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/generated-assets/{asset}",
+        "name": "api.v1.156",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@getBusinessesGeneratedAssets"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/generated-images",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@listBusinessesGeneratedImages"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/generated-videos",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@listBusinessesGeneratedVideos"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/generations/{generation}",
+        "name": "api.v1.153",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@getBusinessesGenerations"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/greeting-automations/{automation}",
+        "name": "api.v1.146",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerEngagementController@updateBusinessesGreetingAutomations"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/greeting-automations",
+        "name": "api.v1.144",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerEngagementController@getBusinessesGreetingAutomations"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/greeting-automations",
+        "name": "api.v1.145",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerEngagementController@createBusinessesGreetingAutomations"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/image-generation/configuration",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@getBusinessesImageGenerationConfiguration"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/image-jobs/{job}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@imageJobStatus"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/images/generate",
+        "name": "api.v1.152",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@createBusinessesImagesGenerate"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/images/{asset}/variations",
+        "name": "api.v1.154",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@createBusinessesImagesVariations"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/instamojo/credit-orders/preview",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\InstamojoCreditController@preview"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/instamojo/credit-orders/{order}/cancel",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\InstamojoCreditController@cancel"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/instamojo/credit-orders/{order}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\InstamojoCreditController@status"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/instamojo/credit-orders",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\InstamojoCreditController@create"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/invoices/{invoice}/download",
+        "name": "api.v1.191",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BillingController@getBusinessesInvoicesDownload"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/invoices/{invoice}",
+        "name": "api.v1.190",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BillingController@getBusinessesInvoices2"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/invoices",
+        "name": "api.v1.189",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BillingController@getBusinessesInvoices"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/knowledge-sources/upload",
+        "name": "api.v1.121",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiTrainingController@createBusinessesKnowledgeSourcesUpload"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/knowledge-sources/{source}/approve",
+        "name": "api.v1.123",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiTrainingController@createBusinessesKnowledgeSourcesApprove"
+    },
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/businesses/{business}/knowledge-sources/{source}",
+        "name": "api.v1.124",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiTrainingController@deleteBusinessesKnowledgeSources"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/knowledge-sources/{source}",
+        "name": "api.v1.122",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiTrainingController@getBusinessesKnowledgeSources2"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/knowledge-sources",
+        "name": "api.v1.119",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiTrainingController@getBusinessesKnowledgeSources"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/knowledge-sources",
+        "name": "api.v1.120",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiTrainingController@createBusinessesKnowledgeSources"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/lead-dashboard",
+        "name": "api.v1.064",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadDashboardController@getBusinessesLeadDashboard"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/lead-imports/{import}",
+        "name": "api.v1.086",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadImportController@getBusinessesLeadImports"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/lead-imports",
+        "name": "api.v1.085",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadImportController@createBusinessesLeadImports"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/bulk-assign",
+        "name": "api.v1.083",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadConversionController@createBusinessesLeadsBulkAssign"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/bulk-status",
+        "name": "api.v1.084",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadConversionController@createBusinessesLeadsBulkStatus"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/export",
+        "name": "api.v1.087",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadImportController@getBusinessesLeadsExport"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/filter-options",
+        "name": "api.v1.067",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadController@getBusinessesLeadsFilterOptions"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/{lead}/activities",
+        "name": "api.v1.071",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadActivityController@getBusinessesLeadsActivities"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/{lead}/assign",
+        "name": "api.v1.074",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadAssignmentController@createBusinessesLeadsAssign"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/{lead}/auto-assign",
+        "name": "api.v1.076",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadAssignmentController@createBusinessesLeadsAutoAssign"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/{lead}/convert",
+        "name": "api.v1.081",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadConversionController@createBusinessesLeadsConvert"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/{lead}/eligible-employees",
+        "name": "api.v1.075",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadAssignmentController@getBusinessesLeadsEligibleEmployees"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/{lead}/followups/{followup}",
+        "name": "api.v1.080",
+        "action": "App\\Http\\Controllers\\Api\\V1\\FollowUpController@updateBusinessesLeadsFollowups"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/{lead}/followups",
+        "name": "api.v1.078",
+        "action": "App\\Http\\Controllers\\Api\\V1\\FollowUpController@getBusinessesLeadsFollowups"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/{lead}/followups",
+        "name": "api.v1.079",
+        "action": "App\\Http\\Controllers\\Api\\V1\\FollowUpController@createBusinessesLeadsFollowups"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/{lead}/merge",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadController@mergeBusinessesLead"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/{lead}/remarks/{remark}",
+        "name": "api.v1.073",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadActivityController@updateBusinessesLeadsRemarks"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/{lead}/remarks",
+        "name": "api.v1.072",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadActivityController@createBusinessesLeadsRemarks"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/{lead}/service-completion",
+        "name": "api.v1.082",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadConversionController@createBusinessesLeadsServiceCompletion"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/{lead}/status",
+        "name": "api.v1.077",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadAssignmentController@createBusinessesLeadsStatus"
+    },
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/{lead}",
+        "name": "api.v1.070",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadController@deleteBusinessesLeads"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/{lead}",
+        "name": "api.v1.068",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadController@getBusinessesLeads2"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/leads/{lead}",
+        "name": "api.v1.069",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadController@updateBusinessesLeads"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/leads",
+        "name": "api.v1.065",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadController@getBusinessesLeads"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/leads",
+        "name": "api.v1.066",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadController@createBusinessesLeads"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/logo",
+        "name": "api.v1.025",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BusinessController@createBusinessesLogo"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/meta-leads/{lead}",
+        "name": "api.v1.173",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MarketingController@getBusinessesMetaLeads2"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/meta-leads",
+        "name": "api.v1.172",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MarketingController@getBusinessesMetaLeads"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/motion-studio/configuration",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@getBusinessesMotionStudioConfiguration"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/motion-studio/generate",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@createBusinessesMotionStudioGenerate"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/motion-studio/quote",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@createBusinessesMotionStudioQuote"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/msgking/bulk",
+        "name": "api.v1.msgking.bulk",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MsgKingController@bulk"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/msgking/campaigns/{campaign}/export",
+        "name": "api.v1.msgking.campaign.export",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MsgKingController@export"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/msgking/campaigns/{campaign}",
+        "name": "api.v1.msgking.campaign",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MsgKingController@campaign"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/msgking/chats",
+        "name": "api.v1.msgking.chats",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MsgKingController@chats"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/msgking/messages",
+        "name": "api.v1.msgking.messages",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MsgKingController@messages"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/msgking/send",
+        "name": "api.v1.msgking.send",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MsgKingController@send"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/msgking/settings",
+        "name": "api.v1.msgking.settings",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MsgKingController@settings"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/msgking",
+        "name": "api.v1.msgking.overview",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MsgKingController@overview"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/orders/{order}/payment-session",
+        "name": "api.v1.183",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BillingController@createBusinessesOrdersPaymentSession"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/orders/{order}",
+        "name": "api.v1.184",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BillingController@getBusinessesOrders"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/plan-usage",
+        "name": "api.v1.176",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BillingController@getBusinessesPlanUsage"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/product-trainings/{booking}",
+        "name": "api.v1.202",
+        "action": "App\\Http\\Controllers\\Api\\V1\\SupportController@getBusinessesProductTrainings"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/product-trainings",
+        "name": "api.v1.203",
+        "action": "App\\Http\\Controllers\\Api\\V1\\SupportController@getBusinessesProductTrainings2"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/product-trainings",
+        "name": "api.v1.201",
+        "action": "App\\Http\\Controllers\\Api\\V1\\SupportController@createBusinessesProductTrainings"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/profile-completion",
+        "name": "api.v1.026",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BusinessController@getBusinessesProfileCompletion"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/reengagement-analytics",
+        "name": "api.v1.147",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerEngagementController@getBusinessesReengagementAnalytics"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/reengagement-campaigns/{campaign}/generate-message",
+        "name": "api.v1.142",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerEngagementController@createReengagementCampaignsGenerateMessage"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/reengagement-campaigns/{campaign}/publish",
+        "name": "api.v1.143",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerEngagementController@createBusinessesReengagementCampaignsPublish"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/reengagement-campaigns",
+        "name": "api.v1.140",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerEngagementController@getBusinessesReengagementCampaigns"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/reengagement-campaigns",
+        "name": "api.v1.141",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerEngagementController@createBusinessesReengagementCampaigns"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/reengagement/eligible-customers",
+        "name": "api.v1.139",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerController@getBusinessesReengagementEligibleCustomers"
+    },
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/businesses/{business}/roles/{role}",
+        "name": "api.v1.054",
+        "action": "App\\Http\\Controllers\\Api\\V1\\RoleController@deleteBusinessesRoles"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/roles/{role}",
+        "name": "api.v1.052",
+        "action": "App\\Http\\Controllers\\Api\\V1\\RoleController@getBusinessesRoles2"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/roles/{role}",
+        "name": "api.v1.053",
+        "action": "App\\Http\\Controllers\\Api\\V1\\RoleController@updateBusinessesRoles"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/roles",
+        "name": "api.v1.050",
+        "action": "App\\Http\\Controllers\\Api\\V1\\RoleController@getBusinessesRoles"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/roles",
+        "name": "api.v1.051",
+        "action": "App\\Http\\Controllers\\Api\\V1\\RoleController@createBusinessesRoles"
+    },
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/businesses/{business}/scheduled-generations/{job}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@cancelBusinessesScheduledGeneration"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/scheduled-generations",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@listBusinessesScheduledGenerations"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/settings",
+        "name": "api.v1.030",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BusinessController@getBusinessesSettings"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/settings",
+        "name": "api.v1.031",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BusinessController@updateBusinessesSettings"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social-accounts/{account}/disconnect",
+        "name": "api.v1.163",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MarketingController@createBusinessesSocialAccountsDisconnect"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social-accounts/{provider}/callback",
+        "name": "api.v1.162",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MarketingController@createBusinessesSocialAccountsCallback"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social-accounts/{provider}/connect",
+        "name": "api.v1.161",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MarketingController@createBusinessesSocialAccountsConnect"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social-accounts",
+        "name": "api.v1.160",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@getBusinessesSocialAccounts"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/social-links",
+        "name": "api.v1.028",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BusinessController@updateBusinessesSocialLinks"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/subscription/cancel",
+        "name": "api.v1.187",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BillingController@createBusinessesSubscriptionCancel"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/subscription/change",
+        "name": "api.v1.178",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BillingController@createBusinessesSubscriptionChange"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/subscription/preview-change",
+        "name": "api.v1.177",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BillingController@createBusinessesSubscriptionPreviewChange"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/subscription/resume",
+        "name": "api.v1.188",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BillingController@createBusinessesSubscriptionResume"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/subscription",
+        "name": "api.v1.186",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BillingController@getBusinessesSubscription"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/training-progress",
+        "name": "api.v1.125",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiTrainingController@getBusinessesTrainingProgress"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/training-sessions/{session}/answers/{question}",
+        "name": "api.v1.117",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiTrainingController@updateBusinessesTrainingSessionsAnswers"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/training-sessions/{session}/generate-questions",
+        "name": "api.v1.118",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiTrainingController@createTrainingSessionsGenerateQuestions"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/training-sessions/{session}/next-question",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiTrainingController@createTrainingSessionsNextQuestion"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/training-sessions/{session}/publish",
+        "name": "api.v1.127",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiTrainingController@createBusinessesTrainingSessionsPublish"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/training-sessions/{session}/questions",
+        "name": "api.v1.116",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiTrainingController@getBusinessesTrainingSessionsQuestions"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/training-sessions/{session}/test",
+        "name": "api.v1.126",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiTrainingController@createBusinessesTrainingSessionsTest"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/training-sessions/{session}",
+        "name": "api.v1.115",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiTrainingController@getBusinessesTrainingSessions2"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/training-sessions",
+        "name": "api.v1.114",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiTrainingController@getBusinessesTrainingSessions"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/training-sessions",
+        "name": "api.v1.113",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiTrainingController@createBusinessesTrainingSessions"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/video-generation/configuration",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@getBusinessesVideoGenerationConfiguration"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/video-prompts/enhance",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@createBusinessesVideoPromptsEnhance"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/videos/generate",
+        "name": "api.v1.155",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@createBusinessesVideosGenerate"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/videos/{asset}/status",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@getBusinessesVideoGenerationStatus"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/website-scan/{job}/approve",
+        "name": "api.v1.035",
+        "action": "App\\Http\\Controllers\\Api\\V1\\WebsiteScanController@createBusinessesWebsiteScanApprove"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/website-scan/{job}/results",
+        "name": "api.v1.034",
+        "action": "App\\Http\\Controllers\\Api\\V1\\WebsiteScanController@getBusinessesWebsiteScanResults"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/website-scan/{job}",
+        "name": "api.v1.033",
+        "action": "App\\Http\\Controllers\\Api\\V1\\WebsiteScanController@getBusinessesWebsiteScan"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/website-scan",
+        "name": "api.v1.032",
+        "action": "App\\Http\\Controllers\\Api\\V1\\WebsiteScanController@createBusinessesWebsiteScan"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/whatsapp/accounts/{account}/disconnect",
+        "name": "api.v1.092",
+        "action": "App\\Http\\Controllers\\Api\\V1\\WhatsAppAccountController@createBusinessesWhatsappAccountsDisconnect"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/whatsapp/accounts/{account}/sync",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\WhatsAppAccountController@syncBusinessesWhatsappAccount"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/whatsapp/accounts/{account}",
+        "name": "api.v1.091",
+        "action": "App\\Http\\Controllers\\Api\\V1\\WhatsAppAccountController@getBusinessesWhatsappAccounts2"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/whatsapp/accounts",
+        "name": "api.v1.088",
+        "action": "App\\Http\\Controllers\\Api\\V1\\WhatsAppAccountController@getBusinessesWhatsappAccounts"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/whatsapp/automation-rules/{rule}/test",
+        "name": "api.v1.109",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AutomationRuleController@createWhatsappAutomationRulesTest"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/whatsapp/automation-rules/{rule}",
+        "name": "api.v1.108",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AutomationRuleController@updateBusinessesWhatsappAutomationRules"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/whatsapp/automation-rules",
+        "name": "api.v1.106",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AutomationRuleController@getBusinessesWhatsappAutomationRules"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/whatsapp/automation-rules",
+        "name": "api.v1.107",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AutomationRuleController@createBusinessesWhatsappAutomationRules"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/whatsapp/embedded-signup/complete",
+        "name": "api.v1.090",
+        "action": "App\\Http\\Controllers\\Api\\V1\\WhatsAppAccountController@createWhatsappEmbeddedSignupComplete"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/whatsapp/embedded-signup/session",
+        "name": "api.v1.089",
+        "action": "App\\Http\\Controllers\\Api\\V1\\WhatsAppAccountController@createWhatsappEmbeddedSignupSession"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/whatsapp/templates/sync",
+        "name": "api.v1.105",
+        "action": "App\\Http\\Controllers\\Api\\V1\\WhatsAppTemplateController@createBusinessesWhatsappTemplatesSync"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/whatsapp/templates",
+        "name": "api.v1.104",
+        "action": "App\\Http\\Controllers\\Api\\V1\\WhatsAppTemplateController@getBusinessesWhatsappTemplates"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/working-hours",
+        "name": "api.v1.029",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BusinessController@updateBusinessesWorkingHours"
+    },
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/businesses/{business}",
+        "name": "api.v1.024",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BusinessController@deleteBusinesses"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}",
+        "name": "api.v1.022",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BusinessController@getBusinesses2"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}",
+        "name": "api.v1.023",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BusinessController@updateBusinesses"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses",
+        "name": "api.v1.020",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BusinessController@getBusinesses"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses",
+        "name": "api.v1.021",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BusinessController@createBusinesses"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/context/switch",
+        "name": "api.v1.042",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContextController@createContextSwitch"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/context",
+        "name": "api.v1.043",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContextController@getContext"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/credit-packs",
+        "name": "api.v1.181",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BillingController@getCreditPacks"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/data-exports/{export}",
+        "name": "api.v1.218",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AccountController@getDataExports"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/data-exports",
+        "name": "api.v1.217",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AccountController@createDataExports"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/employee-invitations/{token}/accept",
+        "name": "api.v1.046",
+        "action": "App\\Http\\Controllers\\Api\\V1\\EmployeeController@createEmployeeInvitationsAccept"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/employee/dashboard",
+        "name": "api.v1.221",
+        "action": "App\\Http\\Controllers\\Api\\V1\\DashboardController@getEmployeeDashboard"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/employee/my-leads",
+        "name": "api.v1.222",
+        "action": "App\\Http\\Controllers\\Api\\V1\\DashboardController@getEmployeeMyLeads"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/employee/performance",
+        "name": "api.v1.223",
+        "action": "App\\Http\\Controllers\\Api\\V1\\DashboardController@getEmployeePerformance"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/feedback/{token}",
+        "name": "api.v1.135",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerController@getFeedback"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/feedback/{token}",
+        "name": "api.v1.136",
+        "action": "App\\Http\\Controllers\\Api\\V1\\CustomerController@createFeedback"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/me/2fa/setup",
+        "name": "api.v1.210",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AccountController@createMe2FaSetup"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/me/2fa/verify",
+        "name": "api.v1.211",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AccountController@createMe2FaVerify"
+    },
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/me/2fa",
+        "name": "api.v1.212",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AccountController@deleteMe2Fa"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/me/appearance",
+        "name": "api.v1.198",
+        "action": "App\\Http\\Controllers\\Api\\V1\\NotificationController@updateMeAppearance"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/me/navigation",
+        "name": "api.v1.me.navigation",
+        "action": "App\\Http\\Controllers\\Api\\V1\\NavigationController@index"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/me/password",
+        "name": "api.v1.209",
+        "action": "App\\Http\\Controllers\\Api\\V1\\SupportController@updateMePassword"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/me/privacy",
+        "name": "api.v1.215",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AccountController@getMePrivacy"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/me/profile",
+        "name": "api.v1.197",
+        "action": "App\\Http\\Controllers\\Api\\V1\\NotificationController@updateMeProfile"
+    },
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/me/push-token",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\NotificationController@deletePushToken"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/me/push-token",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\NotificationController@upsertPushToken"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/me/security",
+        "name": "api.v1.208",
+        "action": "App\\Http\\Controllers\\Api\\V1\\SupportController@getMeSecurity"
+    },
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/me/sessions/{session}",
+        "name": "api.v1.214",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AccountController@deleteMeSessions"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/me/sessions",
+        "name": "api.v1.213",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AccountController@getMeSessions"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/me",
+        "name": "api.v1.019",
+        "action": "App\\Http\\Controllers\\Api\\V1\\ProfileController@getMe"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/notification-preferences",
+        "name": "api.v1.195",
+        "action": "App\\Http\\Controllers\\Api\\V1\\NotificationController@getNotificationPreferences"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/notification-preferences",
+        "name": "api.v1.196",
+        "action": "App\\Http\\Controllers\\Api\\V1\\NotificationController@updateNotificationPreferences"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/notifications/read-all",
+        "name": "api.v1.194",
+        "action": "App\\Http\\Controllers\\Api\\V1\\NotificationController@createNotificationsReadAll"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/notifications/{notification}/read",
+        "name": "api.v1.193",
+        "action": "App\\Http\\Controllers\\Api\\V1\\NotificationController@createNotificationsRead"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/notifications",
+        "name": "api.v1.192",
+        "action": "App\\Http\\Controllers\\Api\\V1\\NotificationController@getNotifications"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/oauth/meta/callback",
+        "name": "meta.oauth.callback",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MarketingController@metaOAuthRedirect"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/permissions",
+        "name": "api.v1.055",
+        "action": "App\\Http\\Controllers\\Api\\V1\\RoleController@getPermissions"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/plans",
+        "name": "api.v1.175",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BillingController@getPlans"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/platform/audit-logs",
+        "name": "api.v1.230",
+        "action": "App\\Http\\Controllers\\Api\\V1\\PlatformController@getPlatformAuditLogs"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/platform/businesses",
+        "name": "api.v1.227",
+        "action": "App\\Http\\Controllers\\Api\\V1\\PlatformController@getPlatformBusinesses"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/platform/credit-analytics",
+        "name": "api.v1.229",
+        "action": "App\\Http\\Controllers\\Api\\V1\\PlatformController@getPlatformCreditAnalytics"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/platform/dashboard",
+        "name": "api.v1.226",
+        "action": "App\\Http\\Controllers\\Api\\V1\\PlatformController@getPlatformDashboard"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/platform/provider-health",
+        "name": "api.v1.228",
+        "action": "App\\Http\\Controllers\\Api\\V1\\PlatformController@getPlatformProviderHealth"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/product-trainings/slots",
+        "name": "api.v1.200",
+        "action": "App\\Http\\Controllers\\Api\\V1\\NotificationController@getProductTrainingsSlots"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/support-tickets/{ticket}/messages",
+        "name": "api.v1.207",
+        "action": "App\\Http\\Controllers\\Api\\V1\\SupportController@createSupportTicketsMessages"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/support-tickets/{ticket}",
+        "name": "api.v1.206",
+        "action": "App\\Http\\Controllers\\Api\\V1\\SupportController@getSupportTickets2"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/support-tickets",
+        "name": "api.v1.205",
+        "action": "App\\Http\\Controllers\\Api\\V1\\SupportController@getSupportTickets"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/support-tickets",
+        "name": "api.v1.204",
+        "action": "App\\Http\\Controllers\\Api\\V1\\SupportController@createSupportTickets"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/support/content",
+        "name": "api.v1.199",
+        "action": "App\\Http\\Controllers\\Api\\V1\\NotificationController@getSupportContent"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/webhooks/meta/lead-ads",
+        "name": "api.v1.174",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MarketingController@createWebhooksMetaLeadAds"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/webhooks/msgking",
+        "name": "api.v1.msgking.webhook",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MsgKingWebhookController"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/webhooks/payments/instamojo",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\InstamojoCreditController@webhook"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/webhooks/payments/{provider}",
+        "name": "api.v1.185",
+        "action": "App\\Http\\Controllers\\Api\\V1\\BillingController@createWebhooksPayments"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/webhooks/whatsapp/{provider}/verify",
+        "name": "api.v1.094",
+        "action": "App\\Http\\Controllers\\Api\\V1\\WhatsAppAccountController@getWebhooksWhatsappVerify"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/webhooks/whatsapp/{provider}",
+        "name": "api.v1.093",
+        "action": "App\\Http\\Controllers\\Api\\V1\\WhatsAppAccountController@createWebhooksWhatsapp"
+    }
+]

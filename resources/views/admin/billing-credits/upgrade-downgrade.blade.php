@@ -1,0 +1,5 @@
+@extends('layouts.admin')
+@section('content')
+<x-page-header title="Change Subscription" subtitle="Changes become active only after verified settlement" :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Billing'=>'#','Change plan'=>'#']"/>
+<div class="alert alert-warning">Submitting does not mark an order paid. Your current plan remains active until payment confirmation.</div><div class="list-group">@forelse($plans as $plan)<div class="list-group-item d-flex justify-content-between align-items-center"><div><strong>{{ $plan->name }}</strong><div class="text-muted">{{ $plan->currency }} {{ number_format($plan->price_minor/100,2) }} / {{ $plan->billing_interval }}</div></div><form method="post" action="{{ route('admin.billing-credits.subscription-change') }}">@csrf<input type="hidden" name="plan_id" value="{{ $plan->id }}"><input type="hidden" name="idempotency_key" value="{{ (string)Illuminate\Support\Str::ulid() }}"><button class="btn btn-outline-navy">Create request</button></form></div>@empty<div class="alert alert-secondary">No plans configured.</div>@endforelse</div>
+@endsection

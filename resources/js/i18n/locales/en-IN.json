@@ -1,0 +1,4 @@
+{
+  "common": {"settings":"Settings","logout":"Log out","language":"Language","english":"English","hinglish":"Hinglish","notifications":"Notifications","save":"Save changes","cancel":"Cancel","loading":"Loading…"},
+  "notifications": {"emptyTitle":"No notifications yet","emptyBody":"New Dhanode updates will appear here.","loadError":"Could not load notifications"}
+}

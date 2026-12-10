@@ -1,0 +1,10 @@
+@extends('layouts.admin') @section('content')
+<x-page-header title="Invite Team Member" subtitle="Invitation access activates only after acceptance." :breadcrumbs="['Team'=>'/admin/team-access/employee-list','Invite'=>'#']"/>
+<div class="card card-custom p-4"><form method="post" action="{{ route('admin.team-access.invite-employee') }}">@csrf<div class="row g-3">
+<div class="col-md-6"><label>Name</label><input name="name" value="{{ old('name') }}" maxlength="30" pattern="[A-Za-zÀ-ž .'-]+" class="form-control" required></div>
+<div class="col-md-6"><label>Designation</label><input name="designation" value="{{ old('designation') }}" maxlength="20" class="form-control"></div>
+<div class="col-md-6"><label>Email</label><input name="email" value="{{ old('email') }}" maxlength="40" type="email" class="form-control" required></div>
+<div class="col-md-6"><label>Mobile</label><input name="mobile" value="{{ old('mobile') }}" maxlength="10" inputmode="numeric" pattern="[0-9]{10}" class="form-control"></div>
+<div class="col-md-6"><label>Role</label><select name="role_id" class="form-select" required><option value="">Select employee role</option>@foreach($roles as $role)<option value="{{ $role->id }}" @selected(old('role_id')==$role->id)>{{ $role->name }}{{ $role->is_system?' (System)':'' }}</option>@endforeach</select></div>
+<div class="col-12"><label>Branch access</label><div class="row">@forelse($branches as $branch)<div class="col-md-4"><label class="border rounded p-2 d-block"><input type="checkbox" name="branch_ids[]" value="{{ $branch->id }}"> {{ $branch->name }} ({{ $branch->code }})</label></div>@empty<div class="text-muted">No branches. Business-level access will be assigned.</div>@endforelse</div></div>
+</div><button class="btn btn-primary mt-4">Send invitation</button></form></div>@endsection

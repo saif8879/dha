@@ -1,0 +1,3 @@
+@extends('layouts.admin') @section('content')
+<x-page-header title="Add Business" subtitle="Only a business owner can create an additional business." :breadcrumbs="['Businesses'=>'/admin/business-setup/business-switcher','Add'=>'#']"/>
+<form method="post" action="{{ route('admin.business-setup.create-business') }}" class="card card-custom p-4">@csrf<label>Brand name</label><input name="name" maxlength="190" class="form-control mb-3" required><label>Category</label><select name="category_id" class="form-select mb-3" required>@foreach($categories as $category)<option value="{{ $category->id }}">{{ $category->name }}</option>@endforeach</select><button class="btn btn-primary">Create business</button></form>@endsection
