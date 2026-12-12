@@ -1,5 +1,6 @@
 import { Link, router } from '@inertiajs/react';
 import { LogOut, Settings } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import {
     DropdownMenuGroup,
@@ -12,27 +13,6 @@ import { useMobileNavigation } from '@/hooks/use-mobile-navigation';
 import { logout } from '@/routes';
 import { edit } from '@/routes/profile';
 import type { User } from '@/types';
-
-let useTranslation: () => { t: (key: string) => string };
-
-try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    useTranslation = require('react-i18next').useTranslation;
-} catch {
-    useTranslation = () => ({
-        t: (key: string) => {
-            if (key === 'common.settings') {
-                return 'Settings';
-            }
-
-            if (key === 'common.logout') {
-                return 'Log out';
-            }
-
-            return key;
-        },
-    });
-}
 
 type Props = {
     user: User;

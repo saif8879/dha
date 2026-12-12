@@ -32,9 +32,6 @@ import WebsiteLayout from '@/layouts/website-layout';
 type DemoPageProps = {
     flash: {
         success?: string;
-        calendar_url?: string;
-        calendar_outcome?: 'added' | 'declined' | 'failed' | 'invalid';
-        calendar_account_email?: string;
         error?: string;
     };
     bookingWindow: {
@@ -60,7 +57,7 @@ const selectClass =
 export default function Demo({ bookingWindow, availableDates }: DemoPageProps) {
     const { flash } = usePage<DemoPageProps>().props;
     const [showThankYou, setShowThankYou] = useState(
-        Boolean(flash?.success || flash?.calendar_outcome),
+        Boolean(flash?.success),
     );
 
     const form = useForm({
@@ -475,33 +472,12 @@ export default function Demo({ bookingWindow, availableDates }: DemoPageProps) {
                             <CheckCircle2 className="h-12 w-12" />
                         </div>
                         <h2 className="relative mt-6 text-3xl font-black tracking-tight text-slate-900">
-                            {flash?.calendar_outcome === 'added'
-                                ? 'Added to Google Calendar!'
-                                : 'Demo Request Received!'}
+                            Demo Request Received!
                         </h2>
                         <p className="relative mx-auto mt-3 max-w-sm text-base leading-relaxed text-slate-600">
-                            {flash?.calendar_outcome === 'added'
-                                ? `The tentative event and reminders are set in ${flash.calendar_account_email || 'your selected Google account'}. Our team will confirm the slot shortly.`
-                                : flash?.calendar_outcome === 'declined'
-                                  ? 'Google permission was cancelled. Your booking is saved and a calendar invitation or fallback link is available.'
-                                  : flash?.calendar_outcome === 'failed'
-                                    ? 'Your booking is saved. Direct calendar setup failed, so you can use the fallback calendar link below.'
-                                    : flash?.calendar_outcome === 'invalid'
-                                      ? 'The Google permission session expired or was already used. Please submit the demo form again if you still want direct calendar setup.'
-                                      : 'We have sent your tentative calendar invitation. Our team will confirm the requested slot shortly.'}
+                            Our team will contact you to confirm the requested time.
                         </p>
                         <div className="relative mt-8 grid gap-3 sm:grid-cols-2">
-                            {flash?.calendar_url && (
-                                <a
-                                    href={flash.calendar_url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-[#0082fb] text-sm font-bold text-white shadow-md hover:bg-[#006fd6] sm:col-span-2"
-                                >
-                                    Add to Google Calendar
-                                    <ArrowRight className="h-4 w-4" />
-                                </a>
-                            )}
                             <Link
                                 href="/"
                                 className="inline-flex h-12 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-sm font-bold text-slate-700 hover:bg-white"

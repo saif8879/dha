@@ -2092,6 +2092,14 @@
         "methods": [
             "GET"
         ],
+        "uri": "api/v1/data-exports/{export}/download",
+        "name": "api.v1.data-exports.download",
+        "action": "App\\Http\\Controllers\\Api\\V1\\AccountController@downloadDataExport"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
         "uri": "api/v1/data-exports/{export}",
         "name": "api.v1.218",
         "action": "App\\Http\\Controllers\\Api\\V1\\AccountController@getDataExports"

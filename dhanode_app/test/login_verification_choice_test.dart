@@ -37,10 +37,10 @@ void main() {
     });
     final notifier = AuthNotifier(checkAuthOnInit: false);
     final router = GoRouter(routes: [
-      GoRoute(path: '/', builder: (_, _) => const LoginScreen()),
+      GoRoute(path: '/', builder: (_, __) => const LoginScreen()),
       GoRoute(
         path: '/login-otp',
-        builder: (_, _) => const Scaffold(body: Text('SMS verification')),
+        builder: (_, __) => const Scaffold(body: Text('SMS verification')),
       ),
     ]);
     addTearDown(() {

@@ -116,10 +116,10 @@ class VoiceCallingTest extends TestCase
             'call_time' => now()->format('Y-m-d H:i:s'), 'customer_answer_time' => now()->format('Y-m-d H:i:s'), 'hangup_time' => now()->addSeconds(30)->format('Y-m-d H:i:s')];
         $this->postJson('/api/v1/webhooks/obd', $report)->assertForbidden();
         // A callback arriving before the push response must be replayed later.
-        $this->postJson('/api/v1/webhooks/obd?token=test-secret', $report)->assertOk();
+        $this->postJson('/api/v1/webhooks/obd', $report, ['X-OBD-Secret' => 'test-secret'])->assertOk();
         DB::table('obd_recipients')->where('batch_id', $batch)->update(['tracking_id' => 'track-1', 'status' => 'accepted']);
         app(ObdReports::class)->reconcile($campaign->id);
-        $this->postJson('/api/v1/webhooks/obd?token=test-secret', $report)->assertOk();
+        $this->postJson('/api/v1/webhooks/obd', $report, ['X-OBD-Secret' => 'test-secret'])->assertOk();
         $this->assertDatabaseCount('obd_dlr_events', 1);
         $this->assertSame('dhanode', json_decode(DB::table('obd_recipients')->where('batch_id', $batch)->value('additional_params'), true)['source']);
         $this->getJson($this->path('/reports'))->assertOk()->assertJsonPath('data.data.0.user_input', '1')->assertJsonPath('data.data.0.status', 'reported');

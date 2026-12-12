@@ -49,6 +49,24 @@ Thank you for considering contributing to the Laravel framework! The contributio
 
 In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
 
+## Release configuration
+
+Build the public website assets with `npm ci` and `npm run build` before
+serving the Laravel application. Set `WEBSITE_ENQUIRY_ADDRESS` and configure
+a delivery mailer for public contact and demo requests. Demo submissions
+request a preferred time from the training schedule. The recipient confirms
+the appointment.
+
+Run `php artisan schedule:run` every minute and run a persistent queue worker
+for privacy jobs. On databases and queue brokers with a retry or visibility
+timeout, allow at least 1,200 seconds for the data export job. Deployments
+with multiple instances need shared private export storage and shared
+scheduler locks.
+
+Configure the OBD delivery provider to send the configured
+`OBD_VOICE_WEBHOOK_SECRET` in the `X-OBD-Secret` request header. Rotate any
+secret previously used in callback URLs before switching the integration.
+
 ## Security Vulnerabilities
 
 If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.

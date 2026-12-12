@@ -36,10 +36,10 @@ void main() {
     final container = ProviderContainer();
     final router = GoRouter(
       routes: [
-        GoRoute(path: '/', builder: (_, _) => const VerifyOtpScreen()),
+        GoRoute(path: '/', builder: (_, __) => const VerifyOtpScreen()),
         GoRoute(
           path: '/onboarding/organization',
-          builder: (_, _) => const Scaffold(body: Text('Organization step')),
+          builder: (_, __) => const Scaffold(body: Text('Organization step')),
         ),
       ],
     );

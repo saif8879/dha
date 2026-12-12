@@ -39,6 +39,21 @@ class WebPrivacyPagesTest extends TestCase
 
     private string $workPath;
 
+    public function test_super_admin_master_catalogues_render_persisted_data(): void
+    {
+        $admin = $this->makeUser(['platform_role' => 'super_admin']);
+        DB::table('languages')->insert([
+            'code' => 'x-test',
+            'name' => 'A Test Language',
+            'native_name' => 'Test',
+        ]);
+        $this->actingAs($admin)->get('/super-admin/masters/languages')->assertOk()->assertSee('A Test Language');
+        foreach (['countries', 'states', 'cities', 'business-categories', 'customer-sources', 'dhanode-tools',
+            'acquisition-sources', 'company-roles', 'lead-sources', 'lead-lost-reasons'] as $catalogue) {
+            $this->get('/super-admin/masters/'.$catalogue)->assertOk();
+        }
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -96,17 +111,21 @@ class WebPrivacyPagesTest extends TestCase
             ->assertDontSee('name="include_security_log" value="1" checked', false);
     }
 
-    public function test_someone_who_is_not_a_member_of_a_business_cannot_use_the_business_panel_pages(): void
+    public function test_user_without_a_business_can_use_personal_privacy_pages(): void
     {
-        $outsider = $this->makeUser();
+        $user = $this->makeUser();
+        Queue::fake();
 
-        $this->actingAs($outsider)->get(self::DELETION)->assertForbidden();
-        $this->actingAs($outsider)->get(self::EXPORTS)->assertForbidden();
-        $this->actingAs($outsider)->post(self::EXPORTS, ['request_key' => (string) Str::uuid()])->assertForbidden();
-        $this->assertSame(0, DB::table('data_exports')->count());
+        $this->actingAs($user)->get(self::DELETION)->assertOk();
+        $this->get(self::PRIVACY)->assertOk();
+        $this->get(self::EXPORTS)->assertOk();
+        $this->post(self::EXPORTS, ['request_key' => (string) Str::uuid()])->assertRedirect(self::EXPORTS);
+        $this->assertDatabaseHas('data_exports', ['requested_by' => $user->id]);
+        $this->post('/admin/authentication/logout')->assertRedirect('/admin/authentication/login-email-or-mobile');
+        $this->assertGuest();
     }
 
-    public function test_actions_are_protected_by_csrf_login_permission_and_throttle_middleware(): void
+    public function test_actions_are_protected_by_csrf_login_session_and_throttle_middleware(): void
     {
         $names = [
             'admin.integrations-system.account-deletion-request.send-otp' => 'throttle:5,1,account-deletion-otp',
@@ -117,7 +136,7 @@ class WebPrivacyPagesTest extends TestCase
         ];
         foreach ($names as $name => $throttle) {
             $middleware = Route::getRoutes()->getByName($name)->gatherMiddleware();
-            foreach (['web', 'auth', 'web.session', 'business.context', 'web.permission', $throttle] as $expected) {
+            foreach (['web', 'auth', 'web.session', $throttle] as $expected) {
                 $this->assertContains($expected, $middleware, "$name is missing $expected");
             }
         }
@@ -407,7 +426,7 @@ class WebPrivacyPagesTest extends TestCase
         $this->actingAs($admin)->get('/super-admin/business-management/business-deletion-anonymization/999999')->assertNotFound();
 
         // A super admin cannot download a user's export, cancel or start a deletion for them.
-        $this->actingAs($admin)->get(self::EXPORTS.'/01EXPORTOWNER0000000000000/download')->assertForbidden();
+        $this->actingAs($admin)->get(self::EXPORTS.'/01EXPORTOWNER0000000000000/download')->assertNotFound();
         foreach ([...self::SUPER_ADMIN_PAGES, "/super-admin/business-management/business-data-export/$businessId", "/super-admin/business-management/business-deletion-anonymization/$businessId"] as $page) {
             $this->actingAs($admin)->post($page)->assertStatus(405);
         }

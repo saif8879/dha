@@ -17,16 +17,18 @@ class BusinessManagementController extends Controller
     }
 
     // 174: Business Details
-    public function businessDetails($id)
+    public function businessDetails(string $id, PrivacyRequestMonitor $monitor)
     {
-        $business = DB::table('businesses')->where('id', $id)->first();
-        return view('super-admin.business-management.business-details', compact('business'));
+        $business = $monitor->business($id);
+        abort_unless($business && ! $business->deleted_at, 404);
+
+        return redirect()->route('platform-admin.businesses.show', ['business' => $business->public_id]);
     }
 
     // 175: Approve / Suspend Business
     public function approveSuspend()
     {
-        return view('super-admin.business-management.approve-suspend-business');
+        return redirect()->route('platform-admin.businesses.index');
     }
 
     // 176: Business Users & Memberships

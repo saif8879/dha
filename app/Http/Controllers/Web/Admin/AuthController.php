@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Auth\WebAuthenticationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
@@ -20,8 +21,8 @@ class AuthController extends Controller
     public function store(Request $request, WebAuthenticationService $auth)
     {
         $credentials = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required', 'string'],
+            'email' => ['required', 'email', 'max:190'],
+            'password' => ['required', 'string', 'max:1024'],
             'two_factor_code' => ['nullable', 'string', 'max:20'],
         ]);
         // SECURITY: per-account lock (5 wrong tries = 15 minutes) on top of the per-IP route throttle.
@@ -46,13 +47,17 @@ class AuthController extends Controller
         // No "remember me" cookie for the platform control center.
         Auth::login($user, false);
         $request->session()->regenerate();
-        $user->forceFill(['last_login_at' => now(), 'last_login_ip' => $request->ip()])->save();
+        $auth->recordWebSession($user, $request);
 
         return redirect()->intended(route('platform-admin.dashboard'));
     }
 
     public function destroy(Request $request)
     {
+        if ($token = $request->session()->get('web_session_token')) {
+            DB::table('user_sessions')->where('user_id', Auth::id())->where('token_id', $token)
+                ->update(['revoked_at' => now(), 'updated_at' => now()]);
+        }
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

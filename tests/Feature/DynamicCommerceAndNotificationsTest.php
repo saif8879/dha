@@ -176,7 +176,7 @@ class DynamicCommerceAndNotificationsTest extends TestCase
             'name' => 'Photo Product',
             'price_minor' => 125000,
             'currency' => 'INR',
-            'image' => UploadedFile::fake()->image('first-product.jpg', 900, 900)->size(450),
+            'image' => $this->imageUpload('first-product.jpg')->size(450),
         ], ['Accept' => 'application/json'])
             ->assertCreated()
             ->assertJsonPath('data.image_original_name', 'first-product.jpg')
@@ -191,7 +191,7 @@ class DynamicCommerceAndNotificationsTest extends TestCase
             'name' => 'Photo Product',
             'price_minor' => 125000,
             'currency' => 'INR',
-            'image' => UploadedFile::fake()->image('replacement.png', 800, 800)->size(350),
+            'image' => $this->imageUpload('replacement.png')->size(350),
         ], ['Accept' => 'application/json'])
             ->assertOk()
             ->assertJsonPath('data.image_original_name', 'replacement.png');

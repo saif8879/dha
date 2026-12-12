@@ -80,20 +80,7 @@ export default function Contact() {
         e.preventDefault();
         form.post('/website/contact', {
             preserveScroll: true,
-            onSuccess: () => {
-                form.reset();
-                Swal.fire({
-                    title: 'Message Sent!',
-                    text: 'Thank you! Your message has been sent to connect@dhanode.com. Our team will contact you shortly.',
-                    icon: 'success',
-                    confirmButtonText: 'OK',
-                    confirmButtonColor: '#0082fb',
-                    customClass: {
-                        popup: 'rounded-3xl p-6 font-sans',
-                        confirmButton: 'rounded-2xl px-6 py-3 font-extrabold text-white',
-                    },
-                });
-            },
+            onSuccess: () => form.reset(),
         });
     };
 

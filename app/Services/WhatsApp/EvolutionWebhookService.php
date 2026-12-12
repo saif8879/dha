@@ -80,7 +80,13 @@ class EvolutionWebhookService
         if ($status === 'failed') {
             $changes['failed_at'] = now();
         }
-        $messages = WhatsappMessage::where('provider_message_id', $providerMessageId)->get();
+        $messages = WhatsappMessage::where('provider_message_id', $providerMessageId)
+            ->where('direction', 'outbound')
+            ->whereHas('whatsappAccount', function ($accounts) use ($payload): void {
+                $accounts->where('provider', 'evolution')
+                    ->where(fn ($query) => $query->where('waba_id', $payload['instance'])
+                        ->orWhere('settings->instance_name', $payload['instance']));
+            })->get();
         foreach ($messages as $message) {
             $message->update($changes);
             event(new WhatsAppMessageUpdated($message->fresh()));

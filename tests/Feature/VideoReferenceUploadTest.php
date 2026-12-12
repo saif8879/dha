@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -40,7 +39,7 @@ class VideoReferenceUploadTest extends TestCase
     public function test_phone_gallery_upload_registers_a_ready_image_without_provider_calls(): void
     {
         $response = $this->postJson("/api/v1/businesses/{$this->businessId}/generated-assets/image", [
-            'media' => UploadedFile::fake()->image('product.jpg', 640, 480),
+            'media' => $this->imageUpload('product.jpg'),
             'title' => 'Product / Start Frame',
         ])->assertCreated()->assertJsonPath('data.credits_charged', 0)
             ->assertJsonPath('data.width', 640)->assertJsonPath('data.height', 480);
@@ -62,7 +61,7 @@ class VideoReferenceUploadTest extends TestCase
         $visible = [];
         foreach (['generated', 'legacy', 'used_by_video', 'project_reference', 'generation_reference', 'metadata_reference'] as $kind) {
             $id = $this->postJson("/api/v1/businesses/{$this->businessId}/generated-assets/image", [
-                'media' => UploadedFile::fake()->image($kind.'.png'),
+                'media' => $this->imageUpload($kind.'.png'),
             ])->assertCreated()->json('data.public_id');
             $asset = DB::table('generated_assets')->where('public_id', $id)->first();
             // Simulate each historical classification independently, so any one
@@ -103,7 +102,7 @@ class VideoReferenceUploadTest extends TestCase
         DB::table('ai_models')->where('model_type', '!=', 'video')->update(['is_active' => false]);
         DB::table('ai_models')->where('model_type', 'video')->update(['is_active' => true]);
         $this->postJson("/api/v1/businesses/{$this->businessId}/generated-assets/image", [
-            'media' => UploadedFile::fake()->image('frame.png'),
+            'media' => $this->imageUpload('frame.png'),
         ])->assertCreated();
     }
 
@@ -111,7 +110,7 @@ class VideoReferenceUploadTest extends TestCase
     {
         DB::table('ai_models')->update(['is_active' => false]);
         $this->postJson("/api/v1/businesses/{$this->businessId}/generated-assets/image", [
-            'media' => UploadedFile::fake()->image('frame.jpg'),
+            'media' => $this->imageUpload('frame.jpg'),
         ])->assertUnprocessable();
         $this->assertSame([], Storage::disk('public')->allFiles());
     }

@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Web\SuperAdmin;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 class MastersController extends Controller
@@ -11,71 +11,73 @@ class MastersController extends Controller
     // 193: Languages
     public function languages()
     {
-        $languages = DB::table('languages')->get();
-        return view('super-admin.masters.languages', compact('languages'));
+        return $this->catalog('Languages', DB::table('languages'), ['code' => 'Code', 'native_name' => 'Native name']);
     }
 
     // 194: Countries
     public function countries()
     {
-        $countries = DB::table('countries')->get();
-        return view('super-admin.masters.countries', compact('countries'));
+        return $this->catalog('Countries', DB::table('countries'), ['iso2' => 'ISO code', 'phone_code' => 'Phone code', 'currency_code' => 'Currency']);
     }
 
     // 195: States
     public function states()
     {
-        $states = DB::table('states')->get();
-        return view('super-admin.masters.states', compact('states'));
+        return $this->catalog(
+            'States',
+            DB::table('states')->join('countries', 'countries.id', '=', 'states.country_id')->addSelect('countries.name as country'),
+            ['code' => 'Code', 'country' => 'Country'],
+            ['states.code'],
+        );
     }
 
     // 196: Cities
     public function cities()
     {
-        $cities = DB::table('cities')->get();
-        return view('super-admin.masters.cities', compact('cities'));
+        return $this->catalog(
+            'Cities',
+            DB::table('cities')->join('states', 'states.id', '=', 'cities.state_id')
+                ->join('countries', 'countries.id', '=', 'states.country_id')
+                ->addSelect('states.name as state', 'countries.name as country'),
+            ['state' => 'State', 'country' => 'Country'],
+            [],
+        );
     }
 
     // 197: Business Categories
     public function businessCategories()
     {
-        $categories = DB::table('business_categories')->get();
-        return view('super-admin.masters.business-categories', compact('categories'));
+        return $this->catalog('Business Categories', DB::table('business_categories'), ['code' => 'Code', 'description' => 'Description']);
     }
 
     // 198: Customer Sources
     public function customerSources()
     {
-        $sources = DB::table('customer_sources')->get();
-        return view('super-admin.masters.customer-sources', compact('sources'));
+        return $this->catalog('Customer Sources', DB::table('customer_sources'), ['code' => 'Code']);
     }
 
     // 199: Dhanode Tools
     public function dhanodeTools()
     {
-        $tools = DB::table('dhanode_tools')->get();
-        return view('super-admin.masters.dhanode-tools', compact('tools'));
+        return $this->catalog('Dhanode Tools', DB::table('dhanode_tools'), ['code' => 'Code', 'description' => 'Description']);
     }
 
     // 200: Acquisition Sources
     public function acquisitionSources()
     {
-        $sources = DB::table('acquisition_sources')->get();
-        return view('super-admin.masters.acquisition-sources', compact('sources'));
+        return $this->catalog('Acquisition Sources', DB::table('acquisition_sources'), ['code' => 'Code']);
     }
 
     // 201: Company Roles
     public function companyRoles()
     {
-        $roles = DB::table('company_roles')->get();
-        return view('super-admin.masters.company-roles', compact('roles'));
+        return $this->catalog('Company Roles', DB::table('company_roles'), ['code' => 'Code']);
     }
 
     // 202: Lead Sources
     public function leadSources()
     {
-        $sources = DB::table('lead_sources')->get();
-        return view('super-admin.masters.lead-sources', compact('sources'));
+        return $this->catalog('Lead Sources', DB::table('lead_sources')->whereNull('business_id'), ['code' => 'Code', 'source_type' => 'Type']);
     }
 
     // 203: Lead Statuses
@@ -88,7 +90,15 @@ class MastersController extends Controller
     // 204: Lead Lost Reasons
     public function leadLostReasons()
     {
-        $reasons = DB::table('lead_lost_reasons')->get();
-        return view('super-admin.masters.lead-lost-reasons', compact('reasons'));
+        return $this->catalog('Lead Lost Reasons', DB::table('lead_lost_reasons')->whereNull('business_id'), ['code' => 'Code']);
+    }
+
+    private function catalog(string $title, Builder $query, array $columns, ?array $additionalFields = null)
+    {
+        $table = $query->from;
+        $records = $query->addSelect(["$table.name", "$table.is_active", ...($additionalFields ?? array_keys($columns))])
+            ->orderBy("$table.name")->orderBy("$table.id")->paginate(25);
+
+        return view('super-admin.masters.catalog', compact('title', 'columns', 'records'));
     }
 }

@@ -24,7 +24,7 @@ class SupportTicketSubmissionTest extends TestCase
     {
         $files = [];
         for ($i = 0; $i < 5; $i++) {
-            $files[] = UploadedFile::fake()->image("screen-{$i}.png");
+            $files[] = $this->imageUpload("screen-{$i}.png");
         }
         $files[] = UploadedFile::fake()->create('recording.mp4', 100, 'video/mp4');
         $data = $this->fields() + ['attachments' => $files];
@@ -51,9 +51,9 @@ class SupportTicketSubmissionTest extends TestCase
     public function test_limits_and_invalid_files_do_not_create_partial_tickets(): void
     {
         $cases = [
-            array_map(fn ($i) => UploadedFile::fake()->image("shot-{$i}.png"), range(1, 6)),
+            array_map(fn ($i) => $this->imageUpload("shot-{$i}.png"), range(1, 6)),
             [UploadedFile::fake()->create('one.mp4', 10, 'video/mp4'), UploadedFile::fake()->create('two.mp4', 10, 'video/mp4')],
-            [UploadedFile::fake()->image('large.png')->size(10241)],
+            [$this->imageUpload('large.png')->size(10241)],
             [UploadedFile::fake()->create('large.mp4', 51201, 'video/mp4')],
             [UploadedFile::fake()->create('script.php', 1, 'text/plain')],
         ];
@@ -87,6 +87,24 @@ class SupportTicketSubmissionTest extends TestCase
             ->assertOk()->assertJsonCount(1, 'data.messages')->assertDontSee('Private staff note');
     }
 
+    public function test_ticket_reply_can_retry_after_validation_and_replays_one_saved_message(): void
+    {
+        $ticket = $this->withHeader('Idempotency-Key', 'new-ticket')
+            ->postJson('/api/v1/support-tickets', $this->fields())
+            ->assertCreated()->json('data.public_id');
+        $url = '/api/v1/support-tickets/'.$ticket.'/messages';
+        $this->withHeader('Idempotency-Key', str_repeat('x', 191))
+            ->postJson($url, ['message' => 'An update'])
+            ->assertUnprocessable()->assertJsonPath('error.code', 'IDEMPOTENCY_KEY_INVALID');
+
+        $this->withHeader('Idempotency-Key', 'ticket-reply')->postJson($url, [])->assertUnprocessable();
+        $payload = ['message' => 'An update'];
+        $reply = $this->postJson($url, $payload)->assertCreated();
+        $this->postJson($url, $payload)->assertCreated()->assertExactJson($reply->json());
+        $this->postJson($url, ['message' => 'Another update'])->assertConflict();
+        $this->assertDatabaseCount('support_ticket_messages', 2);
+    }
+
     public function test_failed_attachment_write_rolls_back_ticket_and_cleans_private_files(): void
     {
         DB::listen(function ($query) {
@@ -95,7 +113,7 @@ class SupportTicketSubmissionTest extends TestCase
             }
         });
         $this->withHeader('Idempotency-Key', 'rollback')->postJson('/api/v1/support-tickets',
-            $this->fields() + ['attachments' => [UploadedFile::fake()->image('screen.png')]])
+            $this->fields() + ['attachments' => [$this->imageUpload('screen.png')]])
             ->assertStatus(500);
         $this->assertDatabaseCount('support_tickets', 0);
         $this->assertDatabaseCount('support_ticket_messages', 0);

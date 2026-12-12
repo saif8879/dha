@@ -95,7 +95,7 @@ class ApiEndpointService
             return ApiResponse::error('Plan changes are done through checkout. Please contact support for cancellation or resume.', 'BILLING_ACTION_UNAVAILABLE', 409);
         }
         if (in_array($number, self::IDEMPOTENT, true)) {
-            return $this->idempotent($request, $number, fn () => $this->dispatch($request, $number, $endpoint));
+            return $this->idempotent($request, fn () => $this->dispatch($request, $number, $endpoint));
         }
 
         return $this->dispatch($request, $number, $endpoint);
@@ -614,26 +614,53 @@ class ApiEndpointService
         return ApiResponse::success(['accepted' => true, 'event_id' => (string) Str::ulid()], 'Webhook accepted', 202);
     }
 
-    private function idempotent(Request $request, int $number, callable $callback)
+    private function idempotent(Request $request, callable $callback)
     {
-        $key = $request->header('Idempotency-Key') ?: $request->input('idempotency_key');
-        if (! $key) {
+        $key = $request->header('Idempotency-Key') ?? $request->input('idempotency_key');
+        if ($key === null || $key === '') {
             return ApiResponse::error('Idempotency-Key header is required', 'IDEMPOTENCY_KEY_REQUIRED', 422);
-        }$user = $request->user();
+        }
+        if (! is_string($key) || ! preg_match('/\A[!-~]{1,190}\z/', $key)) {
+            return ApiResponse::error('Idempotency-Key must contain 1 to 190 visible ASCII characters', 'IDEMPOTENCY_KEY_INVALID', 422);
+        }
+
+        $user = $request->user();
         $business = $request->attributes->get('business');
         $hash = hash('sha256', $request->method().'|'.$request->path().'|'.$request->getContent());
-        $existing = DB::table('api_idempotency_keys')->where('user_id', $user?->id)->where('business_id', $business?->id)->where('key', $key)->first();
-        if ($existing) {
-            if (! hash_equals($existing->request_hash, $hash)) {
-                return ApiResponse::error('Idempotency key reused with different request', 'IDEMPOTENCY_CONFLICT', 409);
-            }if ($existing->response_body) {
-                return response()->json(json_decode($existing->response_body, true), $existing->response_status);
-            }
-        }DB::table('api_idempotency_keys')->insert(['user_id' => $user?->id, 'business_id' => $business?->id, 'key' => $key, 'request_hash' => $hash, 'locked_until' => now()->addMinute(), 'expires_at' => now()->addDay(), 'created_at' => now(), 'updated_at' => now()]);
-        $response = $callback();
-        DB::table('api_idempotency_keys')->where('user_id', $user?->id)->where('business_id', $business?->id)->where('key', $key)->update(['response_status' => $response->getStatusCode(), 'response_body' => $response->getContent(), 'locked_until' => null, 'updated_at' => now()]);
 
-        return $response;
+        return DB::transaction(function () use ($user, $business, $key, $hash, $callback) {
+            // A stable row serializes claims even when the business scope is null.
+            DB::table('users')->where('id', $user->id)->lockForUpdate()->firstOrFail();
+            $scope = ['user_id' => $user->id, 'business_id' => $business?->id, 'key' => $key];
+            $requests = DB::table('api_idempotency_keys')->where($scope);
+            $existing = (clone $requests)->latest('id')->first();
+            $now = now();
+            if ($existing && (! $existing->expires_at || $now->lessThan($existing->expires_at))) {
+                if (! hash_equals($existing->request_hash, $hash)) {
+                    return ApiResponse::error('Idempotency key reused with different request', 'IDEMPOTENCY_CONFLICT', 409);
+                }
+                if ($existing->response_body !== null) {
+                    return response()->json(json_decode($existing->response_body, true), $existing->response_status);
+                }
+
+                return ApiResponse::error('The previous request outcome is unavailable', 'IDEMPOTENCY_RESULT_UNAVAILABLE', 409);
+            }
+
+            $response = $callback();
+            if ($existing) {
+                $requests->delete();
+            }
+            DB::table('api_idempotency_keys')->insert($scope + [
+                'request_hash' => $hash,
+                'response_status' => $response->getStatusCode(),
+                'response_body' => $response->getContent(),
+                'expires_at' => $now->copy()->addDay(),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            return $response;
+        });
     }
 
     private function leadDashboard(Request $request)

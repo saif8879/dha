@@ -301,6 +301,14 @@ class SecurityAuditRegressionTest extends TestCase
 
         $this->post('/admin/login', ['email' => 'root-login@example.test', 'password' => 'A-very-long-password-123', 'two_factor_code' => $google->getCurrentOtp($secret)])->assertRedirect();
         $this->assertAuthenticated();
+
+        $token = session('web_session_token');
+        $this->assertIsString($token);
+        $this->assertDatabaseHas('user_sessions', ['token_id' => $token, 'revoked_at' => null]);
+        $this->get(route('platform-admin.users.index'))->assertOk();
+        DB::table('user_sessions')->where('token_id', $token)->update(['revoked_at' => now()]);
+        $this->get(route('super-admin.operations-support.account-deletion-queue'))->assertRedirect('/login');
+        $this->assertGuest();
     }
 
     public function test_push_token_follows_the_account_that_is_signed_in_on_the_phone(): void

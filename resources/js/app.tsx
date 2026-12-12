@@ -1,12 +1,14 @@
 import { createInertiaApp } from '@inertiajs/react';
+import { lazy, Suspense } from 'react';
 import GlobalPageLoader from '@/components/global-page-loader';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { initializeTheme } from '@/hooks/use-appearance';
 import i18n from '@/i18n';
-import AppLayout from '@/layouts/app-layout';
-import AuthLayout from '@/layouts/auth-layout';
-import SettingsLayout from '@/layouts/settings/layout';
+
+const AppLayout = lazy(() => import('@/layouts/app-layout'));
+const AuthLayout = lazy(() => import('@/layouts/auth-layout'));
+const SettingsLayout = lazy(() => import('@/layouts/settings/layout'));
 
 const appName = import.meta.env.VITE_APP_NAME || 'Dhanode';
 
@@ -43,11 +45,14 @@ createInertiaApp({
 
         if (typeof locale === 'string') {
             document.documentElement.lang = locale;
+            void i18n.changeLanguage(locale);
         }
 
         return (
             <TooltipProvider delayDuration={0}>
-                {app}
+                <Suspense fallback={<p role="status" className="p-4">Loading…</p>}>
+                    {app}
+                </Suspense>
                 <GlobalPageLoader />
                 <Toaster />
             </TooltipProvider>

@@ -16,6 +16,8 @@ return [
 
     'default' => env('MAIL_MAILER', 'log'),
 
+    'website_enquiry_address' => env('WEBSITE_ENQUIRY_ADDRESS'),
+
     /*
     |--------------------------------------------------------------------------
     | Mailer Configurations

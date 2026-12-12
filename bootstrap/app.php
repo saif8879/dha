@@ -56,7 +56,7 @@ return Application::configure(basePath: dirname(__DIR__))
                     403 => 'FORBIDDEN',404 => 'RESOURCE_NOT_FOUND',409 => 'CONFLICT',429 => 'RATE_LIMITED',default => 'HTTP_ERROR'
                 };
 
-                return ApiResponse::error($e->getMessage() ?: 'Request failed', $code, $status);
+                return ApiResponse::error($e->getMessage() ?: 'Request failed', $code, $status)->withHeaders($e->getHeaders());
             }
         });
     })->create();

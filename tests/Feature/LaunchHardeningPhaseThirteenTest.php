@@ -23,7 +23,7 @@ class LaunchHardeningPhaseThirteenTest extends TestCase
 
     public function test_web_responses_include_launch_security_headers(): void
     {
-        $this->get('/')->assertOk()
+        $this->withoutVite()->get('/')->assertOk()
             ->assertHeader('X-Content-Type-Options', 'nosniff')
             ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
             ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')

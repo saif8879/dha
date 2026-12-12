@@ -162,8 +162,8 @@ Route::post('/businesses/{business}/whatsapp/embedded-signup/complete', [WhatsAp
 Route::get('/businesses/{business}/whatsapp/accounts/{account}', [WhatsAppAccountController::class, 'getBusinessesWhatsappAccounts2'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.091');
 Route::post('/businesses/{business}/whatsapp/accounts/{account}/sync', [WhatsAppAccountController::class, 'syncBusinessesWhatsappAccount'])->middleware('auth:sanctum')->middleware('tenant');
 Route::post('/businesses/{business}/whatsapp/accounts/{account}/disconnect', [WhatsAppAccountController::class, 'createBusinessesWhatsappAccountsDisconnect'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.092');
-Route::post('/webhooks/whatsapp/{provider}', [WhatsAppAccountController::class, 'createWebhooksWhatsapp'])->name('api.v1.093');
-Route::get('/webhooks/whatsapp/{provider}/verify', [WhatsAppAccountController::class, 'getWebhooksWhatsappVerify'])->name('api.v1.094');
+Route::post('/webhooks/whatsapp/{provider}', [WhatsAppAccountController::class, 'createWebhooksWhatsapp'])->middleware('throttle:600,1,whatsapp-callback')->name('api.v1.093');
+Route::get('/webhooks/whatsapp/{provider}/verify', [WhatsAppAccountController::class, 'getWebhooksWhatsappVerify'])->middleware('throttle:60,1,whatsapp-verification')->name('api.v1.094');
 Route::get('/businesses/{business}/conversations', [ConversationController::class, 'getBusinessesConversations'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.095');
 Route::get('/businesses/{business}/conversations-unread-count', [ConversationController::class, 'unreadCount'])->middleware('auth:sanctum')->middleware('tenant');
 Route::get('/businesses/{business}/conversations/{conversation}', [ConversationController::class, 'getBusinessesConversations2'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.096');
@@ -274,7 +274,7 @@ Route::get('/businesses/{business}/ad-campaigns', [MarketingController::class, '
 Route::get('/businesses/{business}/ad-campaigns/{campaign}/performance', [MarketingController::class, 'getBusinessesAdCampaignsPerformance'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.171');
 Route::get('/businesses/{business}/meta-leads', [MarketingController::class, 'getBusinessesMetaLeads'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.172');
 Route::get('/businesses/{business}/meta-leads/{lead}', [MarketingController::class, 'getBusinessesMetaLeads2'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.173');
-Route::post('/webhooks/meta/lead-ads', [MarketingController::class, 'createWebhooksMetaLeadAds'])->name('api.v1.174');
+Route::post('/webhooks/meta/lead-ads', [MarketingController::class, 'createWebhooksMetaLeadAds'])->middleware('throttle:600,1,meta-lead-callback')->name('api.v1.174');
 // Screens 086-094: Plans, credits and billing.
 Route::get('/plans', [BillingController::class, 'getPlans'])->name('api.v1.175');
 Route::get('/businesses/{business}/plan-usage', [BillingController::class, 'getBusinessesPlanUsage'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.176');
@@ -291,7 +291,7 @@ Route::post('/webhooks/payments/instamojo', [InstamojoCreditController::class, '
 Route::post('/businesses/{business}/credit-orders', [InstamojoCreditController::class, 'create'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.182');
 Route::post('/businesses/{business}/orders/{order}/payment-session', [BillingController::class, 'createBusinessesOrdersPaymentSession'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.183');
 Route::get('/businesses/{business}/orders/{order}', [BillingController::class, 'getBusinessesOrders'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.184');
-Route::post('/webhooks/payments/{provider}', [BillingController::class, 'createWebhooksPayments'])->name('api.v1.185');
+Route::post('/webhooks/payments/{provider}', [BillingController::class, 'createWebhooksPayments'])->middleware('throttle:120,1,payment-callback')->name('api.v1.185');
 Route::get('/businesses/{business}/subscription', [BillingController::class, 'getBusinessesSubscription'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.186');
 Route::post('/businesses/{business}/subscription/cancel', [BillingController::class, 'createBusinessesSubscriptionCancel'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.187');
 Route::post('/businesses/{business}/subscription/resume', [BillingController::class, 'createBusinessesSubscriptionResume'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.188');

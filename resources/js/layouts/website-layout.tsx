@@ -2,19 +2,13 @@ import { Link, usePage } from '@inertiajs/react';
 import {
     ArrowRight,
     BookOpen,
-    Check,
     ChevronDown,
     CreditCard,
-    Facebook,
-    Instagram,
     Languages,
-    Linkedin,
     LogIn,
     Mail,
     Menu,
-    Send,
     Sparkles,
-    Twitter,
     X,
     Zap,
 } from 'lucide-react';
@@ -45,14 +39,12 @@ const footerBottomStyle: CSSProperties = {
 export default function WebsiteLayout({ children }: { children: ReactNode }) {
     const [isScrolled, setIsScrolled] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-    const [emailSubscribed, setEmailSubscribed] = useState(false);
-    const [subscribedEmail, setSubscribedEmail] = useState('');
     const { url } = usePage();
 
     useEffect(() => {
         const handleScroll = () => setIsScrolled(window.scrollY > 10);
         handleScroll();
-        window.addEventListener('scroll', handleScroll);
+        window.addEventListener('scroll', handleScroll, { passive: true });
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
@@ -62,15 +54,6 @@ export default function WebsiteLayout({ children }: { children: ReactNode }) {
             document.body.style.overflow = '';
         };
     }, [mobileMenuOpen]);
-
-    const handleNewsletterSubmit = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (subscribedEmail) {
-            setEmailSubscribed(true);
-            setTimeout(() => setEmailSubscribed(false), 4000);
-            setSubscribedEmail('');
-        }
-    };
 
     return (
         <div className="min-h-screen min-w-0 overflow-x-hidden bg-white font-sans text-slate-900 selection:bg-[#0082fb] selection:text-white">
@@ -242,23 +225,9 @@ export default function WebsiteLayout({ children }: { children: ReactNode }) {
                                 <p className="mt-4 max-w-sm text-sm font-medium leading-relaxed text-slate-600">
                                     Dhanode is the modern AI CRM and WhatsApp automation platform designed to turn leads into loyal customers instantly.
                                 </p>
-                                <div className="mt-6 flex items-center gap-3 text-slate-500">
-                                    <a href="#" className="grid h-9 w-9 place-items-center rounded-full border border-blue-100 bg-white transition hover:border-[#0082fb] hover:bg-blue-50 hover:text-[#0082fb]">
-                                        <Twitter className="h-4 w-4" />
-                                    </a>
-                                    <a href="#" className="grid h-9 w-9 place-items-center rounded-full border border-blue-100 bg-white transition hover:border-[#0082fb] hover:bg-blue-50 hover:text-[#0082fb]">
-                                        <Linkedin className="h-4 w-4" />
-                                    </a>
-                                    <a href="#" className="grid h-9 w-9 place-items-center rounded-full border border-blue-100 bg-white transition hover:border-[#0082fb] hover:bg-blue-50 hover:text-[#0082fb]">
-                                        <Facebook className="h-4 w-4" />
-                                    </a>
-                                    <a href="#" className="grid h-9 w-9 place-items-center rounded-full border border-blue-100 bg-white transition hover:border-[#0082fb] hover:bg-blue-50 hover:text-[#0082fb]">
-                                        <Instagram className="h-4 w-4" />
-                                    </a>
-                                </div>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:col-span-5">
+                            <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:col-span-8">
                                 <FooterColumn
                                     title="Product"
                                     items={[
@@ -286,41 +255,6 @@ export default function WebsiteLayout({ children }: { children: ReactNode }) {
                                 />
                             </div>
 
-                            <div className="lg:col-span-3">
-                                <h3 className="text-sm font-bold tracking-wider text-slate-900 uppercase">
-                                    Subscribe to Insights
-                                </h3>
-                                <p className="mt-2 text-xs text-slate-600">
-                                    Get the latest growth tactics, AI automation guides, and feature releases.
-                                </p>
-                                {emailSubscribed ? (
-                                    <div className="mt-4 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-bold text-emerald-800">
-                                        <Check className="h-4 w-4 text-emerald-600" />
-                                        Thank you for subscribing!
-                                    </div>
-                                ) : (
-                                    <form onSubmit={handleNewsletterSubmit} className="mt-4 flex flex-col gap-2">
-                                        <div className="relative flex items-center">
-                                            <Mail className="absolute left-3.5 h-4 w-4 text-slate-400" />
-                                            <input
-                                                type="email"
-                                                required
-                                                value={subscribedEmail}
-                                                onChange={(e) => setSubscribedEmail(e.target.value)}
-                                                placeholder="Enter your email"
-                                                className="w-full rounded-2xl border border-blue-100 bg-white py-2.5 pr-4 pl-10 text-xs font-medium text-slate-800 placeholder-slate-400 shadow-sm focus:border-[#0082fb] focus:ring-2 focus:ring-[#0082fb]/20 focus:outline-none"
-                                            />
-                                        </div>
-                                        <button
-                                            type="submit"
-                                            className="flex h-9 items-center justify-center gap-2 rounded-2xl bg-[#0082fb] text-xs font-bold text-white shadow-sm transition hover:bg-[#0066d6]"
-                                        >
-                                            <Send className="h-3.5 w-3.5" />
-                                            Subscribe Free
-                                        </button>
-                                    </form>
-                                )}
-                            </div>
                         </div>
 
                         <div

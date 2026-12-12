@@ -345,7 +345,7 @@ class VoiceCallingController extends Controller
     public function webhook(Request $request, ObdReports $reports)
     {
         $secret = (string) config('obd.webhook_secret');
-        abort_unless($secret !== '' && hash_equals($secret, (string) ($request->header('X-OBD-Secret') ?: $request->query('token'))), 403);
+        abort_unless($secret !== '' && hash_equals($secret, (string) $request->header('X-OBD-Secret')), 403);
         $data = $request->validate(['phone' => 'required|string|max:20', 'tracking_id' => 'required|string|max:255',
             'campaign_id' => 'required|string|max:255', 'customer_status' => 'required|string|max:100',
             'call_time' => 'nullable|string|max:64', 'customer_answer_time' => 'nullable|string|max:64',

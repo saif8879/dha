@@ -122,7 +122,7 @@ class AuthenticationController extends Controller
             return redirect($this->resumeRoute((int) $profile->onboarding_step));
         }
 
-        return redirect()->route('admin.dashboard.owner-dashboard');
+        return redirect()->intended(route('admin.dashboard.owner-dashboard'));
     }
 
     public function logout(Request $request): RedirectResponse

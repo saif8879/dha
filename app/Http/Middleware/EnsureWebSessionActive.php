@@ -28,14 +28,20 @@ class EnsureWebSessionActive
             return $next($request);
         }
         $session = DB::table('user_sessions')->where('user_id', Auth::id())->where('token_id', $token)->first();
-        if (! $session || $session->revoked_at || ($session->expires_at && now()->greaterThan($session->expires_at))) {
+        if (! $session || $session->revoked_at || ($session->expires_at && now()->greaterThanOrEqualTo($session->expires_at))) {
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
             return redirect('/login')->withErrors(['login' => 'This session was revoked or expired. Please sign in again.']);
         }
-        DB::table('user_sessions')->where('id', $session->id)->update(['last_activity_at' => now(), 'updated_at' => now()]);
+        $now = now();
+        $checkpoint = $now->copy()->subMinute();
+        if (! $session->last_activity_at || $checkpoint->greaterThan($session->last_activity_at)) {
+            DB::table('user_sessions')->where('id', $session->id)->whereNull('revoked_at')
+                ->where(fn ($query) => $query->whereNull('last_activity_at')->orWhere('last_activity_at', '<', $checkpoint))
+                ->update(['last_activity_at' => $now, 'updated_at' => $now]);
+        }
 
         return $next($request);
     }

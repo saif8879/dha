@@ -1,23 +1,12 @@
 import { router } from '@inertiajs/react';
 import { Languages } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import {
     DropdownMenuItem,
     DropdownMenuSub,
     DropdownMenuSubContent,
     DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
-
-let useTranslation: () => { t: (key: string) => string; i18n: { changeLanguage: (l: string) => Promise<unknown> } };
-
-try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    useTranslation = require('react-i18next').useTranslation;
-} catch {
-    useTranslation = () => ({
-        t: (key: string) => (key === 'common.language' ? 'Language' : key === 'common.english' ? 'English' : 'Hinglish'),
-        i18n: { changeLanguage: async () => {} },
-    });
-}
 
 export function LanguageSwitcher() {
     const { t, i18n } = useTranslation();
@@ -37,10 +26,13 @@ export function LanguageSwitcher() {
     const menuItemClass =
         'flex items-center gap-2 cursor-pointer rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-[#edf5ff] hover:text-[#0668f8] focus:bg-[#edf5ff] focus:text-[#0668f8] data-[highlighted]:bg-[#edf5ff] data-[highlighted]:text-[#0668f8] [&_svg]:size-4 [&_svg]:text-slate-500 [&_svg]:transition-colors hover:[&_svg]:text-[#0668f8] focus:[&_svg]:text-[#0668f8] transition-colors';
     const setLocale = (locale: 'en-IN' | 'hi-Latn-IN') => {
-        if (i18n?.changeLanguage) {
-            void i18n.changeLanguage(locale);
-        }
-        router.put('/settings/language', { locale }, { preserveScroll: true });
+        router.put('/settings/language', { locale }, {
+            preserveScroll: true,
+            onSuccess: () => {
+                document.documentElement.lang = locale;
+                void i18n.changeLanguage(locale);
+            },
+        });
     };
 
     return <DropdownMenuSub>

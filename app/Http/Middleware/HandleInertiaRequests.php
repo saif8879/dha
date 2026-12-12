@@ -66,7 +66,7 @@ class HandleInertiaRequests extends Middleware
             ],
             'flash' => ['success' => fn () => $request->session()->get('success'), 'error' => fn () => $request->session()->get('error')],
             'sidebarOpen' => $request->cookie('sidebar_state', 'true') === 'true',
-            'locale' => 'en-IN', 'availableLocales' => ['en-IN', 'hi-Latn-IN'],
+            'locale' => $request->session()->get('locale', 'en-IN'), 'availableLocales' => ['en-IN', 'hi-Latn-IN'],
         ];
     }
 }

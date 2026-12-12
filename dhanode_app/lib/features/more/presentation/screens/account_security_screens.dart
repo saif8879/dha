@@ -984,20 +984,6 @@ class _DataAndPrivacyScreenState extends State<DataAndPrivacyScreen> {
                 color: Colors.white,
                 fontWeight: FontWeight.w900,
                 fontSize: 18)),
-        actions: [
-          Container(
-            margin: const EdgeInsets.only(right: 16),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-                color: const Color(0xFF0D6EFD),
-                borderRadius: BorderRadius.circular(8)),
-            child: const Text('110',
-                style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white)),
-          ),
-        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -1404,20 +1390,6 @@ class _DeleteAccountConfirmationScreenState
                 color: Colors.white,
                 fontWeight: FontWeight.w900,
                 fontSize: 18)),
-        actions: [
-          Container(
-            margin: const EdgeInsets.only(right: 16),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-                color: const Color(0xFFDC2626),
-                borderRadius: BorderRadius.circular(8)),
-            child: const Text('113 / 200',
-                style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white)),
-          ),
-        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(
