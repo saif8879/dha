@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Self-service data export (owner decisions, 10 Dec 2026):
@@ -224,6 +225,27 @@ class DataExportService
         }
 
         return DB::table('users')->where('id', $export->requested_by)->where('status', 'active')->whereNull('deleted_at')->exists();
+    }
+
+    /**
+     * Sends the ZIP of one export. The caller has already decided WHO may have it (the signed
+     * link in the API, the signed-in requester on the website); this checks that the export is
+     * still ready and inside its 7 days, records the download and streams the private file.
+     */
+    public function downloadResponse(?DataExport $export): StreamedResponse
+    {
+        abort_unless(
+            $this->isDownloadable($export) && Storage::disk(self::DISK)->exists($export->file_path),
+            404,
+            'This data export is no longer available.'
+        );
+        $this->audit((int) $export->requested_by, 'data_export.downloaded', $export);
+
+        return Storage::disk(self::DISK)->download(
+            $export->file_path,
+            'dhanode-data-export-'.$export->completed_at->format('Y-m-d').'.zip',
+            ['Content-Type' => 'application/zip', 'Cache-Control' => 'no-store, private', 'X-Content-Type-Options' => 'nosniff']
+        );
     }
 
     /**

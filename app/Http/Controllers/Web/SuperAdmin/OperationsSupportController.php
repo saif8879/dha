@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web\SuperAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Services\Privacy\PrivacyRequestMonitor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -46,7 +47,9 @@ class OperationsSupportController extends Controller
     // 248: Data Export Monitor
     public function dataExportMonitor()
     {
-        $exports = DB::table('data_exports')->get();
+        // Read-only, safe columns only (no file path): see PrivacyRequestMonitor.
+        $exports = app(PrivacyRequestMonitor::class)->exports();
+
         return view('super-admin.operations-support.data-export-monitor', compact('exports'));
     }
 
@@ -80,7 +83,9 @@ class OperationsSupportController extends Controller
     // 253: Account Deletion Queue
     public function deletionQueue()
     {
-        $requests = DB::table('account_deletion_requests')->get();
+        // Read-only. Failed requests are run again by the daily job (privacy:process-deletions --retry-failed).
+        $requests = app(PrivacyRequestMonitor::class)->deletionRequests();
+
         return view('super-admin.operations-support.account-deletion-queue', compact('requests'));
     }
 

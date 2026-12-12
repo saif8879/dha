@@ -1,33 +1,31 @@
 @extends('layouts.admin')
 
 @section('content')
-<x-page-header 
-    title="Privacy & Data Retention Controls" 
-    subtitle="Manage GDPR data compliance, customer PII anonymization policies, and auto-delete logs schedule"
+<x-page-header
+    title="Privacy & Your Data"
+    subtitle="Get a copy of your data or ask for your account to be deleted"
     :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Security' => '#', 'Privacy Controls' => '#']"
 >
 </x-page-header>
 
-<div class="card border-0 shadow-sm rounded-3">
-    <div class="card-body p-4">
-        <form action="#" method="POST">
-            @csrf
-            <h6 class="fw-bold text-navy mb-3"><i class="bi bi-shield-check me-2"></i>Data Retention & Anonymization Rules</h6>
-            
-            <div class="mb-4">
-                <label class="form-label fw-semibold">Customer PII Auto-Anonymization (GDPR)</label>
-                <select name="retention" class="form-select">
-                    <option value="never" selected>Keep Customer Data Until Manual Request</option>
-                    <option value="365">Anonymize Inactive Customers After 365 Days</option>
-                    <option value="730">Anonymize Inactive Customers After 2 Years</option>
-                </select>
-                <small class="text-muted">Replaces phone numbers and email addresses with hashed strings while preserving aggregate reporting stats.</small>
+<div class="row g-4">
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm rounded-3 h-100">
+            <div class="card-body p-4 d-flex flex-column">
+                <h6 class="fw-bold text-navy mb-2"><i class="bi bi-file-earmark-zip me-2"></i>Export my data</h6>
+                <p class="text-muted small flex-grow-1">Request a ZIP file with your personal data. Business owners also get the data of the business they own. The file stays downloadable for {{ max(1, (int) config('privacy.export_link_days', 7)) }} days and only you can download it.</p>
+                <div><a href="{{ route('admin.integrations-system.data-exports') }}" class="btn btn-navy"><i class="bi bi-download me-1"></i> Open data exports</a></div>
             </div>
-
-            <div class="d-flex justify-content-end gap-2 pt-3 border-top">
-                <button type="submit" class="btn btn-navy"><i class="bi bi-check-lg me-1"></i> Save Privacy Controls</button>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm rounded-3 h-100">
+            <div class="card-body p-4 d-flex flex-column">
+                <h6 class="fw-bold text-danger mb-2"><i class="bi bi-trash me-2"></i>Delete my account</h6>
+                <p class="text-muted small flex-grow-1">Ask for your account to be permanently deleted. You confirm with a one-time code, nothing is erased for {{ max(1, (int) config('privacy.deletion_grace_days', 30)) }} days, and you can cancel during that time. If you own a business, the business is deleted with your account.</p>
+                <div><a href="{{ route('admin.integrations-system.account-deletion-request') }}" class="btn btn-outline-danger"><i class="bi bi-exclamation-triangle me-1"></i> Open account deletion</a></div>
             </div>
-        </form>
+        </div>
     </div>
 </div>
 @endsection

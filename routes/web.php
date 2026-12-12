@@ -519,6 +519,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('integrations-system/webhook-deliveries', [IntegrationsSystemController::class, 'webhookDeliveries'])->name('integrations-system.webhook-deliveries');
         Route::get('integrations-system/scheduled-jobs', [IntegrationsSystemController::class, 'scheduledJobs'])->name('integrations-system.scheduled-jobs');
         Route::get('integrations-system/data-exports', [IntegrationsSystemController::class, 'dataExports'])->name('integrations-system.data-exports');
+        Route::post('integrations-system/data-exports', [IntegrationsSystemController::class, 'requestDataExport'])->middleware('throttle:10,1,data-export-request')->name('integrations-system.data-exports.store');
+        Route::get('integrations-system/data-exports/{export}/download', [IntegrationsSystemController::class, 'downloadDataExport'])->middleware('throttle:30,1,data-export-download')->name('integrations-system.data-exports.download');
         Route::get('integrations-system/notifications', [IntegrationsSystemController::class, 'notifications'])->name('integrations-system.notifications');
         Route::post('integrations-system/notifications/read-all', [IntegrationsSystemController::class, 'readAllNotifications'])->name('integrations-system.notifications.read-all');
         Route::post('integrations-system/notifications/{notification}/read', [IntegrationsSystemController::class, 'readNotification'])->name('integrations-system.notifications.read');
@@ -533,6 +535,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('integrations-system/product-training', [IntegrationsSystemController::class, 'bookProductTraining'])->name('integrations-system.product-training.store');
         Route::get('integrations-system/audit-logs', [IntegrationsSystemController::class, 'auditLogs'])->name('integrations-system.audit-logs');
         Route::get('integrations-system/account-deletion-request', [IntegrationsSystemController::class, 'accountDeletionRequest'])->name('integrations-system.account-deletion-request');
+        Route::post('integrations-system/account-deletion-request/send-otp', [IntegrationsSystemController::class, 'sendAccountDeletionOtp'])->middleware('throttle:5,1,account-deletion-otp')->name('integrations-system.account-deletion-request.send-otp');
+        Route::post('integrations-system/account-deletion-request', [IntegrationsSystemController::class, 'scheduleAccountDeletion'])->middleware('throttle:10,1,account-deletion-confirm')->name('integrations-system.account-deletion-request.store');
+        Route::post('integrations-system/account-deletion-request/{deletion}/cancel', [IntegrationsSystemController::class, 'cancelAccountDeletion'])->middleware('throttle:10,1,account-deletion-cancel')->name('integrations-system.account-deletion-request.cancel');
         Route::get('integrations-system/privacy-data-controls', [IntegrationsSystemController::class, 'privacyDataControls'])->name('integrations-system.privacy-data-controls');
     });
 });

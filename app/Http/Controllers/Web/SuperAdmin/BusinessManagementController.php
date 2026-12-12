@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web\SuperAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Services\Privacy\PrivacyRequestMonitor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -64,15 +65,23 @@ class BusinessManagementController extends Controller
         return view('super-admin.business-management.business-credits-adjustment', compact('id'));
     }
 
-    // 181: Business Data Export
-    public function dataExport($id)
+    // 181: Business Data Export (read-only: the platform team cannot download a user's export)
+    public function dataExport($id, PrivacyRequestMonitor $monitor)
     {
-        return view('super-admin.business-management.business-data-export', compact('id'));
+        $business = $monitor->business((string) $id);
+        abort_unless($business, 404, 'Business not found.');
+        $exports = $monitor->exports($business);
+
+        return view('super-admin.business-management.business-data-export', compact('business', 'exports'));
     }
 
-    // 182: Business Deletion / Anonymization
-    public function deletionAnonymization($id)
+    // 182: Business Deletion / Anonymization (read-only: deletion is only ever started by the account owner)
+    public function deletionAnonymization($id, PrivacyRequestMonitor $monitor)
     {
-        return view('super-admin.business-management.business-deletion-anonymization', compact('id'));
+        $business = $monitor->business((string) $id);
+        abort_unless($business, 404, 'Business not found.');
+        $requests = $monitor->deletionRequests($business);
+
+        return view('super-admin.business-management.business-deletion-anonymization', compact('business', 'requests'));
     }
 }
