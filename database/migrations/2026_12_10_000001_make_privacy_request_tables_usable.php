@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -13,6 +14,24 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (DB::getDriverName() === 'pgsql') {
+            // PostgreSQL requires an explicit cast from varchar to timestamp.
+            DB::statement(<<<'SQL'
+                ALTER TABLE account_deletion_requests
+                    ALTER COLUMN requested_at TYPE timestamp(0) USING requested_at::timestamp(0),
+                    ALTER COLUMN scheduled_deletion_at TYPE timestamp(0) USING scheduled_deletion_at::timestamp(0),
+                    ALTER COLUMN cancelled_at TYPE timestamp(0) USING cancelled_at::timestamp(0),
+                    ALTER COLUMN completed_at TYPE timestamp(0) USING completed_at::timestamp(0)
+                SQL);
+
+            DB::statement(<<<'SQL'
+                ALTER TABLE data_exports
+                    ALTER COLUMN expires_at TYPE timestamp(0) USING expires_at::timestamp(0),
+                    ALTER COLUMN started_at TYPE timestamp(0) USING started_at::timestamp(0),
+                    ALTER COLUMN completed_at TYPE timestamp(0) USING completed_at::timestamp(0)
+                SQL);
+        }
+
         Schema::table('account_deletion_requests', function (Blueprint $table) {
             $table->char('public_id', 26)->nullable()->after('id');
             $table->string('scope', 30)->default('account')->after('business_id');

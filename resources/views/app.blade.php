@@ -5,6 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
+        @production
         <!-- Meta Pixel Code -->
         <script>
             !function(f,b,e,v,n,t,s)
@@ -19,6 +20,7 @@
             fbq('track', 'PageView');
         </script>
         <!-- End Meta Pixel Code -->
+        @endproduction
 
         {{-- Keep the admin dashboard on the light production theme by default. --}}
         <script>
@@ -39,12 +41,9 @@
             }
         </style>
 
-        <link rel="icon" href="/favicon.png" type="image/png">
-        <link rel="apple-touch-icon" href="/favicon.png">
+        <link rel="icon" href="/assets/images/logo-mark.png" type="image/png">
+        <link rel="apple-touch-icon" href="/assets/images/logo-mark.png">
 
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
         @fonts
 
         @viteReactRefresh
@@ -54,11 +53,13 @@
         </x-inertia::head>
     </head>
     <body class="font-sans antialiased">
+        @production
         <noscript>
             <img height="1" width="1" style="display:none"
                 src="https://www.facebook.com/tr?id=830164313420063&amp;ev=PageView&amp;noscript=1"
                 alt="">
         </noscript>
+        @endproduction
         <x-inertia::app />
     </body>
 </html>

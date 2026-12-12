@@ -29,7 +29,7 @@ export default function InfluencerLogin({
             <div className="mx-auto max-w-md">
                 <div className="mb-6 text-center">
                     <img
-                        src="/images/ai_whatsapp.png"
+                        src="/assets/images/logo-mark.png"
                         className="mx-auto h-20 w-20 object-contain"
                     />
                     <h1 className="text-3xl font-bold">Influencer portal</h1>

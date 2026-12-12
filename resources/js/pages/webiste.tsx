@@ -468,7 +468,7 @@ export default function Webiste() {
                             className="flex min-w-0 items-center gap-3"
                         >
                             <img
-                                src="/images/ai_whatsapp.png"
+                                src="/assets/images/logo-mark.png"
                                 alt="Dhanode"
                                 className="h-11 w-auto shrink-0 object-contain"
                             />
@@ -1083,7 +1083,7 @@ export default function Webiste() {
                     <div className="mx-auto flex max-w-7xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-center gap-3">
                             <img
-                                src="/images/ai_whatsapp.png"
+                                src="/assets/images/logo-mark.png"
                                 alt="Dhanode"
                                 className="h-11 w-auto object-contain"
                             />

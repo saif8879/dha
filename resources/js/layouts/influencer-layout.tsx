@@ -38,7 +38,7 @@ export default function InfluencerLayout({
                         className="flex items-center gap-3 font-bold text-indigo-700"
                     >
                         <img
-                            src="/images/ai_whatsapp.png"
+                            src="/assets/images/logo-mark.png"
                             alt="Dhanode"
                             className="h-11 w-11 rounded-xl object-contain"
                         />

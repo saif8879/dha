@@ -36,11 +36,11 @@ import {
     Zap,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import DashboardPreview from '@/components/dashboard-preview';
 import WebsiteLayout from '@/layouts/website-layout';
 
 const brand = {
     name: 'Dhanode',
-    dashboardAlt: 'Dhanode dashboard',
 };
 
 const heroStats = [
@@ -321,22 +321,19 @@ const stories = [
     ],
 ];
 
-const clientLogos = [
-    { src: '/images/clients/AKC-hub.jpg', alt: 'AKC Hub' },
-    { src: '/images/clients/Artist-eye.jpg', alt: 'Artist Eye' },
-    { src: '/images/clients/assembage.png', alt: 'Assembage' },
-    { src: '/images/clients/cherry-holiday.jpg', alt: 'Cherry Holiday' },
-    { src: '/images/clients/dreemtree.jpg', alt: 'Dreemtree' },
-    { src: '/images/clients/enriching.jpg', alt: 'Enriching' },
-    { src: '/images/clients/maya.png', alt: 'Maya' },
-    {
-        src: '/images/clients/nileegames_logo_opaque.png',
-        alt: 'Nilee Games',
-    },
-    { src: '/images/clients/png-diamonds.jpg', alt: 'PNG Diamonds' },
-    { src: '/images/clients/toonz.png', alt: 'Toonz' },
-    { src: '/images/clients/vaas-global.jpg', alt: 'Vaas Global' },
-    { src: '/images/clients/z-academy.jpg', alt: 'Z Academy' },
+const clients = [
+    'AKC Hub',
+    'Artist Eye',
+    'Assembage',
+    'Cherry Holiday',
+    'Dreemtree',
+    'Enriching',
+    'Maya',
+    'Nilee Games',
+    'PNG Diamonds',
+    'Toonz',
+    'Vaas Global',
+    'Z Academy',
 ];
 
 function ThreeDWheelShowcase() {
@@ -562,12 +559,12 @@ export default function Home() {
                             Book free demo
                             <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
                         </Link>
-                        <Link
+                        <a
                             href="/login"
                             className="inline-flex h-12 items-center justify-center rounded-full border border-slate-200 bg-white/60 px-8 text-sm font-extrabold text-slate-700 shadow-sm backdrop-blur-md transition-all hover:-translate-y-0.5 hover:border-[#0082fb] hover:bg-white hover:text-[#0082fb] hover:shadow-md"
                         >
                             Open Dashboard
-                        </Link>
+                        </a>
                     </div>
 
                     <div className="mx-auto mt-8 grid max-w-[760px] grid-cols-1 gap-3 text-left sm:grid-cols-3">
@@ -638,11 +635,7 @@ export default function Home() {
                                 <span className="h-2.5 w-2.5 rounded-full bg-amber-300/80" />
                                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-300/80" />
                             </div>
-                            <img
-                                src="/images/website/dhanode-dashboard-trust.png"
-                                alt="Dhanode dashboard"
-                                className="w-full rounded-[18px] border border-white shadow-sm"
-                            />
+                            <DashboardPreview className="w-full rounded-[18px] border border-white shadow-sm" />
                             <div className="absolute right-5 bottom-5 hidden rounded-2xl border border-blue-100 bg-white/92 p-4 text-left shadow-[0_16px_38px_rgba(14,116,144,0.12)] backdrop-blur-xl md:block">
                                 <p className="text-[11px] font-black tracking-[0.16em] text-blue-500 uppercase">
                                     Live funnel
@@ -682,20 +675,20 @@ export default function Home() {
 function LightHeroMotion() {
     return (
         <div className="pointer-events-none absolute inset-0 z-0 hidden overflow-hidden lg:block">
-            <Link
+            <a
                 href="/login"
                 aria-label="Register - go to login page"
                 className="atb-register-bubble atb-register-bubble-one atb-motion-bubble-left pointer-events-auto"
             >
                 Register
-            </Link>
-            <Link
+            </a>
+            <a
                 href="/login"
                 aria-label="Register - go to login page"
                 className="atb-register-bubble atb-register-bubble-two atb-motion-bubble-right pointer-events-auto"
             >
                 Register
-            </Link>
+            </a>
             <div className="atb-orbit atb-orbit-one" />
             <div className="atb-orbit atb-orbit-two" />
             <div className="atb-motion-dot atb-motion-dot-one" />
@@ -780,7 +773,7 @@ function GlobalTrustPanel() {
 }
 
 function ClientLogoCarousel() {
-    const scrollingLogos = [...clientLogos, ...clientLogos];
+    const scrollingClients = [...clients, ...clients];
 
     return (
         <section className="border-b border-blue-100 bg-white px-5 py-10 text-slate-950">
@@ -792,17 +785,12 @@ function ClientLogoCarousel() {
                 </div>
                 <div className="atb-client-carousel relative overflow-hidden opacity-95">
                     <div className="atb-client-track flex w-max items-center gap-[22px]">
-                        {scrollingLogos.map((logo, index) => (
+                        {scrollingClients.map((client, index) => (
                             <figure
-                                key={`${logo.src}-${index}`}
+                                key={`${client}-${index}`}
                                 className="grid h-[74px] w-[220px] shrink-0 place-items-center rounded-[18px] border border-blue-100 bg-white px-8 shadow-[0_12px_32px_rgba(15,23,42,0.06)] backdrop-blur-xl"
                             >
-                                <img
-                                    src={logo.src}
-                                    alt={logo.alt}
-                                    className="max-h-[46px] max-w-[155px] object-contain opacity-80 grayscale"
-                                    loading="lazy"
-                                />
+                                <span className="text-center font-semibold text-slate-700">{client}</span>
                             </figure>
                         ))}
                     </div>
@@ -1272,11 +1260,7 @@ function WhatsAppMotion() {
                 <Sparkles className="h-8 w-8 fill-current opacity-90" />
             </div>
             <div className="absolute top-[5%] left-1/2 z-20 w-[82%] -translate-x-1/2 overflow-hidden rounded-[18px] border border-blue-100 bg-white p-1.5 shadow-[0_18px_40px_rgba(15,23,42,0.12)]">
-                <img
-                    src="/images/website/dhanode-dashboard-trust.png"
-                    alt={`${brand.name} dashboard preview`}
-                    className="h-[78px] w-full rounded-[13px] object-cover object-top"
-                />
+                <DashboardPreview className="h-[78px] w-full rounded-[13px] overflow-hidden" />
             </div>
 
             <div className="absolute top-[35%] left-1/2 h-[72px] w-[70%] -translate-x-1/2 rounded-t-[70px] border-t-2 border-r-2 border-l-2 border-slate-300/80" />

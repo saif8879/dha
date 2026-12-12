@@ -11,6 +11,7 @@ import {
     CheckCircle2,
     ShieldCheck,
 } from 'lucide-react';
+import DashboardPreview from '@/components/dashboard-preview';
 import WebsiteLayout from '@/layouts/website-layout';
 
 const values = [
@@ -89,11 +90,7 @@ export default function About() {
                     <div className="relative">
                         <div className="absolute -inset-4 rounded-[36px] bg-gradient-to-r from-blue-200/50 to-cyan-200/50 opacity-60 blur-3xl" />
                         <div className="relative overflow-hidden rounded-[32px] border border-blue-100 bg-white/70 p-4 shadow-[0_30px_80px_rgba(15,71,122,0.14)] backdrop-blur-2xl md:p-6 transition-all duration-500 hover:scale-[1.01]">
-                            <img
-                                src="/images/website/dhanode-dashboard-trust.png"
-                                alt="Dhanode dashboard product visual"
-                                className="rounded-[22px] shadow-sm border border-slate-100"
-                            />
+                            <DashboardPreview className="rounded-[22px] shadow-sm border border-slate-100" />
                             <div className="absolute bottom-8 right-8 hidden md:block rounded-2xl border border-blue-100 bg-white/95 p-4 shadow-xl backdrop-blur-xl">
                                 <div className="flex items-center gap-3">
                                     <div className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-[#0082fb]">

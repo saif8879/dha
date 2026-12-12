@@ -18,7 +18,7 @@ export default function AuthSimpleLayout({
                         >
                             <div className="mb-1 flex h-16 w-36 items-center justify-center rounded-2xl border border-slate-100 bg-white p-1 shadow-sm">
                                 <img
-                                    src="/images/ai_whatsapp.png"
+                                    src="/assets/images/logo-mark.png"
                                     alt="Dhanode"
                                     className="h-14 w-32 object-contain"
                                 />

@@ -32,7 +32,7 @@ export default function InfluencerRegister({
             <div className="mx-auto max-w-md rounded-3xl border bg-white p-7 shadow-xl">
                 <div className="text-center">
                     <img
-                        src="/images/ai_whatsapp.png"
+                        src="/assets/images/logo-mark.png"
                         className="mx-auto h-20 w-20 object-contain"
                     />
                     <h1 className="text-2xl font-bold">Become an influencer</h1>

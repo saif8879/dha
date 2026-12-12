@@ -80,7 +80,7 @@ export default function GlobalPageLoader() {
             <div className="dhanode-page-loader__shell">
                 <div className="dhanode-page-loader__stage" aria-hidden="true">
                     <div className="dhanode-page-loader__mark">
-                        <img src="/images/dhanode_icon_square.png" alt="" />
+                        <img src="/assets/images/logo-mark.png" alt="" />
                     </div>
                 </div>
 

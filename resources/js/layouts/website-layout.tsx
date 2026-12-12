@@ -24,7 +24,7 @@ const navItems = [
 ];
 
 const brandName = 'DHANODE TECHNOLOGIES LLP';
-const logoPath = '/images/ai_whatsapp.png';
+const logoPath = '/assets/images/logo-mark.png';
 
 const footerSurfaceStyle: CSSProperties = {
     background: 'linear-gradient(180deg, #ffffff 0%, #f0f7ff 50%, #e0f0ff 100%)',
@@ -65,11 +65,7 @@ export default function WebsiteLayout({ children }: { children: ReactNode }) {
                         }`}
                 >
                     <Link href="/" className="flex shrink-0 items-center transition hover:opacity-90">
-                        <img
-                            src={logoPath}
-                            alt={brandName}
-                            className="h-12 w-32 object-contain"
-                        />
+                        <span className="inline-flex items-center gap-2 text-lg font-bold text-slate-950"><img src={logoPath} alt="" className="h-7 w-7 object-contain" />{brandName}</span>
                     </Link>
 
                     <div className="hidden items-center justify-center gap-2 text-[15px] font-semibold text-slate-700 lg:flex">
@@ -91,7 +87,7 @@ export default function WebsiteLayout({ children }: { children: ReactNode }) {
                     </div>
 
                     <div className="hidden items-center gap-3 lg:flex">
-                        <Link
+                        <a
                             href="/login"
                             className="group relative inline-flex h-10 overflow-hidden rounded-full p-[2px] shadow-sm transition-all hover:scale-[1.03]"
                         >
@@ -100,7 +96,7 @@ export default function WebsiteLayout({ children }: { children: ReactNode }) {
                                 <LogIn className="h-4 w-4 text-[#0082fb] transition-transform group-hover:-translate-x-0.5" />
                                 Log In
                             </span>
-                        </Link>
+                        </a>
                         <Link
                             href="/website/demo"
                             className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#0082fb] to-[#0066d6] px-6 text-sm font-bold text-white shadow-[0_8px_20px_rgba(0,130,251,0.3)] transition hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(0,130,251,0.4)]"
@@ -140,11 +136,7 @@ export default function WebsiteLayout({ children }: { children: ReactNode }) {
                                     className="flex items-center gap-3"
                                 >
                                     <span className="grid h-12 w-28 place-items-center rounded-xl border border-blue-100 bg-white shadow-sm">
-                                        <img
-                                            src={logoPath}
-                                            alt={brandName}
-                                            className="h-10 w-24 object-contain"
-                                        />
+                                        <span className="inline-flex items-center gap-2 text-lg font-bold text-slate-950"><img src={logoPath} alt="" className="h-7 w-7 object-contain" />{brandName}</span>
                                     </span>
                                 </Link>
 
@@ -195,14 +187,14 @@ export default function WebsiteLayout({ children }: { children: ReactNode }) {
                                 <Sparkles className="h-4 w-4" />
                                 Start Free Trial
                             </Link>
-                            <Link
+                            <a
                                 href="/login"
                                 onClick={() => setMobileMenuOpen(false)}
                                 className="mt-3 flex h-11 items-center justify-center gap-2 rounded-2xl border border-blue-100 bg-white px-5 text-sm font-extrabold text-slate-700 transition hover:text-[#0082fb]"
                             >
                                 <LogIn className="h-4 w-4" />
                                 Log In to Dashboard
-                            </Link>
+                            </a>
                         </div>
                     </aside>
                 </div>
@@ -219,7 +211,7 @@ export default function WebsiteLayout({ children }: { children: ReactNode }) {
                             <div className="lg:col-span-4">
                                 <Link href="/" className="inline-flex items-center">
                                     <div className="flex h-12 w-auto shrink-0 items-center justify-center rounded-2xl border border-blue-100 bg-white px-4 py-1.5 shadow-sm">
-                                        <img src={logoPath} alt={brandName} className="h-9 w-auto max-w-full object-contain" />
+                                        <span className="inline-flex items-center gap-2 text-lg font-bold text-slate-950"><img src={logoPath} alt="" className="h-7 w-7 object-contain" />{brandName}</span>
                                     </div>
                                 </Link>
                                 <p className="mt-4 max-w-sm text-sm font-medium leading-relaxed text-slate-600">
