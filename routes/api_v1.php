@@ -330,6 +330,8 @@ Route::get('/me/privacy', [AccountController::class, 'getMePrivacy'])->middlewar
 Route::get('/businesses/{business}/connected-apps', [AccountController::class, 'getBusinessesConnectedApps'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.216');
 Route::post('/data-exports', [AccountController::class, 'createDataExports'])->middleware('auth:sanctum')->name('api.v1.217');
 Route::get('/data-exports/{export}', [AccountController::class, 'getDataExports'])->middleware('auth:sanctum')->name('api.v1.218');
+// Opened in a browser, so there is no bearer token: access is a signed link that works for a few minutes (see DataExportService::downloadUrl).
+Route::get('/data-exports/{export}/download', [AccountController::class, 'downloadDataExport'])->middleware('throttle:30,1')->name('api.v1.data-exports.download');
 Route::post('/account-deletion-requests', [AccountController::class, 'createAccountDeletionRequests'])->middleware('auth:sanctum')->name('api.v1.219');
 Route::delete('/account-deletion-requests/{request}', [AccountController::class, 'deleteAccountDeletionRequests'])->middleware('auth:sanctum')->name('api.v1.220');
 // Screens 114-120: Role dashboards.

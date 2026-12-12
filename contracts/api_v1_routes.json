@@ -834,6 +834,30 @@
     },
     {
         "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/followups/{followup}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\FollowUpController@updateBusinessesLeadsFollowups"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/followups",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\FollowUpController@index"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/generated-assets/image",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@createBusinessesGeneratedImageAsset"
+    },
+    {
+        "methods": [
             "DELETE"
         ],
         "uri": "api/v1/businesses/{business}/generated-assets/{asset}",
@@ -991,6 +1015,14 @@
         "uri": "api/v1/businesses/{business}/knowledge-sources/upload",
         "name": "api.v1.121",
         "action": "App\\Http\\Controllers\\Api\\V1\\AiTrainingController@createBusinessesKnowledgeSourcesUpload"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/knowledge-sources/website",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\WebsiteKnowledgeController@store"
     },
     {
         "methods": [
@@ -1626,6 +1658,14 @@
     },
     {
         "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/training-sessions/{session}/language",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\AiTrainingController@language"
+    },
+    {
+        "methods": [
             "POST"
         ],
         "uri": "api/v1/businesses/{business}/training-sessions/{session}/next-question",
@@ -1711,6 +1751,102 @@
         "uri": "api/v1/businesses/{business}/videos/{asset}/status",
         "name": null,
         "action": "App\\Http\\Controllers\\Api\\V1\\ContentController@getBusinessesVideoGenerationStatus"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/campaigns/{campaign}/batches/{batch}/cancel",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@cancel"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/campaigns/{campaign}/batches",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@batches"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/campaigns/{campaign}/push",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@push"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/campaigns/{campaign}/register",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@register"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/campaigns",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@campaigns"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/campaigns",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@create"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/reports/export",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@export"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/reports",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@reports"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/templates/{template}/review",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@review"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/templates",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@templates"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/templates",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@upload"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@overview"
     },
     {
         "methods": [
@@ -1847,6 +1983,46 @@
         "uri": "api/v1/businesses/{business}/working-hours",
         "name": "api.v1.029",
         "action": "App\\Http\\Controllers\\Api\\V1\\BusinessController@updateBusinessesWorkingHours"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/youtube/connect",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\YouTubeController@connect"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/youtube/disconnect",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\YouTubeController@disconnect"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/youtube/posts/{post}/retry",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\YouTubeController@retry"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/youtube/posts",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\YouTubeController@store"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/youtube",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\YouTubeController@overview"
     },
     {
         "methods": [
@@ -2202,6 +2378,14 @@
     },
     {
         "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/support-tickets/{ticket}/attachments/{attachment}",
+        "name": "api.v1.support.attachment",
+        "action": "App\\Http\\Controllers\\Api\\V1\\SupportController@downloadSupportAttachment"
+    },
+    {
+        "methods": [
             "POST"
         ],
         "uri": "api/v1/support-tickets/{ticket}/messages",
@@ -2258,6 +2442,15 @@
     },
     {
         "methods": [
+            "GET",
+            "POST"
+        ],
+        "uri": "api/v1/webhooks/obd",
+        "name": "api.v1.obd.webhook",
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@webhook"
+    },
+    {
+        "methods": [
             "POST"
         ],
         "uri": "api/v1/webhooks/payments/instamojo",
@@ -2287,5 +2480,13 @@
         "uri": "api/v1/webhooks/whatsapp/{provider}",
         "name": "api.v1.093",
         "action": "App\\Http\\Controllers\\Api\\V1\\WhatsAppAccountController@createWebhooksWhatsapp"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/youtube/callback",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\YouTubeController@callback"
     }
 ]

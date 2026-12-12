@@ -210,6 +210,9 @@ class EmployeeInvitationLifecycleTest extends TestCase
             'dashboard.view',
             'leads.view',
             'leads.manage',
+            // Added on purpose by the internal follow-ups feature (docs/INTERNAL-LEAD-FOLLOWUPS.md).
+            // It is narrower than leads.manage, which this role already holds.
+            'leads.followups',
             'employees.view',
             'employees.manage',
             'whatsapp.view',

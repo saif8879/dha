@@ -1,7 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../../../core/auth/auth_notifier.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/widgets/coming_soon_sheet.dart';
 import '../../data/app_data_repository.dart';
+import '../../data/privacy_repository.dart';
 
 // ==============================================================================
 // SCREEN 098 (Set 22 - Image 2): App Notifications Screen
@@ -725,7 +732,14 @@ class AppSettingsMainScreen extends StatelessWidget {
 
               // Sign Out Button Card
               InkWell(
-                onTap: () => context.go('/auth/login'),
+                // Really sign out (server session and saved tokens), like the
+                // Sign Out entry on the More screen.
+                onTap: () async {
+                  await ProviderScope.containerOf(context, listen: false)
+                      .read(authProvider.notifier)
+                      .logout();
+                  if (context.mounted) context.go('/welcome');
+                },
                 child: Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -1396,19 +1410,200 @@ class ConnectedAppsIntegrationsScreen extends StatelessWidget {
 // ==============================================================================
 // SCREEN 115 (Set 25 - Image 4): Export Your Data Screen
 // ==============================================================================
-class ExportYourDataScreen extends StatefulWidget {
-  const ExportYourDataScreen({super.key});
+/// Requests the user's data as one ZIP file, shows how far it is and opens the
+/// download link when it is ready.
+class ExportYourDataScreen extends ConsumerStatefulWidget {
+  const ExportYourDataScreen({
+    super.key,
+    this.openUrl,
+    this.pollInterval = const Duration(seconds: 5),
+    this.maxPolls = 24,
+  });
+
+  /// Opens the download link. Defaults to the system browser.
+  final Future<bool> Function(Uri uri)? openUrl;
+
+  /// How often the status is checked while the export is being prepared, and
+  /// how many times at most. After that the user refreshes by hand.
+  final Duration pollInterval;
+  final int maxPolls;
 
   @override
-  State<ExportYourDataScreen> createState() => _ExportYourDataScreenState();
+  ConsumerState<ExportYourDataScreen> createState() =>
+      _ExportYourDataScreenState();
 }
 
-class _ExportYourDataScreenState extends State<ExportYourDataScreen> {
-  int _selectedFormat = 0; // 0: Excel
+class _ExportYourDataScreenState extends ConsumerState<ExportYourDataScreen> {
+  final _repository = PrivacyRepository();
+  DataExport? _export;
+  bool _loading = true;
+  bool _busy = false;
+  bool _includeSecurityLog = false;
+  bool _pollingStopped = false;
+  String? _error;
+  String? _limitMessage;
+  Timer? _pollTimer;
+  int _polls = 0;
+  bool _pollInFlight = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  void _show(DataExport? export) {
+    setState(() => _export = export);
+    if (export != null && export.isInProgress) {
+      if (_pollTimer == null) _startPolling();
+    } else {
+      _stopPolling();
+    }
+  }
+
+  void _startPolling() {
+    _pollTimer?.cancel();
+    _polls = 0;
+    setState(() => _pollingStopped = false);
+    _pollTimer = Timer.periodic(widget.pollInterval, (_) => _poll());
+  }
+
+  void _stopPolling({bool gaveUp = false}) {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    if (mounted) setState(() => _pollingStopped = gaveUp);
+  }
+
+  Future<void> _poll() async {
+    final current = _export;
+    if (current == null || _pollInFlight || _busy) return;
+    _pollInFlight = true;
+    _polls++;
+    try {
+      final fresh = await _repository.export(current.id);
+      if (mounted) _show(fresh);
+    } catch (_) {
+      // A missed check is fine: the next one, or the Refresh button, retries.
+    } finally {
+      _pollInFlight = false;
+    }
+    if (mounted && _pollTimer != null && _polls >= widget.maxPolls) {
+      _stopPolling(gaveUp: true);
+    }
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final overview = await _repository.overview();
+      if (!mounted) return;
+      _show(overview.latestExport);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error =
+          'Could not load your exports. ${privacyErrorMessage(error)}');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _request(bool isOwner) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _limitMessage = null;
+    });
+    try {
+      final export = await _repository.requestExport(
+          includeSecurityLog: isOwner && _includeSecurityLog);
+      if (!mounted) return;
+      _show(export);
+    } on RateLimitException catch (error) {
+      if (!mounted) return;
+      setState(() => _limitMessage = error.message);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = privacyErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _refresh() async {
+    final current = _export;
+    if (current == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final fresh = await _repository.export(current.id);
+      if (!mounted) return;
+      _show(fresh);
+      // A manual refresh gives automatic checking another round.
+      if (fresh.isInProgress && _pollingStopped) _startPolling();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = privacyErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _download() async {
+    final current = _export;
+    if (current == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      // The link only works for a few minutes, so always fetch a new one.
+      final fresh = await _repository.export(current.id);
+      if (!mounted) return;
+      _show(fresh);
+      if (!fresh.isReady) return;
+      final uri = PrivacyRepository.safeDownloadUri(fresh.downloadUrl);
+      if (uri == null) {
+        setState(() => _error =
+            'The download link could not be opened. Please try again.');
+        return;
+      }
+      final open = widget.openUrl ??
+          (Uri uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!await open(uri) && mounted) {
+        setState(() => _error = 'Unable to open the download link.');
+      }
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _error = privacyErrorMessage(error));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = 'Unable to open the download link.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final export = _export;
+    // Owner of the current business, or the server already said the last
+    // export covered a business. The server ignores the switch for anyone else.
+    final isOwner = isBusinessOwner(ref.watch(authProvider).user) ||
+        (export?.includesBusiness ?? false);
+    final inProgress = export?.isInProgress ?? false;
 
     return Scaffold(
       backgroundColor:
@@ -1445,27 +1640,67 @@ class _ExportYourDataScreenState extends State<ExportYourDataScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Select Format',
+              const Text("What's inside",
                   style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
                       color: Color(0xFF0F172A))),
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(child: _buildFormatTile(0, 'Excel (.xlsx)')),
-                  const SizedBox(width: 8),
-                  Expanded(child: _buildFormatTile(1, 'CSV (.csv)')),
-                  const SizedBox(width: 8),
-                  Expanded(child: _buildFormatTile(2, 'PDF (.pdf)')),
-                ],
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFE2E8F0))),
+                child: const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _ExportInfoLine(Icons.folder_zip_outlined,
+                        'One ZIP file with spreadsheet (CSV) files and a README that explains each file.'),
+                    _ExportInfoLine(Icons.person_outline_rounded,
+                        'Your account: profile, sign-in sessions, devices, notification settings, support tickets and orders.'),
+                    _ExportInfoLine(Icons.business_rounded,
+                        'If you own a business: its profile and branches, team, leads, customers, WhatsApp, marketing, AI and billing records.'),
+                    _ExportInfoLine(Icons.lock_outline_rounded,
+                        'Not included: passwords, one-time codes, access keys of connected services and media files.'),
+                    _ExportInfoLine(Icons.schedule_rounded,
+                        'Preparing it can take a few minutes. The download stays available for 7 days.',
+                        last: true),
+                  ],
+                ),
               ),
+              if (isOwner) ...[
+                const SizedBox(height: 16),
+                // Material (not a coloured Container) so the tile's ink shows.
+                Material(
+                  color: Colors.white,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: const BorderSide(color: Color(0xFFE2E8F0))),
+                  child: SwitchListTile(
+                    key: const ValueKey('export-security-log-switch'),
+                    value: _includeSecurityLog,
+                    onChanged: _busy || inProgress
+                        ? null
+                        : (value) =>
+                            setState(() => _includeSecurityLog = value),
+                    title: const Text(
+                        'Include business security log (staff IP addresses)',
+                        style: TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              ],
               const SizedBox(height: 24),
               SizedBox(
                 width: double.infinity,
                 height: 54,
                 child: ElevatedButton.icon(
-                  onPressed: () => context.pop(),
+                  onPressed: _loading || _busy || inProgress
+                      ? null
+                      : () => _request(isOwner),
                   icon: const Icon(Icons.download_rounded,
                       color: Colors.white, size: 18),
                   label: const Text('Request Export',
@@ -1477,6 +1712,28 @@ class _ExportYourDataScreenState extends State<ExportYourDataScreen> {
                           borderRadius: BorderRadius.circular(14))),
                 ),
               ),
+              if (_limitMessage != null) ...[
+                const SizedBox(height: 16),
+                _ExportNotice(
+                  key: const ValueKey('export-limit-notice'),
+                  title: 'Daily limit reached',
+                  text: _limitMessage!,
+                ),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: 16),
+                Text(_error!,
+                    key: const ValueKey('export-error'),
+                    style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFFDC2626))),
+              ],
+              const SizedBox(height: 24),
+              if (_loading)
+                const Center(child: CircularProgressIndicator())
+              else if (export != null)
+                _statusCard(export),
               const SizedBox(height: 30),
             ],
           ),
@@ -1485,29 +1742,168 @@ class _ExportYourDataScreenState extends State<ExportYourDataScreen> {
     );
   }
 
-  Widget _buildFormatTile(int id, String label) {
-    final bool isSelected = _selectedFormat == id;
+  Widget _statusCard(DataExport export) {
+    final String title;
+    final String text;
+    final Color color;
+    final IconData icon;
+    if (export.isInProgress) {
+      title = export.status == 'queued'
+          ? 'Export requested'
+          : 'Preparing your export';
+      text = _pollingStopped
+          ? 'This is taking longer than usual. Tap Refresh to check again.'
+          : 'This can take a few minutes. You can leave this screen and come back later.';
+      color = const Color(0xFF0D6EFD);
+      icon = Icons.hourglass_top_rounded;
+    } else if (export.isReady) {
+      final until = formatPrivacyDate(export.expiresAt);
+      title = 'Your export is ready';
+      text = until.isEmpty
+          ? 'Download it within 7 days.'
+          : 'Available until $until.';
+      color = const Color(0xFF16A34A);
+      icon = Icons.check_circle_outline_rounded;
+    } else if (export.isFailed) {
+      final reason = (export.failureReason ?? '').trim();
+      title = 'Export failed';
+      text =
+          '${reason.isEmpty ? 'The export could not be prepared.' : reason} Please request a new export.';
+      color = const Color(0xFFDC2626);
+      icon = Icons.error_outline_rounded;
+    } else if (export.isExpired) {
+      title = 'Export expired';
+      text =
+          'The download is no longer available. Request a new export to get a fresh copy.';
+      color = const Color(0xFF64748B);
+      icon = Icons.history_rounded;
+    } else {
+      title = 'Export status unknown';
+      text = 'Tap Refresh to check again.';
+      color = const Color(0xFF64748B);
+      icon = Icons.help_outline_rounded;
+    }
+    final requested = formatPrivacyDate(export.createdAt);
 
-    return InkWell(
-      onTap: () => setState(() => _selectedFormat = id),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFEFF6FF) : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-              color: isSelected
-                  ? const Color(0xFF0D6EFD)
-                  : const Color(0xFFE2E8F0)),
-        ),
-        child: Center(
-            child: Text(label,
-                style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: isSelected
-                        ? const Color(0xFF0D6EFD)
-                        : const Color(0xFF64748B)))),
+    return Container(
+      key: const ValueKey('export-status-card'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE2E8F0))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: color),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(title,
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: color)),
+              ),
+              IconButton(
+                  tooltip: 'Refresh',
+                  onPressed: _busy ? null : _refresh,
+                  icon: const Icon(Icons.refresh_rounded)),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(text,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF475569))),
+          if (requested.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+                'Requested on $requested'
+                '${export.includeSecurityLog ? ' with the business security log' : ''}.',
+                style:
+                    const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+          ],
+          if (export.isReady) ...[
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton.icon(
+                onPressed: _busy ? null : _download,
+                icon: const Icon(Icons.file_download_outlined,
+                    color: Colors.white, size: 18),
+                label: const Text('Download (link valid 7 days)',
+                    style:
+                        TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF16A34A),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14))),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ExportInfoLine extends StatelessWidget {
+  const _ExportInfoLine(this.icon, this.text, {this.last = false});
+
+  final IconData icon;
+  final String text;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: last ? 0 : 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: const Color(0xFF0D6EFD)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(text,
+                style:
+                    const TextStyle(fontSize: 12, color: Color(0xFF475569))),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExportNotice extends StatelessWidget {
+  const _ExportNotice({super.key, required this.title, required this.text});
+
+  final String title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+          color: const Color(0xFFFFFBEB),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFFCD34D))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title,
+              style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF92400E))),
+          const SizedBox(height: 4),
+          Text(text,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF92400E))),
+        ],
       ),
     );
   }

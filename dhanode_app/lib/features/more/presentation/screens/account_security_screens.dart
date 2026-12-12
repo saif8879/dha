@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../data/app_data_repository.dart';
+import '../../data/privacy_repository.dart';
+import '../../../../core/auth/auth_notifier.dart';
 import '../../../../core/auth/biometric_auth_service.dart';
+import '../../../../core/network/api_exceptions.dart';
 
 // ==============================================================================
 // SCREEN 107 (Set 24 - Image 1): Account & Security Screen
@@ -907,12 +912,63 @@ class DataAndPrivacyScreen extends StatefulWidget {
 }
 
 class _DataAndPrivacyScreenState extends State<DataAndPrivacyScreen> {
-  bool _marketing = false;
-  bool _aiData = true;
+  final _repository = PrivacyRepository();
+  AccountDeletionRequest? _scheduled;
+  bool _loading = true;
+  bool _cancelling = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final overview = await _repository.overview();
+      if (!mounted) return;
+      setState(() {
+        _scheduled = overview.scheduledDeletion;
+        _error = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error =
+          'Could not check your account status. ${privacyErrorMessage(error)}');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _open(String route) async {
+    await context.push(route);
+    if (mounted) await _load();
+  }
+
+  Future<void> _cancelDeletion() async {
+    final request = _scheduled;
+    if (request == null || _cancelling) return;
+    setState(() => _cancelling = true);
+    String message;
+    try {
+      await _repository.cancelDeletion(request.id);
+      message = 'Account deletion cancelled. Your account stays active.';
+    } catch (error) {
+      message = privacyErrorMessage(error);
+    }
+    // Ask the server again either way, so the screen never shows a guess.
+    await _load();
+    if (!mounted) return;
+    setState(() => _cancelling = false);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
 
   @override
   Widget build(BuildContext context) {
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final scheduled = _scheduled;
 
     return Scaffold(
       backgroundColor:
@@ -949,11 +1005,13 @@ class _DataAndPrivacyScreenState extends State<DataAndPrivacyScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                decoration: BoxDecoration(
-                    color: Colors.white,
+              // Material (not a coloured Container) so the tiles' ink shows.
+              Material(
+                color: Colors.white,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0))),
+                    side: const BorderSide(color: Color(0xFFE2E8F0))),
                 child: Column(
                   children: [
                     ListTile(
@@ -963,7 +1021,7 @@ class _DataAndPrivacyScreenState extends State<DataAndPrivacyScreen> {
                             style: TextStyle(
                                 fontSize: 13, fontWeight: FontWeight.bold)),
                         trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => context.push('/more/export-data')),
+                        onTap: () => _open('/more/export-data')),
                     const Divider(height: 1),
                     ListTile(
                         leading: const Icon(Icons.apps_rounded,
@@ -977,31 +1035,55 @@ class _DataAndPrivacyScreenState extends State<DataAndPrivacyScreen> {
                 ),
               ),
               const SizedBox(height: 24),
-              InkWell(
-                onTap: () => context.push('/more/delete-account'),
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                      color: const Color(0xFFFEF2F2),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFFCA5A5))),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.warning_amber_rounded,
-                          color: Color(0xFFDC2626)),
-                      SizedBox(width: 10),
-                      Text('Delete Account',
-                          style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFFDC2626))),
-                      Spacer(),
-                      Icon(Icons.chevron_right_rounded,
-                          color: Color(0xFFDC2626)),
-                    ],
+              if (_loading)
+                const Center(
+                    child: Padding(
+                        padding: EdgeInsets.all(12),
+                        child: CircularProgressIndicator()))
+              else if (scheduled != null)
+                _ScheduledDeletionCard(
+                  request: scheduled,
+                  cancelling: _cancelling,
+                  onCancel: _cancelDeletion,
+                )
+              else ...[
+                if (_error != null) ...[
+                  _PrivacyNotice(
+                    text: _error!,
+                    actionLabel: 'Try again',
+                    onAction: () {
+                      setState(() => _loading = true);
+                      _load();
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                InkWell(
+                  onTap: () => _open('/more/delete-account'),
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                        color: const Color(0xFFFEF2F2),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFFCA5A5))),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.warning_amber_rounded,
+                            color: Color(0xFFDC2626)),
+                        SizedBox(width: 10),
+                        Text('Delete Account',
+                            style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFFDC2626))),
+                        Spacer(),
+                        Icon(Icons.chevron_right_rounded,
+                            color: Color(0xFFDC2626)),
+                      ],
+                    ),
                   ),
                 ),
-              ),
+              ],
               const SizedBox(height: 30),
             ],
           ),
@@ -1011,11 +1093,298 @@ class _DataAndPrivacyScreenState extends State<DataAndPrivacyScreen> {
   }
 }
 
+/// Amber notice with an optional action, used for load problems.
+class _PrivacyNotice extends StatelessWidget {
+  const _PrivacyNotice({required this.text, this.actionLabel, this.onAction});
+
+  final String text;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+          color: const Color(0xFFFFFBEB),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFFCD34D))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(text,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF92400E))),
+          if (actionLabel != null)
+            TextButton(onPressed: onAction, child: Text(actionLabel!)),
+        ],
+      ),
+    );
+  }
+}
+
+/// The "your account will be deleted on (date)" card with the cancel button. Shown on
+/// the Data & Privacy screen and at the end of the delete flow.
+class _ScheduledDeletionCard extends StatelessWidget {
+  const _ScheduledDeletionCard({
+    required this.request,
+    required this.cancelling,
+    required this.onCancel,
+  });
+
+  final AccountDeletionRequest request;
+  final bool cancelling;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final date = formatPrivacyDate(
+        request.scheduledDeletionAt ?? request.cancellationDeadline);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+          color: const Color(0xFFFEF2F2),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFFCA5A5))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.event_busy_rounded, color: Color(0xFFDC2626)),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text('Account deletion scheduled',
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFFDC2626))),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+              date.isEmpty
+                  ? 'Your account is scheduled for deletion. You can cancel until then.'
+                  : 'Your account will be deleted on $date. You can cancel until then.',
+              style: const TextStyle(fontSize: 13, color: Color(0xFF7F1D1D))),
+          if (request.includesBusinesses) ...[
+            const SizedBox(height: 6),
+            const Text(
+                'Your business and all of its data will be deleted with your account.',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF7F1D1D))),
+          ],
+          const SizedBox(height: 6),
+          const Text('You can keep using the app as normal until that date.',
+              style: TextStyle(fontSize: 12, color: Color(0xFF7F1D1D))),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: OutlinedButton(
+              onPressed: cancelling ? null : onCancel,
+              style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFFDC2626),
+                  side: const BorderSide(color: Color(0xFFDC2626)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14))),
+              child: Text(
+                  cancelling ? 'Cancelling...' : 'Cancel Account Deletion',
+                  style: const TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w700)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // ==============================================================================
 // SCREEN 116 (Set 25 - Image 5): Delete Account Confirmation Screen
 // ==============================================================================
-class DeleteAccountConfirmationScreen extends StatelessWidget {
+enum _DeleteStep { loading, loadFailed, chooseChannel, confirm, scheduled }
+
+/// Schedules the account for deletion after the server's grace period:
+/// choose email or mobile, receive an OTP, type the OTP and the phrase.
+/// It never signs the user out: the account stays usable until the date and
+/// the request can be cancelled.
+class DeleteAccountConfirmationScreen extends ConsumerStatefulWidget {
   const DeleteAccountConfirmationScreen({super.key});
+
+  @override
+  ConsumerState<DeleteAccountConfirmationScreen> createState() =>
+      _DeleteAccountConfirmationScreenState();
+}
+
+class _DeleteAccountConfirmationScreenState
+    extends ConsumerState<DeleteAccountConfirmationScreen> {
+  final _repository = PrivacyRepository();
+  final _otp = TextEditingController();
+  final _phrase = TextEditingController();
+  final _reason = TextEditingController();
+
+  _DeleteStep _step = _DeleteStep.loading;
+  String _channel = 'email';
+  AccountDeletionRequest? _request;
+  bool _busy = false;
+  String? _error;
+  String? _notice;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = ref.read(authProvider).user;
+    final hasEmail = (user?.email ?? '').isNotEmpty;
+    final hasMobile = (user?.mobile ?? '').isNotEmpty;
+    if (!hasEmail && hasMobile) _channel = 'mobile';
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _otp.dispose();
+    _phrase.dispose();
+    _reason.dispose();
+    super.dispose();
+  }
+
+  bool get _canSubmit =>
+      !_busy &&
+      RegExp(r'^\d{6}$').hasMatch(_otp.text) &&
+      isDeletionPhrase(_phrase.text);
+
+  void _showScheduled(AccountDeletionRequest request, {String? notice}) {
+    _otp.clear();
+    _phrase.clear();
+    _reason.clear();
+    setState(() {
+      _request = request;
+      _step = _DeleteStep.scheduled;
+      _error = null;
+      _notice = notice;
+    });
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _step = _DeleteStep.loading;
+      _error = null;
+    });
+    try {
+      final overview = await _repository.overview();
+      if (!mounted) return;
+      final scheduled = overview.scheduledDeletion;
+      if (scheduled != null) {
+        _showScheduled(scheduled);
+      } else {
+        setState(() => _step = _DeleteStep.chooseChannel);
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _step = _DeleteStep.loadFailed;
+        _error = privacyErrorMessage(error);
+      });
+    }
+  }
+
+  Future<void> _sendOtp() async {
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
+      final result = await _repository.sendDeletionOtp(_channel);
+      if (!mounted) return;
+      if (!result.otpSent) {
+        final existing = result.existing;
+        if (existing != null && existing.isScheduled) {
+          _showScheduled(existing,
+              notice: 'Account deletion was already scheduled.');
+        } else {
+          setState(
+              () => _error = 'The code could not be sent. Please try again.');
+        }
+        return;
+      }
+      _otp.clear();
+      final minutes = ((result.expiresInSeconds ?? 0) / 60).round();
+      setState(() {
+        _step = _DeleteStep.confirm;
+        _notice = 'We sent a 6-digit code to your '
+            '${_channel == 'email' ? 'email' : 'mobile number'}.'
+            '${minutes > 0 ? ' It is valid for $minutes minutes.' : ''}';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = privacyErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _schedule() async {
+    if (!_canSubmit) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
+      final request = await _repository.scheduleDeletion(
+        channel: _channel,
+        otp: _otp.text,
+        confirmation: _phrase.text,
+        reason: _reason.text,
+      );
+      if (!mounted) return;
+      _showScheduled(request);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = privacyErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _cancel() async {
+    final request = _request;
+    if (request == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
+      await _repository.cancelDeletion(request.id);
+      if (!mounted) return;
+      setState(() {
+        _request = null;
+        _step = _DeleteStep.chooseChannel;
+        _notice = 'Account deletion cancelled. Your account stays active.';
+      });
+    } on ConflictException catch (error) {
+      // No longer cancellable: show the server's reason and the real state.
+      if (!mounted) return;
+      final message = error.message;
+      await _load();
+      if (mounted) setState(() => _error = message);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = privacyErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1056,57 +1425,274 @@ class DeleteAccountConfirmationScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFFCA5A5))),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('This action is permanent and cannot be undone.',
-                        style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFFDC2626))),
-                    SizedBox(height: 4),
-                    Text(
-                        'Deleting your account will permanently remove all your data across Dhanode AI.',
-                        style:
-                            TextStyle(fontSize: 11, color: Color(0xFF7F1D1D))),
-                  ],
+              if (_notice != null) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFBFDBFE))),
+                  child: Text(_notice!,
+                      style: const TextStyle(
+                          fontSize: 12, color: Color(0xFF1E3A8A))),
                 ),
-              ),
-              const SizedBox(height: 20),
-              TextField(
-                  decoration: InputDecoration(
-                      labelText: 'Type DELETE MY ACCOUNT to confirm',
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12)))),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: ElevatedButton.icon(
-                  onPressed: () => context.go('/auth/login'),
-                  icon: const Icon(Icons.delete_forever_rounded,
-                      color: Colors.white, size: 18),
-                  label: const Text('Permanently Delete Account',
-                      style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white)),
-                  style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFDC2626),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14))),
-                ),
-              ),
+                const SizedBox(height: 16),
+              ],
+              ..._stepBody(),
+              if (_error != null && _step != _DeleteStep.loadFailed) ...[
+                const SizedBox(height: 16),
+                Text(_error!,
+                    key: const ValueKey('delete-account-error'),
+                    style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFFDC2626))),
+              ],
               const SizedBox(height: 30),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  List<Widget> _stepBody() {
+    switch (_step) {
+      case _DeleteStep.loading:
+        return const [
+          Center(
+              child: Padding(
+                  padding: EdgeInsets.all(32),
+                  child: CircularProgressIndicator())),
+        ];
+      case _DeleteStep.loadFailed:
+        return [
+          _PrivacyNotice(
+            text:
+                'Could not check your account status. ${_error ?? ''}'.trim(),
+            actionLabel: 'Try again',
+            onAction: _load,
+          ),
+        ];
+      case _DeleteStep.chooseChannel:
+        return [
+          _warningCard(),
+          const SizedBox(height: 20),
+          const Text('Where should we send the confirmation code?',
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF0F172A))),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: _channelTile('email', 'Email')),
+              const SizedBox(width: 8),
+              Expanded(child: _channelTile('mobile', 'Mobile')),
+            ],
+          ),
+          const SizedBox(height: 24),
+          _dangerButton(
+            label: _busy ? 'Sending...' : 'Send OTP',
+            icon: Icons.sms_outlined,
+            onPressed: _busy ? null : _sendOtp,
+          ),
+        ];
+      case _DeleteStep.confirm:
+        return [
+          _warningCard(),
+          const SizedBox(height: 20),
+          TextField(
+              key: const ValueKey('delete-account-otp'),
+              controller: _otp,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                  labelText: '6-digit code',
+                  counterText: '',
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12)))),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+                onPressed: _busy ? null : _sendOtp,
+                child: const Text('Resend code')),
+          ),
+          TextField(
+              key: const ValueKey('delete-account-phrase'),
+              controller: _phrase,
+              textCapitalization: TextCapitalization.characters,
+              autocorrect: false,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                  labelText: 'Type $accountDeletionPhrase to confirm',
+                  errorText: _phrase.text.trim().isEmpty ||
+                          isDeletionPhrase(_phrase.text)
+                      ? null
+                      : 'Type $accountDeletionPhrase exactly.',
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12)))),
+          const SizedBox(height: 16),
+          TextField(
+              key: const ValueKey('delete-account-reason'),
+              controller: _reason,
+              maxLength: 500,
+              maxLines: 3,
+              decoration: InputDecoration(
+                  labelText: 'Reason (optional)',
+                  alignLabelWithHint: true,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12)))),
+          const SizedBox(height: 16),
+          _dangerButton(
+            label: _busy ? 'Please wait...' : 'Schedule Account Deletion',
+            icon: Icons.delete_forever_rounded,
+            onPressed: _canSubmit ? _schedule : null,
+          ),
+          Center(
+            child: TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => setState(() {
+                          _step = _DeleteStep.chooseChannel;
+                          _error = null;
+                          _notice = null;
+                        }),
+                child: const Text('Use a different method')),
+          ),
+        ];
+      case _DeleteStep.scheduled:
+        return [
+          _ScheduledDeletionCard(
+            request: _request!,
+            cancelling: _busy,
+            onCancel: _cancel,
+          ),
+        ];
+    }
+  }
+
+  Widget _warningCard() {
+    final isOwner = isBusinessOwner(ref.watch(authProvider).user);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+              color: const Color(0xFFFEF2F2),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFFCA5A5))),
+          child: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Your account will be deleted after 30 days.',
+                  style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFFDC2626))),
+              SizedBox(height: 4),
+              Text(
+                  'You can keep using the app and cancel any time before that date. '
+                  'After that date your data across Dhanode AI is permanently removed and cannot be restored.',
+                  style: TextStyle(fontSize: 11, color: Color(0xFF7F1D1D))),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          key: ValueKey(
+              isOwner ? 'delete-owner-warning' : 'delete-business-note'),
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+              color:
+                  isOwner ? const Color(0xFFDC2626) : const Color(0xFFFFFBEB),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                  color: isOwner
+                      ? const Color(0xFFDC2626)
+                      : const Color(0xFFFCD34D))),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.business_rounded,
+                  size: 20,
+                  color: isOwner ? Colors.white : const Color(0xFF92400E)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                    isOwner
+                        ? 'You own a business. Your whole business will be deleted too: '
+                            'branches, team members, leads, customers, chats and billing records. '
+                            'Your team will lose access.'
+                        : 'If you own a business on Dhanode, that business and all of its data will be deleted too.',
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight:
+                            isOwner ? FontWeight.bold : FontWeight.normal,
+                        color:
+                            isOwner ? Colors.white : const Color(0xFF92400E))),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _channelTile(String value, String label) {
+    final bool isSelected = _channel == value;
+    return InkWell(
+      key: ValueKey('delete-channel-$value'),
+      onTap: _busy ? null : () => setState(() => _channel = value),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          color: isSelected ? const Color(0xFFEFF6FF) : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+              color: isSelected
+                  ? const Color(0xFF0D6EFD)
+                  : const Color(0xFFE2E8F0)),
+        ),
+        child: Center(
+            child: Text(label,
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: isSelected
+                        ? const Color(0xFF0D6EFD)
+                        : const Color(0xFF64748B)))),
+      ),
+    );
+  }
+
+  Widget _dangerButton({
+    required String label,
+    required IconData icon,
+    required VoidCallback? onPressed,
+  }) {
+    return SizedBox(
+      width: double.infinity,
+      height: 54,
+      child: ElevatedButton.icon(
+        onPressed: onPressed,
+        icon: Icon(icon, color: Colors.white, size: 18),
+        label: Text(label,
+            style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: Colors.white)),
+        style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFFDC2626),
+            disabledBackgroundColor: const Color(0xFFFCA5A5),
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14))),
       ),
     );
   }

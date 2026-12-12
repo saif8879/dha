@@ -76,9 +76,15 @@ class WebWorkspaceDesignTest extends TestCase
     public function test_legacy_reports_are_database_backed_and_paginated(): void
     {
         $this->actingAs(User::where('email', 'parity.owner@example.test')->first());
-        foreach (['customers/customer-segments', 'team-access/employee-availability', 'team-access/employee-performance', 'team-access/employee-ratings', 'ai-content/content-projects', 'leads/lead-assignment', 'leads/assignment-rules', 'leads/follow-up-calendar', 'leads/import-job-result', 'leads/lost-lead-reason', 'feedback-re-engagement/scheduled-customer-messages', 'feedback-re-engagement/nps-sentiment-dashboard', 'ai-training/document-processing-status', 'ai-training/ai-lead-analysis', 'meta-ads/ads-insights-dashboard', 'whatsapp/media-attachments'] as $page) {
+        foreach (['customers/customer-segments', 'team-access/employee-availability', 'team-access/employee-performance', 'team-access/employee-ratings', 'ai-content/content-projects', 'leads/lead-assignment', 'leads/assignment-rules', 'leads/import-job-result', 'leads/lost-lead-reason', 'feedback-re-engagement/scheduled-customer-messages', 'feedback-re-engagement/nps-sentiment-dashboard', 'ai-training/document-processing-status', 'ai-training/ai-lead-analysis', 'meta-ads/ads-insights-dashboard', 'whatsapp/media-attachments'] as $page) {
             $this->get('/admin/'.$page)->assertOk()->assertViewIs('admin.live-records')->assertViewHas('reportRows');
         }
+        // The follow-up calendar is no longer a generic report: it is the real follow-up workspace
+        // (docs/INTERNAL-LEAD-FOLLOWUPS.md). It must still be database-backed and paginated.
+        $this->get('/admin/leads/follow-up-calendar')->assertOk()->assertViewIs('admin.leads.followup-workspace')
+            ->assertViewHas('items', fn ($items) => $items instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator && $items->perPage() === 20);
+        auth()->logout();
+        $this->get('/admin/leads/follow-up-calendar')->assertRedirect();
     }
 
     public function test_content_project_report_respects_business_branch_and_pagination(): void

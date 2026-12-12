@@ -216,9 +216,10 @@ class RegistrationOnboardingController extends Controller
             DB::table('credit_wallets')->updateOrInsert(
                 ['business_id' => $businessId],
                 [
-                    'balance' => 100,
+                    // No free sign-up credits (owner decision, 10 Dec 2026): same as app sign-up.
+                    'balance' => 0,
                     'reserved_balance' => 0,
-                    'lifetime_purchased' => 100,
+                    'lifetime_purchased' => 0,
                     'lifetime_consumed' => 0,
                     'version' => 1,
                     'created_at' => now(),
