@@ -316,7 +316,7 @@
             </div>
             <h1 class="title" style="font-size:24px; color:var(--navy);">Pipeline &amp; Status Funnel Report</h1>
             <div class="subtitle">
-                Track progression, stage bottlenecks, and conversion conversion drop-offs across sales stages.
+                Track progression, stage bottlenecks, and conversion drop-offs across sales stages.
             </div>
         </div>
 
@@ -401,7 +401,7 @@
         <div class="kpi-reports-card card-purple">
             <div class="card-label">Total Funnel Volume</div>
             <div class="kpi-num">{{ number_format($totalLeads) }}</div>
-            <div class="kpi-sub">{{ $statusData->count() }} Workflow Stages</div>
+            <div class="kpi-sub">{{ $statusData->count() }} {{ Str::plural('stage', $statusData->count()) }} with leads</div>
         </div>
 
         <div class="kpi-reports-card card-green">

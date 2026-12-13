@@ -678,6 +678,14 @@ input[type="checkbox"]:checked + .switch-box::after {
     </div>
 </div>
 
+@if($withoutKey->isNotEmpty())
+<div role="alert" style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:12px;padding:14px 18px;margin-bottom:20px;font-size:13px;">
+    <strong>{{ $withoutKey->count() }} active {{ Str::plural('model', $withoutKey->count()) }} cannot be used by customers.</strong>
+    This server has no provider key for: {{ $withoutKey->implode(', ') }}.
+    Add the key (for example APIMART_API_KEY) to the server's .env file, then run <code>php artisan config:cache</code>.
+</div>
+@endif
+
 <!-- KPI Summary Cards -->
 <div class="kpi-gc-grid">
     <!-- Total Models -->
@@ -807,6 +815,7 @@ input[type="checkbox"]:checked + .switch-box::after {
                             @endif
 
                             <span class="model-code-txt">{{ $model->code }}</span>
+                            @unless($model->has_key)<span class="model-code-txt" style="background:#fef3c7;color:#92400e;">No provider key</span>@endunless
                         </div>
                     </div>
 

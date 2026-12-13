@@ -101,7 +101,7 @@
                         <td>{{ str_replace('.', ' · ', ucwords($event->event, '.')) }}</td>
                         <td>{{ data_get($old, 'lifecycle_status', '—') }} → {{ data_get($new, 'lifecycle_status', '—') }}</td>
                         <td>{{ $event->actor_name ?: 'System' }}</td>
-                        <td>{{ $event->created_at }}</td>
+                        <td>{{ \App\Support\IndiaTime::show($event->created_at) }}</td>
                     </tr>
                 @empty
                     <tr><td colspan="4" class="text-muted text-center">No profile changes recorded yet.</td></tr>

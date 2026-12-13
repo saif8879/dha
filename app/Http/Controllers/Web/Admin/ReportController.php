@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Web\Admin;
 
 use App\Http\Controllers\Controller;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
@@ -27,7 +29,7 @@ class ReportController extends Controller
         $hotLeads = (clone $baseQuery)->whereRaw("LOWER(leads.ai_temperature) = 'hot'")->count();
         $recent7DayLeads = (clone $baseQuery)->where('leads.created_at', '>=', Carbon::now()->subDays(7))->count();
 
-        $stageCount = Schema::hasTable('lead_pipeline_stages') ? DB::table('lead_pipeline_stages')->count() : 0;
+        $stageCount = $this->stageRows($baseQuery)->count();
         $tenantCount = DB::table('businesses')->whereNull('deleted_at')->count();
 
         // Compute top source for quick preview on the Source-Wise card
@@ -72,10 +74,7 @@ class ReportController extends Controller
 
         $dates = $this->resolveDateRange($period, $dateFrom, $dateTo);
 
-        $businesses = DB::table('businesses')
-            ->whereNull('deleted_at')
-            ->orderBy('name')
-            ->get(['id', 'public_id', 'name']);
+        $businesses = $this->businessOptions();
 
         $baseQuery = DB::table('leads')->whereNull('leads.deleted_at');
 
@@ -224,10 +223,7 @@ class ReportController extends Controller
 
         $dates = $this->resolveDateRange($period, $dateFrom, $dateTo);
 
-        $businesses = DB::table('businesses')
-            ->whereNull('deleted_at')
-            ->orderBy('name')
-            ->get(['id', 'public_id', 'name']);
+        $businesses = $this->businessOptions();
 
         $baseQuery = DB::table('leads')->whereNull('leads.deleted_at');
 
@@ -247,23 +243,7 @@ class ReportController extends Controller
         $activeLeads = (clone $baseQuery)->whereNull('leads.converted_at')->whereNull('leads.lost_at')->count();
         $overallConversionRate = $totalLeads > 0 ? round(($convertedLeads / $totalLeads) * 100, 1) : 0;
 
-        $statusData = (clone $baseQuery)
-            ->leftJoin('lead_pipeline_stages', 'lead_pipeline_stages.id', '=', 'leads.stage_id')
-            ->selectRaw("
-                COALESCE(lead_pipeline_stages.name, 'Unassigned Stage') as stage_name,
-                COALESCE(lead_pipeline_stages.color, '#64748b') as stage_color,
-                COUNT(*) as stage_count,
-                COUNT(CASE WHEN leads.converted_at IS NOT NULL THEN 1 END) as converted_count,
-                COUNT(CASE WHEN leads.lost_at IS NOT NULL THEN 1 END) as lost_count
-            ")
-            ->groupBy('stage_name', 'stage_color')
-            ->orderByDesc('stage_count')
-            ->get()
-            ->map(function ($row) use ($totalLeads) {
-                $row->stage_count = (int) $row->stage_count;
-                $row->share_pct = $totalLeads > 0 ? round(($row->stage_count / $totalLeads) * 100, 1) : 0;
-                return $row;
-            });
+        $statusData = $this->stageRows($baseQuery);
 
         return view('admin-panel.reports.pipeline-status', compact(
             'period',
@@ -292,10 +272,7 @@ class ReportController extends Controller
 
         $dates = $this->resolveDateRange($period, $dateFrom, $dateTo);
 
-        $businesses = DB::table('businesses')
-            ->whereNull('deleted_at')
-            ->orderBy('name')
-            ->get(['id', 'public_id', 'name']);
+        $businesses = $this->businessOptions();
 
         $baseQuery = DB::table('leads')->whereNull('leads.deleted_at');
 
@@ -362,10 +339,7 @@ class ReportController extends Controller
 
         $dates = $this->resolveDateRange($period, $dateFrom, $dateTo);
 
-        $businesses = DB::table('businesses')
-            ->whereNull('deleted_at')
-            ->orderBy('name')
-            ->get(['id', 'public_id', 'name']);
+        $businesses = $this->businessOptions();
 
         $baseQuery = DB::table('leads')->whereNull('leads.deleted_at');
 
@@ -419,7 +393,7 @@ class ReportController extends Controller
         $period = trim((string) $request->query('period', 'all_time'));
         $businessId = $request->query('business_id');
         $dates = $this->resolveDateRange($period, $request->query('date_from'), $request->query('date_to'));
-        $businesses = DB::table('businesses')->whereNull('deleted_at')->orderBy('name')->get(['id', 'public_id', 'name']);
+        $businesses = $this->businessOptions();
         $baseQuery = DB::table('leads')->whereNull('leads.deleted_at')
             ->when($businessId && $businessId !== 'all', fn ($q) => $q->where('leads.business_id', (int) $businessId))
             ->when($dates['start'], fn ($q, $start) => $q->where('leads.created_at', '>=', $start))
@@ -448,6 +422,42 @@ class ReportController extends Controller
             ->selectRaw('CASE WHEN leads.ai_score > 0 THEN leads.ai_score ELSE leads.final_score END as score')->orderByDesc('score')->limit(25)->get();
 
         return view('admin-panel.reports.lead-quality', compact('period', 'businessId', 'businesses', 'totalLeads', 'temperatures', 'hotLeads'));
+    }
+
+    /**
+     * Leads per pipeline stage. Every business has its own copy of the stages (with its own colours),
+     * so stages with the same name are added together.
+     */
+    private function stageRows(Builder $leads): Collection
+    {
+        $total = (clone $leads)->count();
+
+        return (clone $leads)->leftJoin('lead_pipeline_stages', 'lead_pipeline_stages.id', '=', 'leads.stage_id')
+            ->selectRaw("COALESCE(lead_pipeline_stages.name, 'Unassigned Stage') as stage_name,
+                MIN(COALESCE(lead_pipeline_stages.color, '#64748b')) as stage_color, COUNT(*) as stage_count,
+                COUNT(CASE WHEN leads.converted_at IS NOT NULL THEN 1 END) as converted_count,
+                COUNT(CASE WHEN leads.lost_at IS NOT NULL THEN 1 END) as lost_count")
+            ->groupBy('stage_name')->orderByDesc('stage_count')->get()
+            ->groupBy(fn ($row) => Str::lower(trim($row->stage_name)))
+            ->map(fn ($same) => (object) [
+                'stage_name' => trim($same->first()->stage_name), 'stage_color' => $same->first()->stage_color,
+                'stage_count' => $count = (int) $same->sum('stage_count'),
+                'converted_count' => (int) $same->sum('converted_count'), 'lost_count' => (int) $same->sum('lost_count'),
+                'share_pct' => $total > 0 ? round($count / $total * 100, 1) : 0,
+            ])->sortByDesc('stage_count')->values();
+    }
+
+    /** Businesses for the report filter. Equal names get the business ID, so they can be told apart. */
+    private function businessOptions(): Collection
+    {
+        $businesses = DB::table('businesses')->whereNull('deleted_at')->orderBy('name')->get(['id', 'public_id', 'name']);
+        $names = $businesses->countBy(fn ($business) => Str::lower(trim((string) $business->name)));
+
+        return $businesses->each(function ($business) use ($names): void {
+            if ($names[Str::lower(trim((string) $business->name))] > 1) {
+                $business->name = trim((string) $business->name).' ('.$business->public_id.')';
+            }
+        });
     }
 
     /**

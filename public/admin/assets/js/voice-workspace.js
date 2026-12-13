@@ -39,13 +39,20 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
     async function refresh() {
+        try { await loadOverview(); }
+        catch(error) {
+            // Never leave the page on "Loading…" when the figures cannot be shown.
+            $('voiceStats').innerHTML = '<p class="text-muted">Voice calling figures could not be loaded. Press Refresh to try again.</p>';
+            throw error;
+        } finally { $('voiceStats').setAttribute('aria-busy','false'); }
+        await Promise.all(['templates','campaigns','reports'].map(type=>load(type)));
+    }
+    async function loadOverview() {
         overview = await api('');
         const labels = {campaigns:'Campaigns',templates:'Templates',recipients:'Recipients',answered:'Answered',awaiting_report:'Awaiting report',needs_review:'Needs review',bill_seconds:'Billed seconds',provider_credits:'Provider credits'};
         $('voiceStats').innerHTML = Object.entries(labels).map(([key,label])=>`<div class="col-6 col-xl-3"><div class="card card-body"><span class="text-muted small">${label}</span><strong class="fs-4">${escape(overview.stats[key])}</strong></div></div>`).join('');
-        $('voiceStats').setAttribute('aria-busy','false');
         root.querySelectorAll('[data-voice-action="upload"],[data-voice-action="create"]').forEach(b=>b.disabled=!overview.can_manage);
         notice(overview.configured ? overview.approval_note : 'Live calling is unavailable until the administrator completes provider username, confirmed push URL and webhook setup. Templates and drafts can still be prepared.');
-        await Promise.all(['templates','campaigns','reports'].map(type=>load(type)));
     }
     const modal = new bootstrap.Modal($('voiceModal'),{backdrop:'static'});
     $('voiceModal').addEventListener('hide.bs.modal', e=>{if(saving)e.preventDefault();});

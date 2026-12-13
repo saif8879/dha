@@ -8,6 +8,7 @@
 <div class="dn-page-header d-flex flex-column flex-md-row align-items-md-center justify-content-between mb-4 gap-3">
     <div>
         @if(count($breadcrumbs) > 0)
+            @php($breadcrumbs = isset($breadcrumbs['Dashboard']) || ! request()->routeIs('admin.*') ? $breadcrumbs : ['Dashboard' => route('admin.dashboard.owner-dashboard')] + $breadcrumbs)
             <nav aria-label="breadcrumb">
                 <ol class="breadcrumb mb-1 small text-muted">
                     @foreach($breadcrumbs as $label => $link)

@@ -15,7 +15,7 @@
                 <td><span class="fw-semibold text-navy">{{ $job->url }}</span></td>
                 <td><x-status-badge :status="$job->status" /></td>
                 <td>{{ $job->pages_count ?? 0 }} pages</td>
-                <td class="small text-muted">{{ $job->created_at }}</td>
+                <td class="small text-muted">{{ \App\Support\IndiaTime::show($job->created_at) }}</td>
                 <td>
                     <button class="btn btn-sm btn-outline-navy"><i class="bi bi-eye"></i> View Chunks</button>
                 </td>

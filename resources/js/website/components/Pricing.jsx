@@ -2,12 +2,11 @@ import { useReveal } from '../lib/hooks.js';
 import { ADDONS } from '../data/content.js';
 import { DemoButton } from './DemoContext.jsx';
 import Reveal, { stagger } from './Reveal.jsx';
-import CountUp from './CountUp.jsx';
 import Icon from './Icon.jsx';
 import './Pricing.css';
 
 function Plan({ plan, i }) {
-  const [ref, rv, inView] = useReveal();
+  const [ref, rv] = useReveal();
   return (
     <article ref={ref} className={`plan ${rv}${plan.featured ? ' rec' : ''}`} style={{ '--d': `${stagger(i)}s` }}>
       {plan.featured && <span className="badge">Recommended</span>}
@@ -15,7 +14,7 @@ function Plan({ plan, i }) {
       <p className="pd">{plan.description}</p>
       <div className="amt">
         <span>{plan.symbol}</span>
-        <b><CountUp to={plan.amount} dec={Number.isInteger(plan.amount) ? 0 : 2} start={inView} /></b>
+        <b>{plan.amount.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(plan.amount) ? 0 : 2, maximumFractionDigits: 2 })}</b>
         <small>/ {plan.interval}</small>
       </div>
       <ul className="pf">

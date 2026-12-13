@@ -34,7 +34,7 @@
                         <tr>
                             <td class="ps-4 fw-semibold text-navy">{{ $dept->name }}</td>
                             <td><span class="badge bg-light text-dark font-monospace">{{ $dept->code ?? 'DEP-'.$dept->id }}</span></td>
-                            <td>{{ $dept->created_at ?? 'N/A' }}</td>
+                            <td>{{ \App\Support\IndiaTime::show($dept->created_at ?? null, 'N/A') }}</td>
                             <td class="text-end pe-4">
                                 <button class="btn btn-sm btn-light border"><i class="bi bi-pencil"></i></button>
                             </td>

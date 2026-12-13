@@ -499,7 +499,7 @@
                             </td>
                             <td style="text-align:center;">
                                 @if($row->business_id)
-                                    <a href="{{ route('platform-admin.businesses.show', $row->business_id) }}" class="btn-action-view" style="font-size:11.5px; font-weight:750; color:#1677ff; background:#eff6ff; border:1px solid #bfdbfe; padding:4px 10px; border-radius:7px; display:inline-flex; align-items:center; gap:4px;" title="View Organization Details">
+                                    <a href="{{ route('platform-admin.businesses.show', $row->business_public_id) }}" class="btn-action-view" style="font-size:11.5px; font-weight:750; color:#1677ff; background:#eff6ff; border:1px solid #bfdbfe; padding:4px 10px; border-radius:7px; display:inline-flex; align-items:center; gap:4px;" title="View Organization Details">
                                         <span>Manage</span>
                                         <span>&rarr;</span>
                                     </a>

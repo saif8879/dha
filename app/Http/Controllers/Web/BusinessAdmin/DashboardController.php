@@ -31,14 +31,15 @@ class DashboardController extends Controller
         $unassignedLeads = (clone $leadBase)->whereNull('leads.assigned_to')->count();
         $wonLeads = (clone $leadBase)->join('lead_statuses', 'lead_statuses.id', '=', 'leads.status_id')->where('lead_statuses.category', 'won')->count();
         // "Pipeline" means leads still being worked on. Won, lost and rejected leads have left the pipeline.
-        $pipelineLeads = (clone $leadBase)->whereNull('leads.converted_at')->whereNull('leads.lost_at')
-            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('lead_statuses as closed')->whereColumn('closed.id', 'leads.status_id')->whereIn('closed.category', ['won', 'lost']))->count();
+        $pipelineBase = (clone $leadBase)->whereNull('leads.converted_at')->whereNull('leads.lost_at')
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('lead_statuses as closed')->whereColumn('closed.id', 'leads.status_id')->whereIn('closed.category', ['won', 'lost']));
+        $pipelineLeads = (clone $pipelineBase)->count();
         $totalCustomers = DB::table('customers')->where('business_id', $businessId)->whereNull('deleted_at')
             ->when($branchId, fn ($query) => $query->where('primary_branch_id', $branchId))->count();
         $whatsappConversations = DB::table('whatsapp_conversations')->where('business_id', $businessId)
             ->when($branchId, fn ($query) => $query->where('branch_id', $branchId))->count();
         $creditWallet = DB::table('credit_wallets')->where('business_id', $businessId)->first();
-        $recentLeads = (clone $leadBase)
+        $recentLeads = (clone $pipelineBase)
             ->leftJoin('lead_statuses as statuses', 'statuses.id', '=', 'leads.status_id')
             ->leftJoin('users as assignees', 'assignees.id', '=', 'leads.assigned_to')
             ->select(['leads.id', 'leads.first_name', 'leads.last_name', 'leads.email', 'leads.mobile', 'leads.ai_score', 'leads.created_at', 'statuses.name as status_name', 'statuses.code as status_code', 'assignees.name as assignee_name'])

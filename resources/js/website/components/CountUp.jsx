@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { animate, prefersReduced } from '../lib/utils.js';
 
-/** Counts from 0 to `to` (Indian number format) once `start` becomes true. */
+/** Shows `to` (Indian number format) and counts up to it once `start` becomes true. Before that the real value stands, never 0. */
 export default function CountUp({ to, dec = 0, start }) {
-  const [v, setV] = useState(() => (prefersReduced() ? to : 0));
+  const [v, setV] = useState(to);
   useEffect(() => {
     if (!start) return undefined;
     if (prefersReduced()) {

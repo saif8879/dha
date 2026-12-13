@@ -902,7 +902,7 @@ class MarketingImageService
             ->sortBy(fn (AiModel $model) => $model->code === 'gemini-3.1-flash-lite' ? 0 : ($model->provider->code === 'gemini' ? 1 : 2));
     }
 
-    private function imageModelConfigured(AiModel $model): bool
+    public function imageModelConfigured(AiModel $model): bool
     {
         return $model->provider->code === 'apimart'
             ? $this->apimartImages->configured($model)

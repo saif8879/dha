@@ -781,7 +781,7 @@
         <div>
             <span class="kpi-sub">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
-                ≈ ₹{{ number_format($summary['credits'] * 10) }} Platform Value
+                by AI runs, of {{ number_format($summary['credits_used_everywhere']) }} used from all wallets
             </span>
         </div>
     </div>
@@ -799,6 +799,8 @@
             <option value="">All Media Types</option>
             <option value="image" {{ ($type ?? '') === 'image' ? 'selected' : '' }}>Images</option>
             <option value="video" {{ ($type ?? '') === 'video' ? 'selected' : '' }}>Videos</option>
+            <option value="whatsapp" {{ ($type ?? '') === 'whatsapp' ? 'selected' : '' }}>WhatsApp replies</option>
+            <option value="training" {{ ($type ?? '') === 'training' ? 'selected' : '' }}>Training</option>
         </select>
 
         <select name="status" class="filter-select">
@@ -854,7 +856,7 @@
                 <tbody>
                     @foreach($audits as $a)
                         @php
-                            $reqTime = $a->requested_at ? \Carbon\Carbon::parse($a->requested_at) : ($a->created_at ? \Carbon\Carbon::parse($a->created_at) : null);
+                            $reqTime = $a->requested_at ? \Carbon\Carbon::parse($a->requested_at)->timezone('Asia/Kolkata') : null;
                             $isImg = str_contains(strtolower($a->generation_type ?? ''), 'image') || strtolower($a->model_type ?? '') === 'image';
                             $bizInitial = strtoupper(substr($a->business_name ?? 'B', 0, 1));
                             $durationSec = ($a->duration_ms ?? 0) / 1000;
@@ -896,6 +898,8 @@
                                                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
                                                 Image
                                             </span>
+                                        @elseif(! str_contains(strtolower($a->generation_type ?? ''), 'video') && strtolower($a->model_type ?? '') !== 'video')
+                                            <span class="pill-type-image">{{ ucfirst(str_replace('_', ' ', $a->generation_type ?? 'AI')) }}</span>
                                         @else
                                             <span class="pill-type-video">
                                                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
