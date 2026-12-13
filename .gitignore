@@ -54,6 +54,7 @@ dhanode_app/.dart_tool/
 /outputs/
 *.tar.gz
 *.sql.gz
+/dhanode-clean-db-*.sql
 *.bundle
 /.env.e2e
 /.codex_patch_probe
