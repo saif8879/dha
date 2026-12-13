@@ -43,6 +43,9 @@ class TrainingService
         $covered = [];
         $answers = BusinessTrainingAnswer::with('question')->where('training_session_id', $session->id)->get()
             ->filter(fn ($answer) => self::isSubstantiveAnswer($answer->answer_text, $answer->answer_json));
+        if ($answers->isEmpty()) {
+            return 0;
+        }
         foreach ($answers as $answer) {
             $topic = data_get($answer->question->options, 'topic');
             foreach ($this->topicsForQuestion($answer->question->question, $topic) as $coveredTopic) $covered[$coveredTopic] = true;
@@ -55,11 +58,17 @@ class TrainingService
         $score = 0;
         foreach ($categories as $category) {
             $required = TrainingQuestion::query()->where('training_category_id', $category->id)->where('is_required', true)->where('status', 'active')->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $session->business_id))->pluck('id');
-            $answered = $required->isEmpty() ? 0 : BusinessTrainingAnswer::query()->where('training_session_id', $session->id)->whereIn('question_id', $required)->where(fn ($q) => $q->whereNotNull('answer_text')->orWhereNotNull('answer_json'))->count();
+            $answered = $required->isEmpty() ? 0 : $answers->whereIn('question_id', $required->all())->count();
             $score += ((float) $category->weight_percentage) * ($required->isEmpty() ? 1 : $answered / $required->count());
         }
 
         return round(min(100, 100 * $score / $weightTotal), 2);
+    }
+
+    /** Only a greeting, for example "hii" or "good morning". */
+    public static function isGreeting(string $text): bool
+    {
+        return (bool) preg_match('/^(?:h+i+|h+e+y+|hel+o+|namaste|namaskar|salaam|good (?:morning|afternoon|evening)|नमस्ते|नमस्कार|हाय|हेलो|हैलो)(?:\s+(?:sir|madam|mam|ji|there|team|जी))?[\s.!,]*$/iu', trim($text));
     }
 
     public static function isSubstantiveAnswer(?string $text, ?array $json = null): bool
@@ -68,7 +77,7 @@ class TrainingService
             return data_get($json, 'skipped') !== true && count($json) > 0;
         }
         $value = mb_strtolower(preg_replace('/\s+/u', ' ', trim((string) $text)));
-        if (mb_strlen($value) < 3) {
+        if (mb_strlen($value) < 3 || self::isGreeting($value)) {
             return false;
         }
 
