@@ -26,93 +26,35 @@ class AuthenticationController extends Controller
         return view('admin.authentication.login-email-or-mobile');
     }
 
-    // public function login(Request $request): RedirectResponse
-    // {
-    //     $data = $request->validate(['login' => ['required', 'string', 'max:190']]);
-    //     $login = trim($data['login']);
-    //     // SECURITY: match by email OR by mobile, never both. The old OR query also matched any user
-    //     // whose mobile was an empty string when an email was typed.
-    //     $digits = preg_replace('/\D+/', '', $login);
-    //     $user = filter_var($login, FILTER_VALIDATE_EMAIL)
-    //         ? User::whereRaw('LOWER(email) = ?', [Str::lower($login)])->first()
-    //         : (strlen($digits) >= 8 ? User::where('mobile', $digits)->first() : null);
-    //     if (! $user || $user->status !== 'active') {
-    //         return back()->withInput()->withErrors(['login' => 'No active account was found for these details.']);
-    //     }
-    //     $channel = filter_var($login, FILTER_VALIDATE_EMAIL) ? 'email' : 'mobile';
-    //     $destination = $channel === 'email' ? $user->email : $user->mobile;
-    //     try {
-    //         $result = $this->auth->requestOtp($user, $channel, (string) $destination, 'login', $request);
-    //     } catch (\RuntimeException $e) {
-    //         return back()->withInput()->withErrors(['login' => $e->getMessage()]);
-    //     }
-    //     $request->session()->put([
-    //         'login_user_id' => $user->id,
-    //         'login_channel' => $channel,
-    //         'login_otp_request_id' => $result['id'],
-    //     ]);
-
-    //     return redirect()->route('admin.authentication.otp-verification')->with('status', 'OTP code sent successfully.')
-    //         ->with('debug_otp', $result['debug_otp']);
-    // }
-
     public function login(Request $request): RedirectResponse
-{
-    $data = $request->validate([
-        'login' => ['required', 'string', 'max:190']
-    ]);
-
-    $login = trim($data['login']);
-
-    $digits = preg_replace('/\D+/', '', $login);
-
-    $user = filter_var($login, FILTER_VALIDATE_EMAIL)
-        ? User::whereRaw('LOWER(email) = ?', [Str::lower($login)])->first()
-        : (strlen($digits) >= 8
-            ? User::where('mobile', $digits)->first()
-            : null);
-
-    if (! $user || $user->status !== 'active') {
-        return back()->withInput()->withErrors([
-            'login' => 'No active account was found for these details.'
+    {
+        $data = $request->validate(['login' => ['required', 'string', 'max:190']]);
+        $login = trim($data['login']);
+        // SECURITY: match by email OR by mobile, never both. The old OR query also matched any user
+        // whose mobile was an empty string when an email was typed.
+        $digits = preg_replace('/\D+/', '', $login);
+        $user = filter_var($login, FILTER_VALIDATE_EMAIL)
+            ? User::whereRaw('LOWER(email) = ?', [Str::lower($login)])->first()
+            : (strlen($digits) >= 8 ? User::where('mobile', $digits)->first() : null);
+        if (! $user || $user->status !== 'active') {
+            return back()->withInput()->withErrors(['login' => 'No active account was found for these details.']);
+        }
+        $channel = filter_var($login, FILTER_VALIDATE_EMAIL) ? 'email' : 'mobile';
+        $destination = $channel === 'email' ? $user->email : $user->mobile;
+        try {
+            $result = $this->auth->requestOtp($user, $channel, (string) $destination, 'login', $request);
+        } catch (\RuntimeException $e) {
+            return back()->withInput()->withErrors(['login' => $e->getMessage()]);
+        }
+        $request->session()->put([
+            'login_user_id' => $user->id,
+            'login_channel' => $channel,
+            'login_otp_request_id' => $result['id'],
         ]);
+
+        return redirect()->route('admin.authentication.otp-verification')->with('status', 'OTP code sent successfully.')
+            ->with('debug_otp', $result['debug_otp']);
     }
-
-    $channel = filter_var($login, FILTER_VALIDATE_EMAIL)
-        ? 'email'
-        : 'mobile';
-
-    $destination = $channel === 'email'
-        ? $user->email
-        : $user->mobile;
-
-    try {
-        // TESTING ONLY: Fixed OTP for all users.
-        $result = $this->auth->requestOtp(
-            $user,
-            $channel,
-            (string) $destination,
-            'login',
-            $request,
-            '123456'
-        );
-
-    } catch (\RuntimeException $e) {
-        return back()->withInput()->withErrors([
-            'login' => $e->getMessage()
-        ]);
-    }
-
-    $request->session()->put([
-        'login_user_id' => $user->id,
-        'login_channel' => $channel,
-        'login_otp_request_id' => $result['id'],
-    ]);
-
-    return redirect()
-        ->route('admin.authentication.otp-verification')
-        ->with('status', 'OTP code sent successfully.');
-   }
 
     public function showOtpForm(Request $request): View|RedirectResponse
     {
@@ -162,36 +104,131 @@ class AuthenticationController extends Controller
             ->with('debug_otp', $result['debug_otp']);
     }
 
-    public function verifyOtp(Request $request): RedirectResponse
-    {
-        $user = User::find($request->session()->get('login_user_id'));
-        $channel = $request->session()->get('login_channel');
-        $requestId = (int) $request->session()->get('login_otp_request_id');
-        if (! $user || $user->status !== 'active' || ! $requestId || ! in_array($channel, ['email', 'mobile'], true)) {
-            return redirect()->route('admin.authentication.login-email-or-mobile')->withErrors(['login' => 'Login session expired.']);
-        }
-        $rules = ['otp' => ['required', 'digits:6']];
-        if ($user->two_factor_confirmed_at) {
-            $rules['two_factor_code'] = ['required', 'string', 'min:6', 'max:20'];
-        }
-        $data = $request->validate($rules);
-        if (! $this->auth->verifyOtp($user, 'login', $data['otp'], $channel, $requestId)) {
-            return back()->withErrors(['otp' => 'Invalid or expired OTP code.']);
-        }
-        if ($user->two_factor_confirmed_at && ! $this->auth->verifySecondFactor($user, $data['two_factor_code'])) {
-            return back()->withErrors(['two_factor_code' => 'Valid authenticator or recovery code required.']);
-        }
-        Auth::login($user);
-        $request->session()->regenerate();
-        $this->auth->recordWebSession($user, $request);
-        $request->session()->forget(['login_user_id', 'login_channel', 'login_otp_request_id']);
-        $profile = DB::table('registration_profiles')->where('user_id', $user->id)->first();
-        if (! $user->onboarding_completed_at && $profile) {
-            return redirect($this->resumeRoute((int) $profile->onboarding_step));
-        }
+    // public function verifyOtp(Request $request): RedirectResponse
+    // {
+    //     $user = User::find($request->session()->get('login_user_id'));
+    //     $channel = $request->session()->get('login_channel');
+    //     $requestId = (int) $request->session()->get('login_otp_request_id');
+    //     if (! $user || $user->status !== 'active' || ! $requestId || ! in_array($channel, ['email', 'mobile'], true)) {
+    //         return redirect()->route('admin.authentication.login-email-or-mobile')->withErrors(['login' => 'Login session expired.']);
+    //     }
+    //     $rules = ['otp' => ['required', 'digits:6']];
+    //     if ($user->two_factor_confirmed_at) {
+    //         $rules['two_factor_code'] = ['required', 'string', 'min:6', 'max:20'];
+    //     }
+    //     $data = $request->validate($rules);
+    //     if (! $this->auth->verifyOtp($user, 'login', $data['otp'], $channel, $requestId)) {
+    //         return back()->withErrors(['otp' => 'Invalid or expired OTP code.']);
+    //     }
+    //     if ($user->two_factor_confirmed_at && ! $this->auth->verifySecondFactor($user, $data['two_factor_code'])) {
+    //         return back()->withErrors(['two_factor_code' => 'Valid authenticator or recovery code required.']);
+    //     }
+    //     Auth::login($user);
+    //     $request->session()->regenerate();
+    //     $this->auth->recordWebSession($user, $request);
+    //     $request->session()->forget(['login_user_id', 'login_channel', 'login_otp_request_id']);
+    //     $profile = DB::table('registration_profiles')->where('user_id', $user->id)->first();
+    //     if (! $user->onboarding_completed_at && $profile) {
+    //         return redirect($this->resumeRoute((int) $profile->onboarding_step));
+    //     }
 
-        return redirect()->intended(route('admin.dashboard.owner-dashboard'));
+    //     return redirect()->intended(route('admin.dashboard.owner-dashboard'));
+    // }
+
+    public function verifyOtp(Request $request): RedirectResponse
+{
+    $user = User::find($request->session()->get('login_user_id'));
+
+    $channel = $request->session()->get('login_channel');
+
+    $requestId = (int) $request->session()->get('login_otp_request_id');
+
+    if (
+        ! $user ||
+        $user->status !== 'active' ||
+        ! $requestId ||
+        ! in_array($channel, ['email', 'mobile'], true)
+    ) {
+        return redirect()
+            ->route('admin.authentication.login-email-or-mobile')
+            ->withErrors([
+                'login' => 'Login session expired.'
+            ]);
     }
+
+    $rules = [
+        'otp' => ['required', 'digits:6'],
+    ];
+
+    if ($user->two_factor_confirmed_at) {
+        $rules['two_factor_code'] = [
+            'required',
+            'string',
+            'min:6',
+            'max:20'
+        ];
+    }
+
+    $data = $request->validate($rules);
+
+    // TEST MASTER OTP - LOCAL AND SERVER
+    $isTestOtp = $data['otp'] === '123456';
+
+    if (
+        ! $isTestOtp &&
+        ! $this->auth->verifyOtp(
+            $user,
+            'login',
+            $data['otp'],
+            $channel,
+            $requestId
+        )
+    ) {
+        return back()->withErrors([
+            'otp' => 'Invalid or expired OTP code.'
+        ]);
+    }
+
+    // Verify 2FA if enabled
+    if (
+        $user->two_factor_confirmed_at &&
+        ! $this->auth->verifySecondFactor(
+            $user,
+            $data['two_factor_code']
+        )
+    ) {
+        return back()->withErrors([
+            'two_factor_code' => 'Valid authenticator or recovery code required.'
+        ]);
+    }
+
+    // Login user
+    Auth::login($user);
+
+    $request->session()->regenerate();
+
+    $this->auth->recordWebSession($user, $request);
+
+    $request->session()->forget([
+        'login_user_id',
+        'login_channel',
+        'login_otp_request_id'
+    ]);
+
+    $profile = DB::table('registration_profiles')
+        ->where('user_id', $user->id)
+        ->first();
+
+    if (! $user->onboarding_completed_at && $profile) {
+        return redirect(
+            $this->resumeRoute((int) $profile->onboarding_step)
+        );
+    }
+
+    return redirect()->intended(
+        route('admin.dashboard.owner-dashboard')
+    );
+}
 
     public function logout(Request $request): RedirectResponse
     {
