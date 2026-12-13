@@ -14,6 +14,10 @@ export default defineConfig({
                 bunny('Instrument Sans', {
                     weights: [400, 500, 600],
                 }),
+                // Public website only (see app.blade.php). latin-ext holds the rupee sign.
+                bunny('Inter', { weights: [400, 500, 600], subsets: ['latin', 'latin-ext'], preload: false }),
+                bunny('Inter Tight', { weights: [600, 700, 800], subsets: ['latin', 'latin-ext'], preload: false }),
+                bunny('Instrument Serif', { weights: [400], styles: ['italic'], preload: false }),
             ],
         }),
         inertia(),

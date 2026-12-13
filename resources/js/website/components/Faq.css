@@ -1,0 +1,13 @@
+.faq { border-top: 1px solid var(--line); }
+.fin { display: grid; gap: 8px; }
+@media (min-width: 960px) {
+  .fin { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 64px; align-items: start; }
+  .fin .head { position: sticky; top: 110px; }
+}
+.qs details { border-bottom: 1px solid var(--line); overflow: hidden; }
+.qs summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 22px 0; cursor: pointer; font: 600 18px/1.35 'Inter Tight', Inter, sans-serif; }
+.qs summary::-webkit-details-marker { display: none; }
+.pl { width: 34px; height: 34px; border-radius: 50%; background: var(--tint); color: var(--blue); display: grid; place-items: center; flex: none; transition: transform 0.35s var(--ease), background-color 0.3s, color 0.3s; }
+.pl .i { width: 18px; height: 18px; }
+.qs details.op .pl { transform: rotate(45deg); background: var(--blue); color: #fff; }
+.qs details p { padding: 0 50px 22px 0; color: var(--mute); }

@@ -53,7 +53,8 @@ createInertiaApp({
                 <Suspense fallback={<p role="status" className="p-4">Loading…</p>}>
                     {app}
                 </Suspense>
-                <GlobalPageLoader />
+                {/* The website opens straight away. The loader is for the workspace. */}
+                {!page.component.startsWith('Website/') && <GlobalPageLoader />}
                 <Toaster />
             </TooltipProvider>
         );

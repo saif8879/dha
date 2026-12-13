@@ -1,0 +1,49 @@
+.ov { position: fixed; inset: 0; z-index: 80; background: rgba(7, 22, 48, 0.6); display: flex; align-items: flex-end; justify-content: center; opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0.3s; }
+.ov.open { opacity: 1; visibility: visible; }
+.sheet { position: relative; width: 100%; max-width: 460px; max-height: 92vh; overflow: auto; background: #fff; border-radius: 26px 26px 0 0; padding: 34px 24px calc(28px + env(safe-area-inset-bottom, 0px)); transform: translateY(100%); transition: transform 0.45s var(--ease); }
+.ov.open .sheet { transform: none; }
+@media (min-width: 640px) {
+  .ov { align-items: center; padding: 24px; }
+  .sheet { border-radius: 26px; transform: translateY(24px) scale(0.97); }
+}
+.mx { position: absolute; top: 14px; right: 14px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: #f1f5f9; display: grid; place-items: center; cursor: pointer; color: var(--ink); }
+.step { display: grid; gap: 14px; text-align: center; animation: pop 0.45s var(--ease) both; }
+.step h3 { font-size: 24px; }
+.step .btn { width: 100%; }
+.sheet form { display: grid; gap: 8px; text-align: left; margin-top: 6px; }
+.sheet label { font-weight: 600; font-size: 14px; margin-top: 6px; }
+.sheet input, .sheet select { width: 100%; height: 52px; border: 1.5px solid var(--line); border-radius: 14px; padding: 0 14px; font: 500 16px Inter, sans-serif; color: var(--ink); background: #fff; outline: none; transition: border-color 0.2s, box-shadow 0.2s; }
+.sheet input:focus, .sheet select:focus { border-color: var(--blue); box-shadow: 0 0 0 4px rgba(11, 108, 255, 0.15); }
+.ph { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 8px; }
+.bad-in { border-color: var(--red) !important; }
+.err { color: var(--red); font-size: 14px; }
+.sheet form .btn { margin-top: 14px; width: 100%; }
+
+/* Shield + success burst */
+.burst { position: relative; width: 96px; height: 96px; margin: 0 auto; display: grid; place-items: center; }
+.burst::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid #86efac; opacity: 0; }
+.burst i { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: #22c55e; opacity: 0; }
+.burst i:nth-of-type(even) { background: #86efac; }
+.vok .burst::before, .step3 .burst::before { animation: ring 0.9s ease-out 0.05s; }
+.vok .burst i, .step3 .burst i { animation: fly 0.85s ease-out 0.1s; }
+@keyframes ring { from { opacity: 0.9; transform: scale(0.6); } to { opacity: 0; transform: scale(1.5); } }
+@keyframes fly { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.3); } }
+.shield { width: 78px; height: 78px; color: #3b82f6; transition: color 0.4s; position: relative; z-index: 1; }
+.vok .shield { color: #22c55e; }
+
+/* OTP boxes */
+.otp { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: start; gap: 8px; max-width: 340px; width: 100%; margin: 4px auto 0; }
+.otp input { height: 58px; padding: 0; text-align: center; font: 600 24px/1 'Inter Tight', Inter, sans-serif; caret-color: var(--blue); transition: border-color 0.3s, background-color 0.3s, color 0.3s; }
+.otp input.has { border-color: #94a3b8; }
+.otp.ok input { border-color: #22c55e; background: #f0fdf4; color: var(--green); }
+.otp.no input { border-color: var(--red); }
+.hint { font-size: 14px; color: var(--mute); }
+.lnk { background: none; border: 0; color: var(--blue-d); font-weight: 600; font-size: 14px; cursor: pointer; padding: 10px 6px; min-height: 44px; }
+.lnk:disabled { color: #94a3b8; cursor: default; }
+.chk2 { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--mute); font-size: 14px; }
+.spn { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid #bfdbfe; border-top-color: var(--blue); animation: spin 0.7s linear infinite; }
+.okc { position: relative; z-index: 1; width: 84px; height: 84px; border-radius: 50%; background: linear-gradient(#4ade80, #16a34a); display: grid; place-items: center; color: #fff; box-shadow: 0 16px 30px -12px rgba(22, 163, 74, 0.75); animation: popc 0.6s var(--ease) both; }
+.okc .i { width: 40px; height: 40px; stroke-width: 3; }
+@keyframes popc { from { transform: scale(0.4); opacity: 0; } }
+.acc { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; border: 1.5px solid #bbf7d0; background: #f0fdf4; border-radius: 14px; color: var(--green); font-weight: 600; font-size: 14.5px; }
+.acc .i { width: 18px; height: 18px; stroke-width: 2.6; }

@@ -44,7 +44,12 @@
         <link rel="icon" href="/assets/images/logo-mark.png" type="image/png">
         <link rel="apple-touch-icon" href="/assets/images/logo-mark.png">
 
-        @fonts
+        @if (str_starts_with($page['component'], 'Website/'))
+            <meta name="description" content="Dhanode catches every enquiry from WhatsApp, Instagram and Meta ads, replies with trained AI in seconds and keeps following up until the deal closes.">
+            @fonts(['inter', 'inter-tight', 'instrument-serif'])
+        @else
+            @fonts(['instrument-sans'])
+        @endif
 
         @viteReactRefresh
         @vite(['resources/css/app.css', 'resources/js/app.tsx', "resources/js/pages/{$page['component']}.tsx"])

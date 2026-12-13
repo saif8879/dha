@@ -14,12 +14,13 @@ use Throwable;
  * Creates and checks one-time codes (OTP) stored in otp_requests.
  * Moved unchanged out of the API AuthController so other features
  * (for example account deletion) use the same rate limits and checks.
+ * The user is null when the person has no account, for example a demo request on the website.
  */
 class OtpCodeService
 {
     public function __construct(private readonly OtpDeliveryService $otpDelivery) {}
 
-    public function issue(User $u, string $channel, string $destination, string $purpose): void
+    public function issue(?User $u, string $channel, string $destination, string $purpose): void
     {
         $key = 'otp:'.$purpose.':'.$destination;
         $maxRequests = config('auth_otp.max_requests');
@@ -27,7 +28,7 @@ class OtpCodeService
 
         abort_if(RateLimiter::tooManyAttempts($key, $maxRequests), 429, 'Too many OTP requests. Please try again later.');
         abort_if(
-            DB::table('otp_requests')->where('user_id', $u->id)->where('destination', $destination)
+            DB::table('otp_requests')->where('user_id', $u?->id)->where('destination', $destination)
                 ->where('purpose', $purpose)->where('created_at', '>', now()->subSeconds($resendAfter))->exists(),
             429,
             'Please wait before requesting another OTP.'
@@ -42,7 +43,7 @@ class OtpCodeService
 
         $requestId = DB::table('otp_requests')->insertGetId([
             'public_id' => (string) Str::ulid(),
-            'user_id' => $u->id,
+            'user_id' => $u?->id,
             'channel' => $channel,
             'destination' => $destination,
             'purpose' => $purpose,
@@ -72,14 +73,14 @@ class OtpCodeService
         ]);
     }
 
-    public function consume(User $u, string $destination, string $purpose, string $otp): void
+    public function consume(?User $u, string $destination, string $purpose, string $otp): void
     {
         // SECURITY: the old code increased 'attempts' and then aborted inside the same
         // transaction, so the rollback undid the count and OTPs could be guessed without limit.
         // The result is now decided inside the transaction and the error is thrown after commit.
         $result = DB::transaction(function () use ($u, $destination, $purpose, $otp) {
             $row = DB::table('otp_requests')
-                ->where('user_id', $u->id)
+                ->where('user_id', $u?->id)
                 ->where('destination', $destination)
                 ->where('purpose', $purpose)
                 ->whereNull('verified_at')
