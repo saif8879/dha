@@ -66,14 +66,17 @@ Route::view('/payments/instamojo/callback', 'payments.instamojo-return')->name('
 
 Route::get('/', [PublicWebsiteController::class, 'home'])->name('home');
 Route::prefix('website')->name('website.')->group(function (): void {
-    Route::inertia('features', 'Website/Features')->name('features');
-    Route::get('pricing', [PublicWebsiteController::class, 'pricing'])->name('pricing');
-    Route::inertia('about', 'Website/About')->name('about');
-    Route::inertia('blogs', 'Website/Blogs/Index', ['blogs' => [], 'featuredBlog' => null])->name('blogs.index');
-    Route::inertia('contact', 'Website/Contact')->name('contact');
-    Route::post('contact', [PublicWebsiteController::class, 'contact'])->middleware('throttle:5,1,website-contact')->name('contact.store');
-    Route::get('demo', [PublicWebsiteController::class, 'demo'])->name('demo');
-    Route::post('demo', [PublicWebsiteController::class, 'requestDemo'])->middleware('throttle:5,1,website-demo')->name('demo.store');
+    // The website is one page now. Old page links go to the matching section.
+    Route::redirect('features', '/#features')->name('features');
+    Route::redirect('pricing', '/#pricing')->name('pricing');
+    Route::redirect('about', '/')->name('about');
+    Route::redirect('blogs', '/')->name('blogs.index');
+    Route::redirect('contact', '/#contact')->name('contact');
+    Route::redirect('demo', '/#demo')->name('demo');
+
+    Route::post('demo/send-otp', [PublicWebsiteController::class, 'sendDemoCode'])->middleware('throttle:5,10,website-demo-send')->name('demo.send-otp');
+    Route::post('demo/verify-otp', [PublicWebsiteController::class, 'verifyDemoCode'])->middleware('throttle:20,10,website-demo-verify')->name('demo.verify-otp');
+    Route::post('demo/request', [PublicWebsiteController::class, 'requestDemo'])->middleware('throttle:10,10,website-demo-request')->name('demo.request');
 });
 
 // Keep the public login entry point stable while the business-admin

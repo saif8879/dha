@@ -1,0 +1,12 @@
+.cta { background: var(--blue); color: #fff; padding-block: clamp(84px, 11vw, 140px); position: relative; overflow: hidden; text-align: center; }
+.cta::before { content: ''; position: absolute; inset: 0; background: repeating-radial-gradient(circle at 50% 130%, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 64px); pointer-events: none; }
+.cta .wrap { position: relative; }
+.cw { font-size: clamp(42px, 8vw, 96px); line-height: 1; letter-spacing: -0.04em; font-weight: 800; }
+.cw span { display: inline-block; transition: opacity 0.7s, transform 0.7s var(--ease); transition-delay: calc(var(--i) * 0.35s); }
+.cta:not(.on) .cw span { opacity: 0.25; transform: translateY(12px); }
+.cta p { font-size: clamp(17px, 1.6vw, 20px); color: rgba(255, 255, 255, 0.88); margin: 22px auto 34px; max-width: 560px; }
+.cta .ctas { justify-content: center; margin: 0; }
+.wht { background: #fff; color: var(--blue-d); }
+.wht:hover { background: #eaf2ff; transform: translateY(-2px); }
+.ghb { border-color: rgba(255, 255, 255, 0.45); color: #fff; }
+.ghb:hover { background: rgba(255, 255, 255, 0.12); transform: translateY(-2px); }

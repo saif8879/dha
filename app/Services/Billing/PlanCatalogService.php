@@ -64,31 +64,14 @@ final class PlanCatalogService
         });
     }
 
-    /** @return array{plans: array<int, array<string, mixed>>, comparison: array<int, array<string, mixed>>, trialDays: int} */
+    /** @return array<int, array<string, mixed>> The paid plans, for the pricing section of the website. */
     public function forWebsite(): array
     {
-        $plans = $this->plans(true);
-
-        return [
-            'plans' => $plans->map(fn ($plan) => [
-                'code' => $plan->code, 'name' => $plan->name, 'description' => (string) $plan->description, 'interval' => $plan->billing_interval ?: 'month',
-                'price' => $this->price($plan), 'featured' => filter_var($plan->is_featured, FILTER_VALIDATE_BOOLEAN), 'features' => $plan->features->pluck('label')->all(),
-            ])->values()->all(),
-            'comparison' => $plans->flatMap(fn ($plan) => $plan->features)->unique('code')->map(fn ($feature) => [
-                'name' => $feature->name,
-                'values' => $plans->map(function ($plan) use ($feature): string {
-                    $own = $plan->features->firstWhere('code', $feature->code);
-
-                    return match (true) {
-                        ! $own => 'No',
-                        $own->limit_value !== null => number_format((int) $own->limit_value),
-                        filled($own->unit) => 'Custom',
-                        default => 'Yes',
-                    };
-                })->values()->all(),
-            ])->values()->all(),
-            'trialDays' => (int) DB::table('plans')->where('is_active', true)->where('price_minor', 0)->max('trial_days'),
-        ];
+        return $this->plans(true)->map(fn ($plan) => [
+            'code' => $plan->code, 'name' => $plan->name, 'description' => (string) $plan->description, 'interval' => $plan->billing_interval ?: 'month',
+            'symbol' => strtoupper($plan->currency) === 'INR' ? '₹' : $plan->currency, 'amount' => $plan->price_minor / 100,
+            'featured' => filter_var($plan->is_featured, FILTER_VALIDATE_BOOLEAN), 'features' => $plan->features->pluck('label')->all(),
+        ])->values()->all();
     }
 
     public function price(object $plan): string

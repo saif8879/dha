@@ -104,6 +104,8 @@ return [
         'ffprobe_binary' => env('FFPROBE_BINARY', 'ffprobe'),
         'timeout' => (int) env('VIDEO_POST_PROCESSING_TIMEOUT', 180),
     ],
+    // Public ID of Dhanode's own business. Demo requests from the website become leads in its CRM.
+    'website' => ['leads_business_id' => env('WEBSITE_LEADS_BUSINESS_ID')],
     'ollama' => ['base_url' => env('OLLAMA_BASE_URL', 'http://127.0.0.1:11434'), 'timeout' => (int) env('OLLAMA_TIMEOUT', 120)],
     'evolution' => ['enabled' => (bool) env('EVOLUTION_API_KEY'), 'base_url' => env('EVOLUTION_BASE_URL'), 'api_key' => env('EVOLUTION_API_KEY'), 'webhook_secret' => env('EVOLUTION_WEBHOOK_SECRET'), 'delay_ms' => (int) env('EVOLUTION_MESSAGE_DELAY_MS', 800)],
     'msgking' => [

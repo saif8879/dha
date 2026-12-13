@@ -1,13 +1,10 @@
-export type WebsitePricing = {
-    plans: {
-        code: string;
-        name: string;
-        description: string;
-        interval: string;
-        price: string;
-        featured: boolean;
-        features: string[];
-    }[];
-    comparison: { name: string; values: string[] }[];
-    trialDays: number;
+export type WebsitePlan = {
+    code: string;
+    name: string;
+    description: string;
+    interval: string;
+    symbol: string;
+    amount: number;
+    featured: boolean;
+    features: string[];
 };

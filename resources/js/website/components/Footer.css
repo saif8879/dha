@@ -1,0 +1,14 @@
+.foot { background: var(--navy); color: #a8b7d1; padding: 64px 0 32px; font-size: 15px; }
+.fg { display: grid; gap: 36px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
+.fbr { grid-column: 1 / -1; display: grid; gap: 12px; align-content: start; }
+@media (min-width: 900px) { .fg { grid-template-columns: 1.6fr 1fr 1fr 1fr; } .fbr { grid-column: auto; } }
+.foot .brand { color: #fff; }
+.lt { width: 40px; height: 40px; border-radius: 12px; background: #fff; display: grid; place-items: center; }
+.lt img { width: 28px; height: 28px; }
+.foot nav { display: grid; gap: 4px; align-content: start; }
+.foot nav b { color: #fff; font-weight: 600; margin-bottom: 6px; }
+.foot a { text-decoration: none; transition: color 0.2s; }
+.foot nav a { padding: 6px 0; }
+.foot a:hover { color: #fff; }
+.fl { margin-top: 48px; padding-top: 24px; border-top: 1px solid rgba(255, 255, 255, 0.1); display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; font-size: 14px; }
+.fl span:last-child { display: flex; gap: 20px; flex-wrap: wrap; }
