@@ -26,35 +26,93 @@ class AuthenticationController extends Controller
         return view('admin.authentication.login-email-or-mobile');
     }
 
-    public function login(Request $request): RedirectResponse
-    {
-        $data = $request->validate(['login' => ['required', 'string', 'max:190']]);
-        $login = trim($data['login']);
-        // SECURITY: match by email OR by mobile, never both. The old OR query also matched any user
-        // whose mobile was an empty string when an email was typed.
-        $digits = preg_replace('/\D+/', '', $login);
-        $user = filter_var($login, FILTER_VALIDATE_EMAIL)
-            ? User::whereRaw('LOWER(email) = ?', [Str::lower($login)])->first()
-            : (strlen($digits) >= 8 ? User::where('mobile', $digits)->first() : null);
-        if (! $user || $user->status !== 'active') {
-            return back()->withInput()->withErrors(['login' => 'No active account was found for these details.']);
-        }
-        $channel = filter_var($login, FILTER_VALIDATE_EMAIL) ? 'email' : 'mobile';
-        $destination = $channel === 'email' ? $user->email : $user->mobile;
-        try {
-            $result = $this->auth->requestOtp($user, $channel, (string) $destination, 'login', $request);
-        } catch (\RuntimeException $e) {
-            return back()->withInput()->withErrors(['login' => $e->getMessage()]);
-        }
-        $request->session()->put([
-            'login_user_id' => $user->id,
-            'login_channel' => $channel,
-            'login_otp_request_id' => $result['id'],
-        ]);
+    // public function login(Request $request): RedirectResponse
+    // {
+    //     $data = $request->validate(['login' => ['required', 'string', 'max:190']]);
+    //     $login = trim($data['login']);
+    //     // SECURITY: match by email OR by mobile, never both. The old OR query also matched any user
+    //     // whose mobile was an empty string when an email was typed.
+    //     $digits = preg_replace('/\D+/', '', $login);
+    //     $user = filter_var($login, FILTER_VALIDATE_EMAIL)
+    //         ? User::whereRaw('LOWER(email) = ?', [Str::lower($login)])->first()
+    //         : (strlen($digits) >= 8 ? User::where('mobile', $digits)->first() : null);
+    //     if (! $user || $user->status !== 'active') {
+    //         return back()->withInput()->withErrors(['login' => 'No active account was found for these details.']);
+    //     }
+    //     $channel = filter_var($login, FILTER_VALIDATE_EMAIL) ? 'email' : 'mobile';
+    //     $destination = $channel === 'email' ? $user->email : $user->mobile;
+    //     try {
+    //         $result = $this->auth->requestOtp($user, $channel, (string) $destination, 'login', $request);
+    //     } catch (\RuntimeException $e) {
+    //         return back()->withInput()->withErrors(['login' => $e->getMessage()]);
+    //     }
+    //     $request->session()->put([
+    //         'login_user_id' => $user->id,
+    //         'login_channel' => $channel,
+    //         'login_otp_request_id' => $result['id'],
+    //     ]);
 
-        return redirect()->route('admin.authentication.otp-verification')->with('status', 'OTP code sent successfully.')
-            ->with('debug_otp', $result['debug_otp']);
+    //     return redirect()->route('admin.authentication.otp-verification')->with('status', 'OTP code sent successfully.')
+    //         ->with('debug_otp', $result['debug_otp']);
+    // }
+
+    public function login(Request $request): RedirectResponse
+{
+    $data = $request->validate([
+        'login' => ['required', 'string', 'max:190']
+    ]);
+
+    $login = trim($data['login']);
+
+    $digits = preg_replace('/\D+/', '', $login);
+
+    $user = filter_var($login, FILTER_VALIDATE_EMAIL)
+        ? User::whereRaw('LOWER(email) = ?', [Str::lower($login)])->first()
+        : (strlen($digits) >= 8
+            ? User::where('mobile', $digits)->first()
+            : null);
+
+    if (! $user || $user->status !== 'active') {
+        return back()->withInput()->withErrors([
+            'login' => 'No active account was found for these details.'
+        ]);
     }
+
+    $channel = filter_var($login, FILTER_VALIDATE_EMAIL)
+        ? 'email'
+        : 'mobile';
+
+    $destination = $channel === 'email'
+        ? $user->email
+        : $user->mobile;
+
+    try {
+        // TESTING ONLY: Fixed OTP for all users.
+        $result = $this->auth->requestOtp(
+            $user,
+            $channel,
+            (string) $destination,
+            'login',
+            $request,
+            '123456'
+        );
+
+    } catch (\RuntimeException $e) {
+        return back()->withInput()->withErrors([
+            'login' => $e->getMessage()
+        ]);
+    }
+
+    $request->session()->put([
+        'login_user_id' => $user->id,
+        'login_channel' => $channel,
+        'login_otp_request_id' => $result['id'],
+    ]);
+
+    return redirect()
+        ->route('admin.authentication.otp-verification')
+        ->with('status', 'OTP code sent successfully.');
+   }
 
     public function showOtpForm(Request $request): View|RedirectResponse
     {
