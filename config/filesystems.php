@@ -1,12 +1,13 @@
 <?php
 
-$cloud = env('MEDIA_STORAGE_DRIVER', 'local') === 's3';
+$mediaDriver = env('MEDIA_STORAGE_DRIVER', 'local');
+$mediaBucket = env('MEDIA_S3_BUCKET') ?: env('AWS_BUCKET');
 $s3 = [
     'driver' => 's3',
     'key' => env('AWS_ACCESS_KEY_ID'),
     'secret' => env('AWS_SECRET_ACCESS_KEY'),
     'region' => env('AWS_DEFAULT_REGION'),
-    'bucket' => env('AWS_BUCKET'),
+    'bucket' => $mediaBucket,
     'endpoint' => env('AWS_ENDPOINT'),
     'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
     'throw' => true,
@@ -44,7 +45,7 @@ return [
 
     'disks' => [
 
-        'local' => $cloud ? array_merge($s3, [
+        'local' => $mediaDriver === 's3' ? array_merge($s3, [
             'driver' => 'media-s3',
             'root' => 'private',
             'visibility' => 'private',
@@ -60,7 +61,7 @@ return [
             'report' => false,
         ],
 
-        'public' => $cloud ? array_merge($s3, [
+        'public' => in_array($mediaDriver, ['public-s3', 's3'], true) ? array_merge($s3, [
             'driver' => 'media-s3',
             'visibility' => 'private',
             'working_directory' => storage_path('framework/media-working/public'),

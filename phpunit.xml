@@ -27,6 +27,7 @@
         <env name="DB_DATABASE" value=":memory:"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
+        <env name="MEDIA_STORAGE_DRIVER" value="local" force="true"/>
         <env name="OTP_DELIVERY_MODE" value="log"/>
         <!-- Older tests open the control center with super admins that have no authenticator. The rule itself is tested in SecurityAuditRegressionTest. -->
         <env name="SUPER_ADMIN_REQUIRE_2FA" value="false"/>

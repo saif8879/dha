@@ -14,9 +14,13 @@ class MigrateMediaToS3 extends Command
 
     public function handle(): int
     {
-        $disk = Storage::disk('s3');
+        $publicOnly = config('filesystems.disks.public.driver') === 'media-s3'
+            && config('filesystems.disks.local.driver') === 'local';
+        $disk = config('filesystems.disks.public.driver') === 'media-s3'
+            ? Storage::disk('public')
+            : Storage::disk('s3');
         $client = $disk->getClient();
-        $bucket = config('filesystems.disks.s3.bucket');
+        $bucket = $disk->getConfig()['bucket'];
         $report = ['copied' => 0, 'verified' => 0, 'bytes' => 0, 'failed' => 0, 'files' => []];
         $previous = [];
         if ($this->option('verified-report')) {
@@ -28,6 +32,9 @@ class MigrateMediaToS3 extends Command
         }
         foreach (['public' => ['generated-assets', 'businesses', 'whatsapp', 'catalog-products', 'creative-collections', 'brand-ambassadors', 'marketplace', 'obd-audio'],
             'private' => ['whatsapp-media', 'knowledge', 'support', 'support-tickets', 'original-videos', 'invoices']] as $area => $prefixes) {
+            if ($area === 'private' && $publicOnly) {
+                continue;
+            }
             foreach ($prefixes as $prefix) {
                 $root = storage_path('app/'.$area.'/'.$prefix);
                 if (! is_dir($root)) {

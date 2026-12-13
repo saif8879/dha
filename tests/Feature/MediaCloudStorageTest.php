@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Services\Storage\MediaS3Adapter;
 use Aws\S3\S3Client;
-use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Storage;
 use League\Flysystem\Filesystem;
 use League\Flysystem\Local\LocalFilesystemAdapter;
@@ -66,21 +65,50 @@ class MediaCloudStorageTest extends TestCase
 
     public function test_both_legacy_aliases_switch_without_changing_database_paths(): void
     {
-        $repo = Env::getRepository();
-        $prior = $repo->get('MEDIA_STORAGE_DRIVER');
+        $prior = $_SERVER['MEDIA_STORAGE_DRIVER'] ?? null;
         try {
-            $repo->set('MEDIA_STORAGE_DRIVER', 's3');
+            $_SERVER['MEDIA_STORAGE_DRIVER'] = 's3';
             $config = require base_path('config/filesystems.php');
             $this->assertSame('media-s3', $config['disks']['public']['driver']);
             $this->assertSame('media-s3', $config['disks']['local']['driver']);
             $this->assertSame('private', $config['disks']['local']['root']);
             $this->assertTrue($config['disks']['public']['throw']);
-            $repo->set('MEDIA_STORAGE_DRIVER', 'local');
+            $_SERVER['MEDIA_STORAGE_DRIVER'] = 'public-s3';
+            $config = require base_path('config/filesystems.php');
+            $this->assertSame('media-s3', $config['disks']['public']['driver']);
+            $this->assertSame('local', $config['disks']['local']['driver']);
+            $this->assertSame(storage_path('app/private'), $config['disks']['local']['root']);
+            $this->assertFalse($config['disks']['local']['serve']);
+            $_SERVER['MEDIA_STORAGE_DRIVER'] = 'local';
             $config = require base_path('config/filesystems.php');
             $this->assertSame('local', $config['disks']['public']['driver']);
             $this->assertSame('local', $config['disks']['local']['driver']);
         } finally {
-            $prior === null ? $repo->clear('MEDIA_STORAGE_DRIVER') : $repo->set('MEDIA_STORAGE_DRIVER', $prior);
+            if ($prior === null) {
+                unset($_SERVER['MEDIA_STORAGE_DRIVER']);
+            } else {
+                $_SERVER['MEDIA_STORAGE_DRIVER'] = $prior;
+            }
+        }
+    }
+
+    public function test_public_only_migration_omits_private_files_even_from_the_inventory(): void
+    {
+        Storage::fake('inventory');
+        $temp = Storage::disk('inventory');
+        $temp->put('app/public/generated-assets/video.mp4', 'sample');
+        $temp->put('app/private/original-videos/video.mp4', 'private');
+        config()->set('filesystems.disks.public', [
+            'driver' => 'media-s3', 'region' => 'eu-north-1', 'bucket' => 'test-media',
+            'key' => 'test', 'secret' => 'test',
+        ]);
+        $original = storage_path();
+        try {
+            $this->app->useStoragePath(rtrim($temp->path(''), DIRECTORY_SEPARATOR));
+            $this->artisan('media:migrate-s3', ['--report' => $temp->path('report.json')])->assertSuccessful();
+            $this->assertSame(['generated-assets/video.mp4'], array_column($temp->json('report.json')['files'], 'key'));
+        } finally {
+            $this->app->useStoragePath($original);
         }
     }
 

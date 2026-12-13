@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class BrandKitController extends Controller
@@ -109,8 +108,7 @@ class BrandKitController extends Controller
 
         $logoPath = $validated['logo_path'] ?? null;
         if ($request->hasFile('logo_file')) {
-            $path = $request->file('logo_file')->store('brand-kits/logos', 'public');
-            $logoPath = Storage::url($path);
+            $logoPath = $this->storeLogo($request, (int) $validated['business_id']);
         }
 
         $isDefault = $request->boolean('is_default') ? '1' : '0';
@@ -207,8 +205,7 @@ class BrandKitController extends Controller
 
         $logoPath = $validated['logo_path'] ?? $kit->logo_path;
         if ($request->hasFile('logo_file')) {
-            $path = $request->file('logo_file')->store('brand-kits/logos', 'public');
-            $logoPath = Storage::url($path);
+            $logoPath = $this->storeLogo($request, (int) $validated['business_id']);
         }
 
         $isDefault = $request->boolean('is_default') ? '1' : '0';
@@ -252,6 +249,16 @@ class BrandKitController extends Controller
 
         return redirect()->route('platform-admin.brand-kits.index')
             ->with('success', "Brand kit '{$kit->name}' deleted successfully.");
+    }
+
+    private function storeLogo(Request $request, int $businessId): string
+    {
+        $publicId = DB::table('businesses')->where('id', $businessId)->value('public_id');
+        $path = $request->file('logo_file')->store("businesses/{$publicId}/brand-kits/logos", 'public');
+        abort_unless($path, 500, 'Could not save the brand logo.');
+
+        // The image generator resolves /storage paths on the public disk.
+        return '/storage/'.$path;
     }
 
     /**
