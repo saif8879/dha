@@ -54,7 +54,7 @@ class TrainingAnswerAssessmentService
             if (! $this->providers->configured($model->provider->code)) {
                 throw new RuntimeException('Training AI provider is not configured.');
             }
-            $result = $this->providers->driver($model->provider->code)->chat(new ChatRequest($model->code, $system, $messages, 0.1, 350));
+            $result = $this->providers->driver($model->provider->code)->chat(new ChatRequest($model->code, $system, $messages, 0.1, AdaptiveTrainingQuestionService::MAX_REPLY_TOKENS));
             $parsed = $this->parse($result->text);
             $parsed['language_style'] = $parsed['language_style'] ?: $language;
             $parsed['input_tokens'] = $result->inputTokens;
@@ -102,7 +102,7 @@ class TrainingAnswerAssessmentService
     private function isObviousNonAnswer(string $answer): bool
     {
         $normalized = mb_strtolower(preg_replace('/\s+/u', ' ', trim($answer)));
-        if (mb_strlen($normalized) < 3) {
+        if (mb_strlen($normalized) < 3 || TrainingService::isGreeting($normalized)) {
             return true;
         }
 
