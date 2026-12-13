@@ -46,7 +46,11 @@ class AuthenticationController extends Controller
         } catch (\RuntimeException $e) {
             return back()->withInput()->withErrors(['login' => $e->getMessage()]);
         }
-        $request->session()->put(['login_user_id' => $user->id, 'login_channel' => $channel, 'login_otp_verified' => false]);
+        $request->session()->put([
+            'login_user_id' => $user->id,
+            'login_channel' => $channel,
+            'login_otp_request_id' => $result['id'],
+        ]);
 
         return redirect()->route('admin.authentication.otp-verification')->with('status', 'OTP code sent successfully.')
             ->with('debug_otp', $result['debug_otp']);
@@ -54,13 +58,14 @@ class AuthenticationController extends Controller
 
     public function showOtpForm(Request $request): View|RedirectResponse
     {
-        if (! $request->session()->has('login_user_id')) {
+        if (! $request->session()->has(['login_user_id', 'login_channel', 'login_otp_request_id'])) {
             return redirect()->route('admin.authentication.login-email-or-mobile');
         }
 
         $userId = (int) $request->session()->get('login_user_id');
         $otpRequest = DB::table('otp_requests')->where('user_id', $userId)->where('purpose', 'login')
-            ->where('channel', $request->session()->get('login_channel'))->latest('id')->first();
+            ->where('channel', $request->session()->get('login_channel'))
+            ->where('id', $request->session()->get('login_otp_request_id'))->first();
         $otpExpiresIn = $otpRequest?->expires_at ? max(0, now()->diffInSeconds(Carbon::parse($otpRequest->expires_at), false)) : 0;
         $resendAvailableIn = $otpRequest?->created_at ? max(0, now()->diffInSeconds(
             Carbon::parse($otpRequest->created_at)->addSeconds((int) config('auth_otp.resend_after_seconds', 60)),
@@ -78,7 +83,7 @@ class AuthenticationController extends Controller
     {
         $user = User::find($request->session()->get('login_user_id'));
         $channel = (string) $request->session()->get('login_channel');
-        if (! $user || ! in_array($channel, ['email', 'mobile'], true)) {
+        if (! $user || $user->status !== 'active' || ! in_array($channel, ['email', 'mobile'], true)) {
             return redirect()->route('admin.authentication.login-email-or-mobile')->withErrors(['login' => 'Login session expired.']);
         }
 
@@ -88,18 +93,23 @@ class AuthenticationController extends Controller
         }
 
         try {
-            $this->auth->requestOtp($user, $channel, (string) $destination, 'login', $request);
+            $result = $this->auth->requestOtp($user, $channel, (string) $destination, 'login', $request);
         } catch (\RuntimeException $e) {
             return back()->withErrors(['otp' => $e->getMessage()]);
         }
 
-        return back()->with('status', 'A new OTP code was sent successfully.');
+        $request->session()->put('login_otp_request_id', $result['id']);
+
+        return back()->with('status', 'A new code was sent. Use the latest code only.')
+            ->with('debug_otp', $result['debug_otp']);
     }
 
     public function verifyOtp(Request $request): RedirectResponse
     {
         $user = User::find($request->session()->get('login_user_id'));
-        if (! $user) {
+        $channel = $request->session()->get('login_channel');
+        $requestId = (int) $request->session()->get('login_otp_request_id');
+        if (! $user || $user->status !== 'active' || ! $requestId || ! in_array($channel, ['email', 'mobile'], true)) {
             return redirect()->route('admin.authentication.login-email-or-mobile')->withErrors(['login' => 'Login session expired.']);
         }
         $rules = ['otp' => ['required', 'digits:6']];
@@ -107,7 +117,7 @@ class AuthenticationController extends Controller
             $rules['two_factor_code'] = ['required', 'string', 'min:6', 'max:20'];
         }
         $data = $request->validate($rules);
-        if (! $this->auth->verifyOtp($user, 'login', $data['otp'], $request->session()->get('login_channel'))) {
+        if (! $this->auth->verifyOtp($user, 'login', $data['otp'], $channel, $requestId)) {
             return back()->withErrors(['otp' => 'Invalid or expired OTP code.']);
         }
         if ($user->two_factor_confirmed_at && ! $this->auth->verifySecondFactor($user, $data['two_factor_code'])) {
@@ -116,7 +126,7 @@ class AuthenticationController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
         $this->auth->recordWebSession($user, $request);
-        $request->session()->forget(['login_user_id', 'login_channel', 'login_otp_verified']);
+        $request->session()->forget(['login_user_id', 'login_channel', 'login_otp_request_id']);
         $profile = DB::table('registration_profiles')->where('user_id', $user->id)->first();
         if (! $user->onboarding_completed_at && $profile) {
             return redirect($this->resumeRoute((int) $profile->onboarding_step));

@@ -85,18 +85,26 @@ class WebAuthenticationService
             && ! app()->isProduction();
     }
 
-    public function verifyOtp(User $user, string $purpose, string $code, ?string $channel = null): bool
+    public function verifyOtp(User $user, string $purpose, string $code, ?string $channel = null, ?int $requestId = null): bool
     {
-        return DB::transaction(function () use ($user, $purpose, $code, $channel) {
+        return DB::transaction(function () use ($user, $purpose, $code, $channel, $requestId) {
+            // Check the newest request before checking its state. Consuming it must never revive an older code.
             $query = DB::table('otp_requests')->where('user_id', $user->id)->where('purpose', $purpose)
-                ->whereNull('verified_at')->whereNull('blocked_until')->latest('id')->lockForUpdate();
+                ->latest('id')->lockForUpdate();
             if ($channel) {
                 $query->where('channel', $channel);
             }
             $otp = $query->first();
 
-            if (! $otp || ! $otp->expires_at || Carbon::parse($otp->expires_at)->isPast()) {
+            if (! $otp || $otp->verified_at || $otp->blocked_until || ! $otp->expires_at
+                || Carbon::parse($otp->expires_at)->lessThanOrEqualTo(now())) {
                 return false;
+            }
+            if ($requestId !== null) {
+                $destination = $channel === 'email' ? trim((string) $user->email) : preg_replace('/\D+/', '', (string) $user->mobile);
+                if ((int) $otp->id !== $requestId || $otp->destination !== $destination) {
+                    return false;
+                }
             }
             if ((int) $otp->attempts >= (int) $otp->max_attempts) {
                 return false;
