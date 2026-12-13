@@ -115,7 +115,7 @@ class ImageGenerationController extends Controller
 
     public function library(Request $request)
     {
-        $q = GeneratedAsset::with(['model:id,name', 'contentPrompt:id,prompt,parameters', 'aiGeneration:id,credits_charged,latency_ms,created_by'])->where('business_id', $this->business()->id)->where('asset_type', 'image')->where('status', 'ready')->whereHas('aiGeneration', fn ($x) => $x->where('created_by', auth()->id()))->latest('id');
+        $q = GeneratedAsset::with(['model:id,name', 'contentPrompt:id,prompt,parameters', 'aiGeneration:id,credits_charged,latency_ms,user_id'])->where('business_id', $this->business()->id)->where('asset_type', 'image')->where('status', 'ready')->whereHas('aiGeneration', fn ($x) => $x->where('user_id', auth()->id()))->latest('id');
         if (session('active_branch_id')) {
             $q->whereHas('contentProject', fn ($x) => $x->where('branch_id', session('active_branch_id')));
         }
@@ -127,16 +127,16 @@ class ImageGenerationController extends Controller
 
     public function show(GeneratedAsset $asset)
     {
-        abort_unless($asset->business_id === $this->business()->id && $asset->asset_type === 'image' && $asset->aiGeneration()->where('created_by', auth()->id())->exists(), 404);
+        abort_unless($asset->business_id === $this->business()->id && $asset->asset_type === 'image' && $asset->aiGeneration()->where('user_id', auth()->id())->exists(), 404);
         $asset->load(['model', 'contentPrompt', 'aiGeneration']);
-        $ids = GeneratedAsset::where('business_id', $asset->business_id)->where('asset_type', 'image')->where('status', 'ready')->whereHas('aiGeneration', fn ($x) => $x->where('created_by', auth()->id()));
+        $ids = GeneratedAsset::where('business_id', $asset->business_id)->where('asset_type', 'image')->where('status', 'ready')->whereHas('aiGeneration', fn ($x) => $x->where('user_id', auth()->id()));
 
         return response()->json(['asset' => $this->assetData($asset), 'previous_id' => (clone $ids)->where('id', '<', $asset->id)->orderByDesc('id')->value('public_id'), 'next_id' => (clone $ids)->where('id', '>', $asset->id)->orderBy('id')->value('public_id')]);
     }
 
     public function download(GeneratedAsset $asset)
     {
-        abort_unless($asset->business_id === $this->business()->id && $asset->asset_type === 'image' && $asset->aiGeneration()->where('created_by', auth()->id())->exists(), 404);
+        abort_unless($asset->business_id === $this->business()->id && $asset->asset_type === 'image' && $asset->aiGeneration()->where('user_id', auth()->id())->exists(), 404);
         abort_unless(Storage::disk('public')->exists($asset->file_path), 404);
 
         return Storage::disk('public')->download($asset->file_path, basename($asset->file_path));

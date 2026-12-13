@@ -32,6 +32,12 @@ class MarketingVideoService
         private readonly ContentSafetyService $safety,
     ) {}
 
+    /** A model saved without aspect ratios can still make the two ratios every model supports. */
+    private function ratios(AiModel $model): array
+    {
+        return array_values(array_filter((array) data_get($model->settings, 'ratios', []))) ?: ['16:9', '9:16'];
+    }
+
     public function configuration($business): array
     {
         $modelOrder = ['omni', 'seedance25', 'seedance20', 'kling', 'grok', 'minimax'];
@@ -52,7 +58,7 @@ class MarketingVideoService
                     $durationByResolution = [];
                 }
 
-                return ['id' => $m->id, 'code' => $m->code, 'name' => $m->name, 'provider' => $m->provider->code, 'available' => $this->videoProviders->configured($m), 'credits' => $this->videoRate($m), 'estimated_seconds' => max(60, (int) data_get($m->settings, 'estimated_seconds', 180)), 'capabilities' => ['modes' => data_get($m->settings, 'modes', ['start_end', 'any_frame']), 'ratios' => (array) data_get($m->settings, 'ratios', ['16:9', '9:16']), 'resolutions' => data_get($m->settings, 'resolutions', ['720p']), 'durations' => $durations, 'auto_duration' => (bool) data_get($m->settings, 'auto_duration', false), 'reference_counts' => data_get($m->settings, 'reference_counts'), 'audio_control' => data_get($m->settings, 'audio_control', 'native'), 'camera_control' => 'prompt', 'duration_by_resolution' => (object) $durationByResolution, 'duration_min' => min($durations), 'duration_max' => max($durations), 'audio' => true, 'native_audio' => (bool) data_get($m->settings, 'generate_audio', false), 'branded_delivery' => true, 'camera_motions' => ['from_prompt', '360_orbit', 'fpv_first_person', 'micro_zoom', 'cyber_rain', 'volumetric_layers'], 'max_references' => (int) data_get($m->settings, 'max_references', 3)]];
+                return ['id' => $m->id, 'code' => $m->code, 'name' => $m->name, 'provider' => $m->provider->code, 'available' => $this->videoProviders->configured($m), 'credits' => $this->videoRate($m), 'estimated_seconds' => max(60, (int) data_get($m->settings, 'estimated_seconds', 180)), 'capabilities' => ['modes' => data_get($m->settings, 'modes', ['start_end', 'any_frame']), 'ratios' => $this->ratios($m), 'resolutions' => data_get($m->settings, 'resolutions', ['720p']), 'durations' => $durations, 'auto_duration' => (bool) data_get($m->settings, 'auto_duration', false), 'reference_counts' => data_get($m->settings, 'reference_counts'), 'audio_control' => data_get($m->settings, 'audio_control', 'native'), 'camera_control' => 'prompt', 'duration_by_resolution' => (object) $durationByResolution, 'duration_min' => min($durations), 'duration_max' => max($durations), 'audio' => true, 'native_audio' => (bool) data_get($m->settings, 'generate_audio', false), 'branded_delivery' => true, 'camera_motions' => ['from_prompt', '360_orbit', 'fpv_first_person', 'micro_zoom', 'cyber_rain', 'volumetric_layers'], 'max_references' => (int) data_get($m->settings, 'max_references', 3)]];
             })->values();
         try {
             $promptCredits = $this->marketingImages->promptGenerationCredits($business);
@@ -103,7 +109,7 @@ class MarketingVideoService
         $duration = (int) ($input['duration_seconds'] ?? data_get($model->settings, 'duration_default', data_get($model->settings, 'durations.0', 8)));
         $resolution = strtolower((string) ($input['resolution'] ?? '720p'));
         $requestedAspectRatio = (string) ($input['aspect_ratio'] ?? '16:9');
-        $supportedRatios = (array) data_get($model->settings, 'ratios', ['16:9', '9:16']);
+        $supportedRatios = $this->ratios($model);
         if (! in_array($requestedAspectRatio, $supportedRatios, true)) {
             throw ValidationException::withMessages(['aspect_ratio' => 'Selected aspect ratio is not supported by this model.']);
         }
@@ -123,7 +129,7 @@ class MarketingVideoService
         if (! in_array($duration, array_map('intval', $allowedDurations), true) && ! ($duration === -1 && data_get($model->settings, 'auto_duration', false))) {
             throw ValidationException::withMessages(['duration_seconds' => 'This model supports '.implode(', ', $allowedDurations).' seconds. Select a supported duration.']);
         }
-        if (! in_array($providerAspectRatio, (array) data_get($model->settings, 'ratios', ['16:9', '9:16']), true)) {
+        if (! in_array($providerAspectRatio, $this->ratios($model), true)) {
             throw ValidationException::withMessages(['aspect_ratio' => 'This model does not support the selected aspect ratio.']);
         }
         $cameraMotion = (string) ($input['camera_motion'] ?? 'from_prompt');

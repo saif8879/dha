@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web\BusinessAdmin;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Auth\WebAuthenticationService;
+use App\Services\Notifications\MemberNotifier;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
@@ -19,6 +20,17 @@ use Illuminate\View\View;
 
 class AuthenticationController extends Controller
 {
+    /** Simple wording for the name and contact fields. Shared with the registration form. */
+    public const CONTACT_MESSAGES = [
+        'name.regex' => 'Use only letters, spaces, dots, hyphens and apostrophes in the name.',
+        'name.max' => 'The name can have up to 100 characters.',
+        'email.email' => 'Enter a valid email address, for example name@company.com.',
+        'mobile.regex' => 'Enter a 10-digit mobile number without the country code.',
+        'mobile_country_code.regex' => 'Choose a valid country code, for example +91.',
+    ];
+
+    private const OTP_SENT = 'If these details belong to an active account, a login code was sent. No code? Check the details, or create an account.';
+
     public function __construct(private readonly WebAuthenticationService $auth) {}
 
     public function showLoginForm(): View
@@ -28,7 +40,12 @@ class AuthenticationController extends Controller
 
     public function login(Request $request): RedirectResponse
     {
-        $data = $request->validate(['login' => ['required', 'string', 'max:190']]);
+        $data = $request->validate(['login' => ['required', 'string', 'max:190', function (string $field, mixed $value, \Closure $fail): void {
+            $value = trim((string) $value);
+            if (! filter_var($value, FILTER_VALIDATE_EMAIL) && ! preg_match('/^\+?[0-9][0-9 ()-]{6,18}[0-9]$/', $value)) {
+                $fail('Enter a valid email address or mobile number.');
+            }
+        }]]);
         $login = trim($data['login']);
         // SECURITY: match by email OR by mobile, never both. The old OR query also matched any user
         // whose mobile was an empty string when an email was typed.
@@ -37,8 +54,18 @@ class AuthenticationController extends Controller
             ? User::whereRaw('LOWER(email) = ?', [Str::lower($login)])->first()
             : (strlen($digits) >= 8 ? User::where('mobile', $digits)->first() : null);
         if (! $user || $user->status !== 'active') {
-            return back()->withInput()->withErrors(['login' => 'No active account was found for these details.']);
+            // SECURITY: the answer is the same as for a real account, so the form does not reveal who has one.
+            try {
+                $this->auth->pretendOtp($login, $request);
+            } catch (\RuntimeException $e) {
+                return back()->withInput()->withErrors(['login' => $e->getMessage()]);
+            }
+            $request->session()->forget(['login_user_id', 'login_channel', 'login_otp_request_id']);
+            $request->session()->put('login_unknown', ['login' => $login, 'at' => now()->getTimestamp()]);
+
+            return redirect()->route('admin.authentication.otp-verification')->with('status', self::OTP_SENT);
         }
+        $request->session()->forget('login_unknown');
         $channel = filter_var($login, FILTER_VALIDATE_EMAIL) ? 'email' : 'mobile';
         $destination = $channel === 'email' ? $user->email : $user->mobile;
         try {
@@ -52,12 +79,21 @@ class AuthenticationController extends Controller
             'login_otp_request_id' => $result['id'],
         ]);
 
-        return redirect()->route('admin.authentication.otp-verification')->with('status', 'OTP code sent successfully.')
+        return redirect()->route('admin.authentication.otp-verification')->with('status', self::OTP_SENT)
             ->with('debug_otp', $result['debug_otp']);
     }
 
     public function showOtpForm(Request $request): View|RedirectResponse
     {
+        if ($unknown = $request->session()->get('login_unknown')) {
+            $age = max(0, now()->getTimestamp() - (int) $unknown['at']);
+
+            return view('admin.authentication.otp-verification', [
+                'twoFactorRequired' => false,
+                'otpExpiresIn' => max(0, (int) config('auth_otp.expires_seconds', 300) - $age),
+                'resendAvailableIn' => max(0, (int) config('auth_otp.resend_after_seconds', 60) - $age),
+            ]);
+        }
         if (! $request->session()->has(['login_user_id', 'login_channel', 'login_otp_request_id'])) {
             return redirect()->route('admin.authentication.login-email-or-mobile');
         }
@@ -81,6 +117,16 @@ class AuthenticationController extends Controller
 
     public function resendOtp(Request $request): RedirectResponse
     {
+        if ($unknown = $request->session()->get('login_unknown')) {
+            try {
+                $this->auth->pretendOtp($unknown['login'], $request);
+            } catch (\RuntimeException $e) {
+                return back()->withErrors(['otp' => $e->getMessage()]);
+            }
+            $request->session()->put('login_unknown.at', now()->getTimestamp());
+
+            return back()->with('status', 'A new code was sent. Use the latest code only.');
+        }
         $user = User::find($request->session()->get('login_user_id'));
         $channel = (string) $request->session()->get('login_channel');
         if (! $user || $user->status !== 'active' || ! in_array($channel, ['email', 'mobile'], true)) {
@@ -137,6 +183,12 @@ class AuthenticationController extends Controller
 
     public function verifyOtp(Request $request): RedirectResponse
 {
+    if ($request->session()->has('login_unknown')) {
+        $request->validate(['otp' => ['required', 'digits:6']]);
+
+        return back()->withErrors(['otp' => 'Invalid or expired OTP code.']);
+    }
+
     $user = User::find($request->session()->get('login_user_id'));
 
     $channel = $request->session()->get('login_channel');
@@ -283,7 +335,7 @@ class AuthenticationController extends Controller
 
     public function updateProfile(Request $request): RedirectResponse
     {
-        $data = $request->validate(['name' => ['required', 'string', 'max:150', 'regex:/^[\pL\pM .\'-]+$/u'], 'email' => ['nullable', 'email', 'max:190', 'unique:users,email,'.auth()->id()], 'mobile' => ['nullable', 'regex:/^[0-9]{10}$/', 'unique:users,mobile,'.auth()->id()], 'two_factor_code' => ['nullable', 'string', 'max:20']]);
+        $data = $request->validate(['name' => ['required', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'], 'email' => ['nullable', 'email', 'max:190', 'unique:users,email,'.auth()->id()], 'mobile' => ['nullable', 'regex:/^[0-9]{10}$/', 'unique:users,mobile,'.auth()->id()], 'two_factor_code' => ['nullable', 'string', 'max:20']], self::CONTACT_MESSAGES);
         $user = $request->user();
         $emailChanged = array_key_exists('email', $data) && Str::lower((string) $data['email']) !== Str::lower((string) $user->email);
         $mobileChanged = array_key_exists('mobile', $data) && (string) $data['mobile'] !== (string) $user->mobile;
@@ -344,14 +396,19 @@ class AuthenticationController extends Controller
 
     public function showNotifications(): View
     {
-        $preferences = DB::table('notification_preferences')->where('user_id', auth()->id())->where('business_id', session('active_business_id'))->where('notification_type', 'all')->first();
+        $events = collect(MemberNotifier::EVENTS)->map(fn (array $event, string $type) => ['title' => $event[0], 'description' => $event[1],
+            'enabled' => MemberNotifier::wants((int) auth()->id(), (int) session('active_business_id'), $type)])->all();
 
-        return view('admin.authentication.notification-preferences', compact('preferences'));
+        return view('admin.authentication.notification-preferences', compact('events'));
     }
 
     public function updateNotifications(Request $request): RedirectResponse
     {
-        DB::table('notification_preferences')->updateOrInsert(['user_id' => auth()->id(), 'business_id' => session('active_business_id'), 'notification_type' => 'all'], ['email_enabled' => $request->boolean('email_notifications'), 'whatsapp_enabled' => $request->boolean('whatsapp_notifications'), 'in_app_enabled' => $request->boolean('security_alerts'), 'updated_at' => now(), 'created_at' => now()]);
+        $request->validate(['events' => ['nullable', 'array'], 'events.*' => ['boolean']]);
+        foreach (array_keys(MemberNotifier::EVENTS) as $type) {
+            DB::table('notification_preferences')->updateOrInsert(['user_id' => auth()->id(), 'business_id' => session('active_business_id'), 'notification_type' => $type],
+                ['in_app_enabled' => $request->boolean('events.'.$type) ? '1' : '0', 'updated_at' => now(), 'created_at' => now()]);
+        }
 
         return back()->with('success', 'Notification preferences saved.');
     }

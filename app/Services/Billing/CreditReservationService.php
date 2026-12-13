@@ -5,6 +5,7 @@ namespace App\Services\Billing;
 use App\Exceptions\InsufficientCreditsException;
 use App\Models\CreditReservation;
 use App\Models\CreditWallet;
+use App\Services\Notifications\MemberNotifier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -48,6 +49,7 @@ class CreditReservationService
             $w->update(['balance' => $after, 'reserved_balance' => $remaining, 'lifetime_consumed' => (int) $w->lifetime_consumed + $credits, 'last_transaction_at' => now(), 'version' => (int) $w->version + 1]);
             $id = DB::table('credit_transactions')->insertGetId(['public_id' => (string) Str::ulid(), 'business_id' => $r->business_id, 'wallet_id' => $w->id, 'transaction_type' => $type, 'direction' => 'debit', 'credits' => $credits, 'balance_before' => $before, 'balance_after' => $after, 'reference_type' => $referenceType, 'reference_id' => $referenceId, 'idempotency_key' => $type.'-'.$referenceId, 'description' => $description, 'created_by' => $userId, 'metadata' => json_encode(array_merge($metadata, ['branch_id' => $branchId, 'reservation_id' => $r->public_id])), 'created_at' => now()]);
             $r->update(['status' => 'consumed', 'consumed_at' => now()]);
+            DB::afterCommit(fn () => rescue(fn () => MemberNotifier::creditsUsed((int) $r->business_id, $before, $after)));
 
             return $id;
         });

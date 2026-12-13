@@ -3,11 +3,15 @@
 namespace App\Http\Controllers\Web\SuperAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Services\WebParity\ListsPlatformRecords;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 class MastersController extends Controller
 {
+    use ListsPlatformRecords;
+
     // 193: Languages
     public function languages()
     {
@@ -81,10 +85,19 @@ class MastersController extends Controller
     }
 
     // 203: Lead Statuses
-    public function leadStatuses()
+    /** The default statuses every business starts with. */
+    public function leadStatuses(): View
     {
-        $statuses = DB::table('lead_statuses')->get();
-        return view('super-admin.masters.lead-statuses', compact('statuses'));
+        $rows = DB::table('lead_statuses')->whereNull('business_id')->orderBy('sort_order')->orderBy('id')
+            ->select('id', 'name', 'code', 'category', 'is_final')->paginate(25)
+            ->through(function ($row) {
+                $row->is_final = filter_var($row->is_final, FILTER_VALIDATE_BOOLEAN) ? 'Yes' : 'No';
+
+                return $this->labels($row, ['category']);
+            });
+
+        return $this->platformPage('Lead Statuses', 'The default lead statuses every business can use.', $rows,
+            ['name' => 'Status', 'code' => 'Code', 'category' => 'Group', 'is_final' => 'Closes the lead']);
     }
 
     // 204: Lead Lost Reasons

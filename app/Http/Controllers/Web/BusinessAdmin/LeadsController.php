@@ -3,16 +3,19 @@
 namespace App\Http\Controllers\Web\BusinessAdmin;
 
 use App\Http\Controllers\Controller;
-use App\Jobs\SendLeadFollowupAutoReply;
+use App\Services\Crm\CustomerLinkService;
 use App\Services\Crm\LeadDuplicateService;
+use App\Services\WebParity\BusinessRecordsService;
 use App\Services\WebParity\WorkspaceReportService;
-use Carbon\Carbon;
+use App\Services\Crm\CallSummaryService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LeadsController extends Controller
 {
@@ -127,8 +130,9 @@ class LeadsController extends Controller
             ->whereNull('accounts.deleted_at')
             ->latest('conversations.last_message_at')->latest('conversations.id')
             ->first(['conversations.*', 'accounts.connection_status as account_status']);
-        $canAutoReply = $conversation?->account_status === 'connected';
-        $followupTimezone = $this->businessTimezone($lead->business_id);
+        $contactLinks = $this->contactLinks($lead);
+        $openStatuses = $this->openStatuses($lead->business_id);
+        $customer = $lead->customer_id ? DB::table('customers')->where('id', $lead->customer_id)->where('business_id', $lead->business_id)->whereNull('deleted_at')->first(['id', 'first_name', 'last_name']) : null;
         $possibleDuplicates = $this->duplicates->candidates(
             $lead->business_id,
             $lead->email,
@@ -137,7 +141,7 @@ class LeadsController extends Controller
             (int) $lead->id,
         );
 
-        return view('admin.leads.lead-details', compact('lead', 'activities', 'remarks', 'followups', 'employees', 'tags', 'customFields', 'terminal', 'statuses', 'analysis', 'conversation', 'canAutoReply', 'followupTimezone', 'possibleDuplicates'));
+        return view('admin.leads.lead-details', compact('lead', 'activities', 'remarks', 'followups', 'employees', 'tags', 'customFields', 'terminal', 'statuses', 'analysis', 'conversation', 'openStatuses', 'customer', 'contactLinks', 'possibleDuplicates'));
     }
 
     public function edit(int|string $id): View
@@ -215,59 +219,27 @@ class LeadsController extends Controller
         return back()->with('success', 'Activity recorded.');
     }
 
-    public function addFollowUp(Request $request, int|string $id): RedirectResponse
+    /** AI proposal for the call summary form. Nothing is saved until the employee checks and saves it. */
+    public function draftCallSummary(Request $request, int|string $id, CallSummaryService $calls): \Illuminate\Http\JsonResponse
     {
-        $lead = $this->findLead($id);
-        abort_if($this->terminal($lead), 422, 'Closed leads cannot receive new follow-ups.');
-        $data = $request->validate([
-            'followup_type' => ['required', 'in:call,email,meeting,whatsapp'],
-            'scheduled_at' => ['required', 'date'],
-            'assigned_to' => ['nullable', 'integer'],
-            'notes' => ['nullable', 'string', 'max:2000'],
-            'auto_reply_enabled' => ['nullable', 'boolean'],
-            'auto_reply_message' => ['nullable', 'required_if:auto_reply_enabled,1', 'string', 'min:2', 'max:2000'],
-        ]);
-        $scheduledAt = Carbon::parse(
-            $data['scheduled_at'],
-            $this->businessTimezone($lead->business_id)
-        )->timezone(config('app.timezone'));
-        if ($scheduledAt->lte(now())) {
-            throw ValidationException::withMessages(['scheduled_at' => 'Choose a future follow-up date and time.']);
-        }
-        $assigned = $data['assigned_to'] ?? $lead->assigned_to ?? auth()->id();
-        abort_unless($this->eligibleEmployees($lead)->contains('id', (int) $assigned), 422, 'Follow-up assignee is unavailable for this lead branch.');
-        $autoReply = $request->boolean('auto_reply_enabled');
-        if ($autoReply && ! $this->connectedConversationForLead($lead)) {
-            throw ValidationException::withMessages([
-                'auto_reply_enabled' => 'Connect and link an active WhatsApp conversation before enabling an automatic follow-up message.',
-            ]);
-        }
-        $followupId = DB::table('lead_followups')->insertGetId([
-            'business_id' => $lead->business_id,
-            'branch_id' => $lead->branch_id,
-            'lead_id' => $lead->id,
-            'assigned_to' => $assigned,
-            'created_by' => auth()->id(),
-            'followup_type' => $data['followup_type'],
-            'scheduled_at' => $scheduledAt,
-            'status' => 'pending',
-            'notes' => $data['notes'] ?? null,
-            'auto_reply_enabled' => $autoReply,
-            'auto_reply_message' => $autoReply ? trim($data['auto_reply_message']) : null,
-            'auto_reply_status' => $autoReply ? 'scheduled' : null,
-            'auto_reply_attempts' => 0,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-        DB::table('leads')->where('id', $lead->id)->update(['next_followup_at' => $scheduledAt, 'updated_at' => now()]);
-        $this->activity($lead->id, 'followup_scheduled', 'Follow-up scheduled', $data['notes'] ?? Str::headline($data['followup_type']).' follow-up');
-        if ($autoReply) {
-            SendLeadFollowupAutoReply::dispatch($followupId)->delay($scheduledAt);
-        }
+        $data = $request->validate(['transcript' => ['required', 'string', 'min:20', 'max:20000']], ['transcript.required' => 'Add the call notes or transcript first.', 'transcript.min' => 'Add a little more detail about the call first.']);
 
-        return back()->with('success', $autoReply
-            ? 'Follow-up and automatic WhatsApp message scheduled.'
-            : 'Follow-up scheduled.');
+        return response()->json($calls->summarise($this->findLead($id), (int) auth()->id(), $data['transcript']));
+    }
+
+    public function storeCallSummary(Request $request, int|string $id, CallSummaryService $calls): RedirectResponse
+    {
+        $data = $request->validate(['requirement' => ['nullable', 'string', 'max:1000'], 'details' => ['nullable', 'string', 'max:4000'], 'next_action' => ['nullable', 'string', 'max:1000'], 'scheduled_at' => ['nullable', 'date']]);
+        $lead = $this->findLead($id);
+        DB::transaction(function () use ($request, $data, $lead, $calls): void {
+            $calls->save($lead, (int) auth()->id(), $data);
+            if (filled($data['scheduled_at'] ?? null)) {
+                $request->merge(['followup_type' => 'call', 'notes' => $data['next_action'] ?? null]);
+                app(\App\Services\Crm\FollowupService::class)->create($request, (int) $lead->business_id, $lead);
+            }
+        });
+
+        return back()->with('success', filled($data['scheduled_at'] ?? null) ? 'Call summary saved and follow-up scheduled.' : 'Call summary saved.');
     }
 
     public function changeStatus(Request $request, int|string $id): RedirectResponse
@@ -289,25 +261,76 @@ class LeadsController extends Controller
             DB::table('leads')->where('id', $lead->id)->update($values);
             $this->activity($lead->id, $status->category === 'won' ? 'lead_converted' : 'status_changed', 'Lead closed as '.$status->name, $data['reason'] ?? 'Lead status updated from web CRM.');
             app(\App\Services\Crm\LeadNotificationService::class)->changed($lead->id, $lead);
+            $customerId = DB::table('leads')->where('id', $lead->id)->value('customer_id');
+            if ($status->category === 'won' && $customerId && (float) ($data['deal_value'] ?? 0) > 0) {
+                app(CustomerLinkService::class)->recordWonDeal($lead, (int) $customerId, (float) $data['deal_value']);
+            }
         });
 
         return back()->with('success', 'Lead status updated to '.$status->name.'.');
     }
 
-    public function activityTimeline(int|string $id): View
+    /** Moves an open lead to another open stage. Closing a lead has its own action. */
+    public function updateProgress(Request $request, int|string $id): RedirectResponse
     {
         $lead = $this->findLead($id);
-        $activities = DB::table('lead_activities')->where('lead_id', $lead->id)->latest('activity_at')->get();
+        $data = $request->validate(['status' => ['required', 'string', 'max:60'], 'note' => ['nullable', 'string', 'max:2000']]);
+        if ($this->terminal($lead)) {
+            return back()->withErrors(['status' => 'This lead is closed and its stage cannot be changed.']);
+        }
+        $status = $this->openStatuses($lead->business_id)->firstWhere('code', $data['status']);
+        if (! $status) {
+            throw ValidationException::withMessages(['status' => 'Choose one of the listed stages.']);
+        }
+        if ((int) $status->id !== (int) $lead->status_id) {
+            DB::transaction(function () use ($lead, $status, $data): void {
+                DB::table('leads')->where('id', $lead->id)->update(['status_id' => $status->id, 'last_activity_at' => now(), 'updated_at' => now()]);
+                $this->activity($lead->id, 'status_changed', 'Lead moved to '.$status->name, $data['note'] ?? null);
+                app(\App\Services\Crm\LeadNotificationService::class)->changed($lead->id, $lead);
+            });
+        }
 
-        return view('admin.leads.lead-activity-timeline', compact('lead', 'activities'));
+        return back()->with('success', 'Lead stage is now '.$status->name.'.');
+    }
+
+    /** The buttons on the lead open the phone, WhatsApp or email app directly. This saves that the employee used one. */
+    public function logContact(int|string $id, string $channel): \Illuminate\Http\Response
+    {
+        $lead = $this->findLead($id);
+        abort_unless(isset($this->contactLinks($lead)[$channel]), 422, 'This lead has no contact detail for that channel.');
+        $this->activity($lead->id, $channel, ['call' => 'Call started', 'whatsapp' => 'WhatsApp chat opened', 'email' => 'Email opened'][$channel], null);
+
+        return response()->noContent();
+    }
+
+    private function contactLinks(object $lead): array
+    {
+        $phone = preg_replace('/\D+/', '', (string) $lead->mobile);
+        $code = preg_replace('/\D+/', '', (string) $lead->mobile_country_code);
+        if ($phone !== '' && $code !== '' && ! (str_starts_with($phone, $code) && strlen($phone) - strlen($code) >= 10)) {
+            $phone = $code.$phone;
+        }
+
+        return array_filter([
+            'call' => $phone !== '' ? 'tel:+'.$phone : null,
+            'whatsapp' => $phone !== '' ? 'https://wa.me/'.$phone : null,
+            'email' => filter_var($lead->email, FILTER_VALIDATE_EMAIL) ? 'mailto:'.$lead->email : null,
+        ]);
+    }
+
+    /** The lead page opens on the activity list, so the old separate page leads there. */
+    public function activityTimeline(int|string $id): RedirectResponse
+    {
+        return redirect()->route('admin.leads.lead-details', $this->findLead($id)->id);
     }
 
     public function remarks(int|string $id): View
     {
         $lead = $this->findLead($id);
-        $remarks = DB::table('lead_remarks')->where('lead_id', $lead->id)->whereNull('deleted_at')->latest()->get();
+        $remarks = DB::table('lead_remarks')->leftJoin('users', 'users.id', '=', 'lead_remarks.user_id')->where('lead_remarks.lead_id', $lead->id)
+            ->whereNull('lead_remarks.deleted_at')->orderByDesc('lead_remarks.is_pinned')->latest('lead_remarks.id')->get(['lead_remarks.*', 'users.name as author_name']);
 
-        return view('admin.leads.lead-remarks', ['id' => $lead->id, 'lead' => $lead, 'remarks' => $remarks]);
+        return view('admin.leads.lead-remarks', compact('lead', 'remarks'));
     }
 
     public function assignment(): View
@@ -317,9 +340,12 @@ class LeadsController extends Controller
 
     public function kanban(): View
     {
-        $leads = $this->leadQuery($this->businessId())->orderByDesc('leads.id')->get();
+        $statuses = $this->statuses($this->businessId());
+        $leads = $this->leadQuery($this->businessId())->orderByDesc('leads.last_activity_at')->orderByDesc('leads.id')->limit(500)->get();
+        $columns = $statuses->map(fn ($status) => (object) ['status' => $status, 'leads' => $leads->where('status_code', $status->code)->values()])
+            ->filter(fn ($column) => $column->leads->isNotEmpty() || in_array($column->status->code, ['new', 'contacted', 'proposal_shared', 'converted'], true))->values();
 
-        return view('admin.leads.pipeline-kanban', compact('leads'));
+        return view('admin.leads.pipeline-kanban', compact('columns'));
     }
 
     public function assignmentRules(): View
@@ -339,26 +365,22 @@ class LeadsController extends Controller
 
     public function tags(): View
     {
-        $tags = DB::table('lead_tags')->where('business_id', $this->businessId())->get();
-
-        return view('admin.leads.lead-tags', compact('tags'));
+        return app(BusinessRecordsService::class)->leadTags(request(), $this->businessId());
     }
 
     public function customFields(): View
     {
-        $fields = DB::table('lead_custom_fields')->where('business_id', $this->businessId())->get();
-
-        return view('admin.leads.custom-fields', compact('fields'));
+        return app(BusinessRecordsService::class)->customFields($this->businessId());
     }
 
     public function showImport(): View
     {
-        return view('admin.leads.lead-import');
+        return app(BusinessRecordsService::class)->leadImports(request(), $this->businessId());
     }
 
     public function showImportMapping(): View
     {
-        return view('admin.leads.import-mapping-validation');
+        return $this->showImport();
     }
 
     public function showImportResult(): View
@@ -368,7 +390,39 @@ class LeadsController extends Controller
 
     public function showExport(): View
     {
-        return view('admin.leads.lead-export');
+        $businessId = $this->businessId();
+        $visible = $this->leadQuery($businessId);
+        // Only sources that a visible lead really has.
+        $sources = DB::table('lead_sources')->whereIn('id', (clone $visible)->reorder()->select('leads.source_id'))->orderBy('name')->get(['id', 'name']);
+
+        return view('admin.leads.lead-export', ['statuses' => $this->statuses($businessId), 'sources' => $sources, 'total' => $visible->count()]);
+    }
+
+    /** Sends the leads this person can open in Leads CRM, and no others. */
+    public function export(Request $request): StreamedResponse
+    {
+        $filters = $request->validate(['status' => ['nullable', 'string', 'max:60'], 'source_id' => ['nullable', 'integer'], 'from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])]],
+            ['to.after_or_equal' => 'The "Added until" date must be on or after the "Added from" date.']);
+        $businessId = $this->businessId();
+        $query = $this->leadQuery($businessId)
+            ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('statuses.code', $status))
+            ->when($filters['source_id'] ?? null, fn ($q, $source) => $q->where('leads.source_id', $source))
+            ->when($filters['from'] ?? null, fn ($q, $from) => $q->where('leads.created_at', '>=', Carbon::parse($from)->startOfDay()))
+            ->when($filters['to'] ?? null, fn ($q, $to) => $q->where('leads.created_at', '<=', Carbon::parse($to)->endOfDay()));
+        DB::table('audit_logs')->insert(['business_id' => $businessId, 'user_id' => auth()->id(), 'event' => 'leads.exported', 'auditable_type' => 'lead',
+            'new_values' => json_encode(['leads' => (clone $query)->count(), 'filters' => array_filter($filters)]), 'url' => $request->url(), 'ip_address' => $request->ip(),
+            'user_agent' => Str::limit((string) $request->userAgent(), 255, ''), 'created_at' => now()->toDateTimeString()]);
+
+        return response()->streamDownload(function () use ($query): void {
+            $out = fopen('php://output', 'wb');
+            fwrite($out, "\xEF\xBB\xBF"); // Excel needs this to show Hindi and other scripts.
+            fputcsv($out, ['first_name', 'last_name', 'mobile_country_code', 'mobile', 'email', 'company', 'requirement', 'status', 'stage', 'source', 'branch', 'assigned_to', 'ai_temperature', 'score', 'created_at']);
+            foreach ($query->lazyById(500, 'leads.id', 'id') as $lead) {
+                fputcsv($out, \App\Support\CsvSafe::row([$lead->first_name, $lead->last_name, $lead->mobile_country_code, $lead->mobile, $lead->email, $lead->company_name, $lead->requirement, $lead->status_name, $lead->stage_name,
+                    $lead->source_name, $lead->branch_name, $lead->assigned_to_name, $lead->ai_temperature, $lead->final_score, $lead->created_at]));
+            }
+            fclose($out);
+        }, 'dhanode-leads-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function showLostReasons(): View
@@ -391,27 +445,6 @@ class LeadsController extends Controller
         return $id;
     }
 
-    private function businessTimezone(int $businessId): string
-    {
-        return (string) (DB::table('businesses')->where('id', $businessId)->value('timezone') ?: config('app.timezone'));
-    }
-
-    private function connectedConversationForLead(object $lead): ?object
-    {
-        $metadata = json_decode((string) ($lead->metadata ?? ''), true) ?: [];
-        $conversationPublicId = $lead->conversation_public_id ?? data_get($metadata, 'conversation_id');
-
-        return DB::table('whatsapp_conversations as conversations')
-            ->join('whatsapp_accounts as accounts', 'accounts.id', '=', 'conversations.whatsapp_account_id')
-            ->where('conversations.business_id', $lead->business_id)
-            ->where(fn ($query) => $query->where('conversations.lead_id', $lead->id)
-                ->when($conversationPublicId, fn ($scope) => $scope->orWhere('conversations.public_id', $conversationPublicId)))
-            ->where('accounts.connection_status', 'connected')
-            ->whereNull('accounts.deleted_at')
-            ->latest('conversations.last_message_at')->latest('conversations.id')
-            ->first(['conversations.id', 'conversations.public_id']);
-    }
-
     private function branchFilter(Request $request): ?int
     {
         $id = $request->filled('branch_id') ? (int) $request->input('branch_id') : (session('active_branch_id') ? (int) session('active_branch_id') : null);
@@ -425,6 +458,11 @@ class LeadsController extends Controller
     private function statuses(int $businessId)
     {
         return DB::table('lead_statuses')->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $businessId))->orderByDesc('business_id')->orderBy('sort_order')->get()->unique('code')->values();
+    }
+
+    private function openStatuses(int $businessId)
+    {
+        return $this->statuses($businessId)->reject(fn ($status) => filter_var($status->is_final, FILTER_VALIDATE_BOOLEAN) || in_array($status->category, ['won', 'lost'], true))->values();
     }
 
     private function terminal(object $lead): bool
@@ -446,7 +484,7 @@ class LeadsController extends Controller
     {
         $businessId = $this->businessId();
 
-        return ['branches' => DB::table('branches')->where('business_id', $businessId)->whereNull('deleted_at')->orderBy('name')->get(), 'statuses' => $this->statuses($businessId)->reject(fn ($status) => (bool) $status->is_final)->values(), 'sources' => DB::table('lead_sources')->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $businessId))->where('is_active', true)->orderBy('name')->get()];
+        return ['branches' => DB::table('branches')->where('business_id', $businessId)->whereNull('deleted_at')->orderBy('name')->get(), 'statuses' => $this->openStatuses($businessId), 'sources' => DB::table('lead_sources')->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $businessId))->where('is_active', true)->orderBy('name')->get()];
     }
 
     private function validateLead(Request $request, bool $create = true): array
@@ -459,7 +497,8 @@ class LeadsController extends Controller
             $mobile !== ''
             && $countryDigits !== ''
             && str_starts_with($mobile, $countryDigits)
-            && strlen($mobile) - strlen($countryDigits) >= 7
+            // A 10-digit Indian number may itself start with 91, so the code is cut only when a full number is left.
+            && strlen($mobile) - strlen($countryDigits) >= ($countryDigits === '91' ? 10 : 7)
         ) {
             $mobile = substr($mobile, strlen($countryDigits));
         }

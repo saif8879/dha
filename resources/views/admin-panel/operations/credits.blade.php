@@ -736,6 +736,10 @@
                                         </a>
                                     @endif
 
+                                    @if(!empty($w->public_id))
+                                        <a href="{{ route('platform-admin.businesses.show', $w->public_id) }}#credits" class="btn secondary" style="padding:6px 11px;font-size:12px;white-space:nowrap;">Add / adjust credits</a>
+                                    @endif
+
                                     <a href="{{ route('platform-admin.ai', ['q' => $bizName]) }}" class="btn-action-ai" title="View AI Operations for {{ $bizName }}">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
                                     </a>

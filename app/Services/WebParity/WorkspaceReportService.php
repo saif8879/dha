@@ -132,7 +132,8 @@ class WorkspaceReportService
             'reportNote' => 'NPS is calculated only from recorded scores between 0 and 10.']);
     }
 
-    private function customers(object $context)
+    /** The customers the signed-in member may see. */
+    public function customers(object $context)
     {
         $query = DB::table('customers')->where('business_id', $context->business_id)->whereNull('deleted_at')
             ->when($context->branch_id, fn ($q) => $q->where('primary_branch_id', $context->branch_id));
@@ -152,7 +153,7 @@ class WorkspaceReportService
     {
         $context = app(WebTenantAccessService::class)->authorize(auth()->user(), 'customers.view');
         $base = $this->customers($context);
-        $rows = (clone $base)->selectRaw('lifecycle_status, COUNT(*) as customer_count, SUM(CASE WHEN whatsapp_opt_in = 1 THEN 1 ELSE 0 END) as opted_in')
+        $rows = (clone $base)->selectRaw('lifecycle_status, COUNT(*) as customer_count, SUM(CASE WHEN whatsapp_opt_in THEN 1 ELSE 0 END) as opted_in')
             ->groupBy('lifecycle_status')->orderBy('lifecycle_status')->paginate(20);
 
         return view('admin.live-records', ['reportTitle' => 'Customer Segments', 'reportRows' => $rows,

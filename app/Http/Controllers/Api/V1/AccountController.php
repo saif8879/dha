@@ -65,14 +65,14 @@ class AccountController extends Controller
                 ->where('business_id', $business->id)
                 ->whereNull('deleted_at')->where('connection_status', 'connected')
                 ->orderByDesc('id')
-                ->get(['public_id', 'phone_number_id', 'display_phone_number', 'provider', 'status', 'last_synced_at']),
+                ->get(['public_id', 'phone_number_id', 'display_phone_number', 'provider', 'connection_status as status', 'connected_at as last_synced_at']),
             'social_accounts' => DB::table('social_accounts')
                 ->where('business_id', $business->id)
                 ->orderBy('provider')
                 ->get(['public_id', 'provider', 'provider_account_id', 'account_name', 'account_type', 'status', 'connected_at', 'last_synced_at']),
             'ai_settings' => DB::table('business_ai_settings')
                 ->where('business_id', $business->id)
-                ->get(['feature_key', 'status', 'daily_credit_limit', 'monthly_credit_limit']),
+                ->get(['branch_id', 'auto_reply_enabled', 'fallback_to_human', 'confidence_threshold']),
         ], 'Connected apps loaded');
     }
 

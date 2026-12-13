@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web\BusinessAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\ImportWebsiteKnowledge;
 use App\Jobs\ProcessKnowledgeDocument;
 use App\Models\Business;
 use App\Models\BusinessTrainingAnswer;
@@ -11,8 +12,12 @@ use App\Models\KnowledgeChunk;
 use App\Models\KnowledgeSource;
 use App\Models\TrainingQuestion;
 use App\Services\AI\AdaptiveTrainingQuestionService;
+use App\Services\AI\KnowledgeRetriever;
+use App\Services\AI\PublicWebsiteReader;
 use App\Services\AI\TrainingAnswerAssessmentService;
 use App\Services\AI\TrainingService;
+use App\Services\AI\TrainingTestService;
+use App\Services\Auth\RbacService;
 use App\Services\Auth\WebTenantAccessService;
 use App\Services\WebParity\WorkspaceReportService;
 use Illuminate\Http\Request;
@@ -44,11 +49,15 @@ class AiTrainingController extends Controller
             'reportLinks' => ['Image studio' => route('admin.ai-content.image-generation'), 'Video studio' => route('admin.ai-content.video-generation')]]);
     }
 
-    public function categories()
+    /** The training topics with their real progress for this business or branch. */
+    public function categories(Request $request)
     {
-        $categories = DB::table('training_categories')->where('is_active', 1)->get();
+        [$business,$branchId] = $this->scope($request);
+        $session = $this->latestSession($business->id, $branchId);
+        $answers = $session ? $this->historyRows($session)->groupBy(fn ($row) => AdaptiveTrainingQuestionService::topicOf($row->question)) : collect();
+        $categories = collect(AdaptiveTrainingQuestionService::topicList())->map(fn ($topic, $code) => (object) ($topic + ['code' => $code, 'answers' => $answers->get($code, collect())->count()]));
 
-        return view('admin.ai-training.training-categories', compact('categories'));
+        return view('admin.ai-training.training-categories', compact('business', 'categories'));
     }
 
     public function questions(Request $request)
@@ -66,8 +75,10 @@ class AiTrainingController extends Controller
         $session = $this->latestSession($business->id, $branchId);
         $branches = DB::table('branches')->where('business_id', $business->id)->whereNull('deleted_at')->where('status', 'active')->orderBy('name')->get(['public_id', 'name']);
         $metrics = $this->metrics($business->id, $branchId);
+        $stage = $this->training->stage($session);
+        $category = $business->category?->name;
 
-        return view('admin.ai-training.training-session', compact('business', 'branch', 'branches', 'session', 'metrics'));
+        return view('admin.ai-training.training-session', compact('business', 'branch', 'branches', 'session', 'metrics', 'stage', 'category'));
     }
 
     public function start(Request $request)
@@ -88,7 +99,7 @@ class AiTrainingController extends Controller
 
     public function saveAnswer(Request $request, string $session)
     {
-        $data = $request->validate(['question_id' => ['required', 'integer'], 'answer' => ['required', 'string', 'max:20000']]);
+        $data = $request->validate(['question_id' => ['required', 'integer'], 'answer' => ['required', 'string', 'max:20000']], ['answer.required' => 'Please type an answer before you send it.', 'question_id.required' => 'Please wait for the next question.']);
         $item = $this->trainingSession($session)->load(['business.category', 'branch']);
         $question = TrainingQuestion::whereKey($data['question_id'])->where('business_id', $item->business_id)->where('status', 'active')->firstOrFail();
         $assessment = $this->assessment->assess($item, $question, $request->user(), $data['answer']);
@@ -104,11 +115,44 @@ class AiTrainingController extends Controller
         return response()->json(['accepted' => true, 'completion_percentage' => $this->training->completion($saved), 'language_style' => $assessment['language_style'], 'credits_charged' => 0]);
     }
 
+    /** Last step: the approved training goes live for customers. */
     public function publish(Request $request, string $session)
     {
         $item = $this->trainingSession($session);
+        if (! $item->approved_at) {
+            throw ValidationException::withMessages(['training' => ['Test the training and let a reviewer approve it before you activate it.']]);
+        }
+        $published = $this->training->publish($item, $request->user());
+        if (! $request->expectsJson()) {
+            return back()->with('success', 'Training is active. Your AI now uses these answers with customers.');
+        }
 
-        return response()->json(['session' => $this->training->publish($item, $request->user()), 'metrics' => $this->metrics($item->business_id, $item->branch_id)]);
+        return response()->json(['session' => $published, 'metrics' => $this->metrics($item->business_id, $item->branch_id)]);
+    }
+
+    /** Ask the AI a customer question with the saved answers, before they go live. */
+    public function test(Request $request, string $session)
+    {
+        $data = $request->validate(['message' => ['required', 'string', 'max:2000']], ['message.required' => 'Please type a customer question to test.']);
+        $item = $this->trainingSession($session);
+        if ($this->training->stage($item) === 'train') {
+            throw ValidationException::withMessages(['message' => ['Finish the 8 mandatory training questions first, then test the AI.']]);
+        }
+
+        return response()->json(app(TrainingTestService::class)->ask($item, $request->user(), $data['message']) + ['stage' => $this->training->stage($item->fresh())]);
+    }
+
+    public function approve(Request $request, string $session)
+    {
+        abort_unless($this->canReview($request), 403, 'Only the owner, an admin or a reviewer can approve AI training.');
+        $this->training->approve($this->trainingSession($session), $request->user());
+
+        return back()->with('success', 'Training approved. Activate it to use it with customers.');
+    }
+
+    private function canReview(Request $request): bool
+    {
+        return app(RbacService::class)->allows(app(WebTenantAccessService::class)->context($request->user())->permissions, 'ai_training.approve');
     }
 
     public function answers(Request $request)
@@ -133,10 +177,12 @@ class AiTrainingController extends Controller
             $old = $row->answer_text;
             $row->update(['answer_text' => $data['answer'], 'ai_normalized_answer' => $assessment['normalized_answer'] ?: $data['answer'], 'answered_by' => $request->user()->id, 'approval_status' => 'pending']);
             $this->audit($row, $old, $data['answer'], $request->user()->id, $data['reason'] ?? 'History edit');
-            $this->reindex($row->trainingSession, $request->user());
+            $this->training->changed($row->trainingSession);
         });
 
-        return back()->with('success', 'Answer updated, audited and knowledge index rebuilt.');
+        return back()->with('success', $row->trainingSession->status === 'published'
+            ? 'Answer saved. Customers still get the earlier answer until you test, approve and activate this change.'
+            : 'Answer saved. Test and approve the training to make it live.');
     }
 
     public function knowledgeSources(Request $request)
@@ -182,19 +228,69 @@ class AiTrainingController extends Controller
         return app(WorkspaceReportService::class)->show('documents');
     }
 
-    public function websiteSync()
+    public function websiteSync(Request $request)
     {
-        return view('admin.ai-training.website-knowledge-sync');
+        [$business,$branchId,$branch] = $this->scope($request, true);
+        $branches = $this->branchOptions($business->id);
+        $sources = KnowledgeSource::with('documents')->where('business_id', $business->id)->where('branch_id', $branchId)->where('source_type', 'website')->latest('id')->paginate(10)->withQueryString();
+
+        return view('admin.ai-training.website-knowledge-sync', ['business' => $business, 'branch' => $branch, 'branches' => $branches, 'sources' => $sources, 'canReview' => $this->canReview($request)]);
     }
 
-    public function chunkSearch()
+    public function storeWebsite(Request $request, PublicWebsiteReader $reader)
     {
-        return view('admin.ai-training.knowledge-chunk-search');
+        $data = $request->validate(['url' => ['required', 'url:http,https', 'max:1000'], 'branch_id' => ['nullable', 'string', 'max:26']]);
+        [$business,$branchId] = $this->scope($request);
+        $reader->publicAddress($data['url']);
+        $source = KnowledgeSource::create(['public_id' => (string) Str::ulid(), 'business_id' => $business->id, 'branch_id' => $branchId,
+            'source_type' => 'website', 'source_url' => $data['url'], 'title' => parse_url($data['url'], PHP_URL_HOST), 'status' => 'queued', 'version' => 1, 'uploaded_by' => $request->user()->id]);
+        ImportWebsiteKnowledge::dispatch($source->id)->afterCommit();
+
+        return back()->with('success', 'The page is being read. Review its text here before you approve it.');
     }
 
-    public function playground()
+    public function approveSource(Request $request, string $source)
     {
-        return view('admin.ai-training.test-ai-playground');
+        abort_unless($this->canReview($request), 403, 'Only the owner, an admin or a reviewer can approve AI knowledge.');
+        $item = KnowledgeSource::where('business_id', $this->business()->id)->where('public_id', $source)->firstOrFail();
+        abort_unless($item->status === 'pending_approval', 422, 'This source is not waiting for approval.');
+        $this->training->approveSource($item, $request->user());
+
+        return back()->with('success', 'Knowledge approved. The AI can use it now.');
+    }
+
+    public function removeSource(string $source)
+    {
+        $item = KnowledgeSource::where('business_id', $this->business()->id)->where('public_id', $source)->firstOrFail();
+        abort_if($item->source_type === 'training', 422, 'Change training answers in Training History.');
+        $item->delete();
+
+        return back()->with('success', 'Source removed. The AI no longer uses it.');
+    }
+
+    /** Shows which approved knowledge the AI finds for a question. */
+    public function chunkSearch(Request $request, KnowledgeRetriever $retriever)
+    {
+        [$business,$branchId] = $this->scope($request);
+        $query = trim($request->string('q')->limit(500, '')->toString());
+        $results = $query === '' ? collect() : $retriever->search($business->id, $branchId, $query, 10);
+
+        return view('admin.ai-training.knowledge-chunk-search', compact('business', 'query', 'results'));
+    }
+
+    /** Test, approve and activate. */
+    public function playground(Request $request)
+    {
+        [$business,$branchId,$branch] = $this->scope($request, true);
+        $session = $this->latestSession($business->id, $branchId)?->load(['testedBy', 'approvedBy']);
+
+        return view('admin.ai-training.test-ai-playground', ['business' => $business, 'branch' => $branch, 'branches' => $this->branchOptions($business->id),
+            'session' => $session, 'stage' => $this->training->stage($session), 'answers' => $session ? $this->historyRows($session) : collect(), 'canReview' => $this->canReview($request)]);
+    }
+
+    private function branchOptions(int $businessId)
+    {
+        return DB::table('branches')->where('business_id', $businessId)->whereNull('deleted_at')->where('status', 'active')->orderBy('name')->get(['public_id', 'name']);
     }
 
     public function generationHistory()
@@ -262,13 +358,6 @@ class AiTrainingController extends Controller
     private function audit(BusinessTrainingAnswer $answer, ?string $old, string $new, int $userId, string $reason): void
     {
         DB::table('business_training_answer_audits')->insert(['business_training_answer_id' => $answer->id, 'business_id' => $answer->trainingSession->business_id, 'branch_id' => $answer->trainingSession->branch_id, 'old_answer' => $old, 'new_answer' => $new, 'edited_by' => $userId, 'reason' => $reason, 'created_at' => now(), 'updated_at' => now()]);
-    }
-
-    private function reindex(BusinessTrainingSession $session, $user): void
-    {
-        KnowledgeSource::where('business_id', $session->business_id)->where('branch_id', $session->branch_id)->where('source_type', 'training')->where('metadata->training_session', $session->public_id)->get()->each->delete();
-        $session->update(['status' => 'in_progress', 'published_at' => null]);
-        $this->training->publish($session->fresh(), $user);
     }
 
     private function metrics(int $businessId, ?int $branchId): array

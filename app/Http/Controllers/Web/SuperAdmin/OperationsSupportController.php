@@ -3,45 +3,106 @@
 namespace App\Http\Controllers\Web\SuperAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Services\Platform\PlatformAuditLogger;
 use App\Services\Privacy\PrivacyRequestMonitor;
+use App\Services\Support\SupportDesk;
+use App\Services\WebParity\ListsPlatformRecords;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OperationsSupportController extends Controller
 {
+    use ListsPlatformRecords;
+
     // 243: Support Ticket Queue
-    public function ticketQueue()
+    public function ticketQueue(): View
     {
-        $tickets = DB::table('support_tickets')->latest()->paginate(15);
-        return view('super-admin.operations-support.support-ticket-queue', compact('tickets'));
+        $counts = SupportDesk::counts();
+        $rows = DB::table('support_tickets')->leftJoin('businesses', 'businesses.id', '=', 'support_tickets.business_id')->leftJoin('users', 'users.id', '=', 'support_tickets.user_id')
+            // Tickets that still need an answer come first.
+            ->orderByRaw("CASE WHEN support_tickets.status IN ('resolved', 'closed') THEN 2 WHEN support_tickets.status = 'waiting' THEN 1 ELSE 0 END")->orderByDesc('support_tickets.id')
+            ->select('support_tickets.id', 'support_tickets.ticket_number', 'support_tickets.created_at', 'businesses.name as business_name', 'users.name as user_name', 'support_tickets.subject', 'support_tickets.category', 'support_tickets.priority', 'support_tickets.status')->paginate(25)
+            ->through(function ($row) {
+                $row->status = SupportDesk::STATUSES[SupportDesk::status($row->status)];
+
+                return $this->labels($this->dates($row, ['created_at']), ['category', 'priority']);
+            });
+
+        return $this->platformPage('Support Tickets', 'Questions and problems sent by businesses. Tickets that need an answer come first.', $rows,
+            ['ticket_number' => 'Ticket', 'created_at' => 'Sent', 'business_name' => 'Business', 'user_name' => 'From', 'subject' => 'Subject', 'category' => 'Topic', 'priority' => 'Priority', 'status' => 'Status'],
+            ['Scheduled jobs' => route('super-admin.operations-support.scheduled-jobs-monitor'), 'Connected apps' => route('super-admin.operations-support.integration-connections-monitor'), 'Sign-in security' => route('platform-admin.authentication-security.index'), 'System health' => route('platform-admin.health')],
+            null, ['Need an answer' => $counts['open'], 'Waiting for customer' => $counts['waiting'], 'Resolved or closed' => $counts['finished']],
+            ['name' => 'super-admin.operations-support.ticket-details-internal-notes', 'key' => 'id', 'label' => 'Open ticket']);
     }
 
-    // 244: Ticket Details & Internal Notes
-    public function ticketDetails($id)
+    // 244: Ticket Details & Internal Notes. These messages were written to the support team.
+    public function ticketDetails(string $id): View
     {
-        $ticket = DB::table('support_tickets')->where('id', $id)->first();
-        $messages = DB::table('support_ticket_messages')->where('ticket_id', $id)->get();
+        $ticket = DB::table('support_tickets')->leftJoin('businesses', 'businesses.id', '=', 'support_tickets.business_id')->leftJoin('users', 'users.id', '=', 'support_tickets.user_id')
+            ->where(ctype_digit($id) ? 'support_tickets.id' : 'support_tickets.public_id', $id)
+            ->first(['support_tickets.*', 'businesses.name as business_name', 'businesses.public_id as business_public_id', 'users.name as user_name', 'users.email as user_email']);
+        abort_unless($ticket, 404);
+        $messages = DB::table('support_ticket_messages')->leftJoin('users', 'users.id', '=', 'support_ticket_messages.sender_user_id')->where('support_ticket_messages.ticket_id', $ticket->id)->orderBy('support_ticket_messages.id')
+            ->get(['support_ticket_messages.id', 'support_ticket_messages.sender_user_id', 'support_ticket_messages.message', 'support_ticket_messages.is_internal', 'support_ticket_messages.created_at', 'users.name as sender_name']);
+        $files = DB::table('support_ticket_attachments')->whereIn('ticket_message_id', $messages->pluck('id'))->get(['id', 'ticket_message_id', 'original_name'])->groupBy('ticket_message_id');
 
-        return view('super-admin.operations-support.ticket-details-internal-notes', compact('ticket', 'messages'));
+        return view('super-admin.operations-support.ticket-details-internal-notes', compact('ticket', 'messages', 'files'));
     }
 
-    // 245: Support Categories & SLA View
-    public function categoriesSla()
+    public function writeToTicket(Request $request, string $id, SupportDesk $desk): RedirectResponse
     {
-        return view('super-admin.operations-support.support-categories-sla-view');
+        $data = $request->validate(['message' => ['required', 'string', 'max:10000'], 'send_as' => ['required', Rule::in(['reply', 'note'])]], ['message.required' => 'Write a message first.']);
+        $internal = $data['send_as'] === 'note';
+        $desk->write($request, $this->ticketId($id), $data['message'], $internal);
+
+        return back()->with('success', $internal ? 'Internal note saved. The customer cannot see it.' : 'Answer sent to the customer.');
     }
 
-    // 246: Notifications Broadcast
-    public function broadcast()
+    public function changeTicketStatus(Request $request, string $id, SupportDesk $desk): RedirectResponse
     {
-        return view('super-admin.operations-support.notifications-broadcast');
+        $data = $request->validate(['status' => ['required', Rule::in(array_keys(SupportDesk::STATUSES))]]);
+        $changed = $desk->changeStatus($request, $this->ticketId($id), $data['status']);
+
+        return back()->with('success', $changed ? 'Status saved.' : 'The ticket already has this status.');
+    }
+
+    public function downloadTicketFile(Request $request, int $attachment, PlatformAuditLogger $audit): StreamedResponse
+    {
+        $file = DB::table('support_ticket_attachments')->join('support_ticket_messages', 'support_ticket_messages.id', '=', 'support_ticket_attachments.ticket_message_id')->join('support_tickets', 'support_tickets.id', '=', 'support_ticket_messages.ticket_id')
+            ->where('support_ticket_attachments.id', $attachment)->first(['support_ticket_attachments.file_path', 'support_ticket_attachments.original_name', 'support_tickets.public_id']);
+        abort_unless($file && $file->file_path && Storage::disk('local')->exists($file->file_path), 404);
+        $audit->record($request, 'platform.support_ticket.file_downloaded', 'SupportTicket', $file->public_id, [], ['attachment_id' => $attachment], 'File of a customer opened');
+
+        return Storage::disk('local')->download($file->file_path, $file->original_name ?: 'file', ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store']);
+    }
+
+    private function ticketId(string $id): int
+    {
+        $ticket = DB::table('support_tickets')->where(ctype_digit($id) ? 'id' : 'public_id', $id)->value('id');
+        abort_unless($ticket, 404);
+
+        return (int) $ticket;
     }
 
     // 247: Scheduled Jobs Monitor
-    public function scheduledJobsMonitor()
+    public function scheduledJobsMonitor(): View
     {
-        $jobs = DB::table('scheduled_jobs')->get();
-        return view('super-admin.operations-support.scheduled-jobs-monitor', compact('jobs'));
+        $rows = DB::table('scheduled_jobs')->leftJoin('businesses', 'businesses.id', '=', 'scheduled_jobs.business_id')->orderByDesc('scheduled_jobs.id')
+            ->select('scheduled_jobs.id', 'scheduled_jobs.job_type', 'businesses.name as business_name', 'scheduled_jobs.scheduled_at', 'scheduled_jobs.completed_at', 'scheduled_jobs.status', 'scheduled_jobs.attempts', 'scheduled_jobs.error_message')->paginate(25)
+            ->through(function ($row) {
+                $row->error_message = $row->error_message ?: 'None';
+
+                return $this->labels($this->dates($row, ['scheduled_at', 'completed_at']), ['job_type', 'status']);
+            });
+
+        return $this->platformPage('Scheduled Jobs', 'Work planned for later, such as images, videos and training bookings.', $rows,
+            ['job_type' => 'Job', 'business_name' => 'Business', 'scheduled_at' => 'Planned for', 'completed_at' => 'Finished', 'status' => 'Status', 'attempts' => 'Tries', 'error_message' => 'Problem'], $this->links(), null,
+            ['Failed jobs' => DB::table('scheduled_jobs')->where('status', 'failed')->count()]);
     }
 
     // 248: Data Export Monitor
@@ -54,30 +115,29 @@ class OperationsSupportController extends Controller
     }
 
     // 249: Integration Connections Monitor
-    public function integrationConnectionsMonitor()
+    public function integrationConnectionsMonitor(): View
     {
-        $connections = DB::table('integration_connections')->get();
-        return view('super-admin.operations-support.integration-connections-monitor', compact('connections'));
+        $rows = DB::table('integration_connections')->leftJoin('businesses', 'businesses.id', '=', 'integration_connections.business_id')->orderByDesc('integration_connections.id')
+            ->select('integration_connections.id', 'integration_connections.provider', 'integration_connections.connection_name', 'businesses.name as business_name', 'integration_connections.status', 'integration_connections.connected_at', 'integration_connections.last_synced_at')->paginate(25)
+            ->through(fn ($row) => $this->labels($this->dates($row, ['connected_at', 'last_synced_at']), ['provider', 'status']));
+
+        return $this->platformPage('Connected Apps', 'Other apps connected by all businesses.', $rows,
+            ['provider' => 'App', 'connection_name' => 'Name', 'business_name' => 'Business', 'status' => 'Status', 'connected_at' => 'Connected on', 'last_synced_at' => 'Last synced'],
+            $this->links() + ['WhatsApp and Meta' => route('super-admin.whatsapp-meta-ops.provider-health'), 'Webhook problems' => route('super-admin.operations-support.outgoing-webhook-failures')],
+            'WhatsApp and Meta connections have their own pages.');
     }
 
-    // 250: Outgoing Webhook Failures
-    public function outgoingWebhookFailures()
+    // 250: Outgoing Webhook Failures. The address can hold a key, so only its saved name is shown.
+    public function outgoingWebhookFailures(): View
     {
-        $failures = DB::table('webhook_deliveries')->where('status', 'failed')->get();
-        return view('super-admin.operations-support.outgoing-webhook-failures', compact('failures'));
-    }
+        $rows = DB::table('webhook_deliveries')->leftJoin('webhook_endpoints', 'webhook_endpoints.id', '=', 'webhook_deliveries.webhook_endpoint_id')->leftJoin('businesses', 'businesses.id', '=', 'webhook_endpoints.business_id')
+            ->where('webhook_deliveries.status', 'failed')->orderByDesc('webhook_deliveries.id')
+            ->select('webhook_deliveries.id', 'webhook_deliveries.created_at', 'businesses.name as business_name', 'webhook_endpoints.name as endpoint_name', 'webhook_deliveries.event_type', 'webhook_deliveries.response_code', 'webhook_deliveries.attempts')->paginate(25)
+            ->through(fn ($row) => $this->dates($row, ['created_at']));
 
-    // 251: Audit Log Explorer
-    public function auditLogExplorer()
-    {
-        $logs = DB::table('audit_logs')->latest()->paginate(20);
-        return view('super-admin.operations-support.audit-log-explorer', compact('logs'));
-    }
-
-    // 252: Security Events & Suspicious Sessions
-    public function securityEvents()
-    {
-        return view('super-admin.operations-support.security-events-suspicious-sessions');
+        return $this->platformPage('Outgoing Webhook Problems', 'Events that could not be delivered to the system of a business.', $rows,
+            ['created_at' => 'Date', 'business_name' => 'Business', 'endpoint_name' => 'Webhook', 'event_type' => 'Event', 'response_code' => 'Answer code', 'attempts' => 'Tries'], $this->links(),
+            'Dhanode does not send outgoing webhooks yet.');
     }
 
     // 253: Account Deletion Queue
@@ -89,9 +149,8 @@ class OperationsSupportController extends Controller
         return view('super-admin.operations-support.account-deletion-queue', compact('requests'));
     }
 
-    // 254: System Health & Queue Dashboard
-    public function systemHealthQueueDashboard()
+    private function links(): array
     {
-        return view('super-admin.operations-support.system-health-queue-dashboard');
+        return ['Support tickets' => route('super-admin.operations-support.support-ticket-queue')];
     }
 }

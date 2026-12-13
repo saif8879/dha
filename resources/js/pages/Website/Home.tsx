@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { WebsitePricing } from '@/types/website-pricing';
 import { Head, Link } from '@inertiajs/react';
 import gsap from 'gsap';
 import {
@@ -527,7 +528,7 @@ function ThreeDWheelShowcase() {
     );
 }
 
-export default function Home() {
+export default function Home({ pricing }: { pricing: WebsitePricing }) {
     return (
         <WebsiteLayout>
             <Head title={`${brand.name} - AI Business Command Center`} />
@@ -666,7 +667,7 @@ export default function Home() {
             <RoiCalculator />
             <Stories />
             <FaqAccordion />
-            <PricingPreview />
+            <PricingPreview plans={pricing.plans} />
             <FinalCta />
         </WebsiteLayout>
     );
@@ -1738,7 +1739,7 @@ function Stories() {
 
 function RoiCalculator() {
     const [leads, setLeads] = useState(400);
-    const [dealValue, setDealValue] = useState(250);
+    const [dealValue, setDealValue] = useState(5000);
 
     const hoursSaved = Math.round((leads * 12) / 60);
     const additionalRevenue = Math.round(leads * 0.15 * dealValue);
@@ -1773,14 +1774,14 @@ function RoiCalculator() {
 
                         <div>
                             <div className="flex items-center justify-between text-sm font-bold text-slate-300">
-                                <span>Average Customer Value ($):</span>
-                                <span className="text-xl font-extrabold text-emerald-400">${dealValue}</span>
+                                <span>Average customer value (₹):</span>
+                                <span className="text-xl font-extrabold text-emerald-400">₹{dealValue.toLocaleString('en-IN')}</span>
                             </div>
                             <input
                                 type="range"
-                                min="25"
-                                max="1000"
-                                step="25"
+                                min="500"
+                                max="50000"
+                                step="500"
                                 value={dealValue}
                                 onChange={(e) => setDealValue(Number(e.target.value))}
                                 className="mt-4 h-2 w-full cursor-pointer appearance-none rounded-lg bg-slate-800 accent-emerald-400"
@@ -1801,7 +1802,7 @@ function RoiCalculator() {
                             <div className="mt-6 grid gap-6 sm:grid-cols-2">
                                 <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-5">
                                     <p className="text-xs text-slate-400 font-medium">Extra Monthly Revenue</p>
-                                    <p className="mt-2 text-3xl font-extrabold text-emerald-400">+${additionalRevenue.toLocaleString()}</p>
+                                    <p className="mt-2 text-3xl font-extrabold text-emerald-400">+₹{additionalRevenue.toLocaleString('en-IN')}</p>
                                 </div>
                                 <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-5">
                                     <p className="text-xs text-slate-400 font-medium">Team Capacity Saved</p>
@@ -1886,39 +1887,7 @@ function FaqAccordion() {
     );
 }
 
-function PricingPreview() {
-    const [isAnnual, setIsAnnual] = useState(true);
-
-    const plans = [
-        {
-            name: 'Starter',
-            monthly: '₹2,499',
-            annual: '₹1,999',
-            desc: 'For small business starting with WhatsApp CRM & AI support.',
-            features: ['1 Workspace', '1,000 AI Replies/mo', 'PDF & Doc Upload', 'Basic Lead Capture'],
-            featured: false,
-            badge: 'Basic',
-        },
-        {
-            name: 'Growth',
-            monthly: '₹6,999',
-            annual: '₹5,599',
-            desc: 'For active teams that need instant follow-up & team handover.',
-            features: ['5 Workflows', '10,000 AI Replies/mo', 'WhatsApp Broadcasts', 'Hot Lead Alerts', 'Human Handover Rules'],
-            featured: true,
-            badge: 'Most Popular',
-        },
-        {
-            name: 'Agency / Enterprise',
-            monthly: 'Custom',
-            annual: 'Custom',
-            desc: 'For multi-location brands, franchises & high volume agencies.',
-            features: ['Multi-business Admin Panel', 'Custom Message Volume', 'Dedicated Account Manager', 'Priority 24/7 SLA Support'],
-            featured: false,
-            badge: 'Enterprise',
-        },
-    ];
-
+function PricingPreview({ plans }: { plans: WebsitePricing['plans'] }) {
     return (
         <section className="relative overflow-hidden bg-slate-50 px-5 py-24 text-slate-900">
             <div className="pointer-events-none absolute inset-0">
@@ -1938,38 +1907,13 @@ function PricingPreview() {
                         Pick a plan based on message volume, team workflows, and handover rules.
                     </p>
 
-                    {/* Billing Toggle */}
-                    <div className="mx-auto mt-8 inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white p-1.5 shadow-sm backdrop-blur-xl">
-                        <button
-                            type="button"
-                            onClick={() => setIsAnnual(false)}
-                            className={`rounded-full px-5 py-2 text-xs font-extrabold transition-all ${
-                                !isAnnual
-                                    ? 'bg-[#0082fb] text-white shadow-md'
-                                    : 'text-slate-600 hover:text-slate-900'
-                            }`}
-                        >
-                            Monthly Billing
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setIsAnnual(true)}
-                            className={`rounded-full px-5 py-2 text-xs font-extrabold transition-all ${
-                                isAnnual
-                                    ? 'bg-[#0082fb] text-white shadow-md'
-                                    : 'text-slate-600 hover:text-slate-900'
-                            }`}
-                        >
-                            Annual Billing (Save 20%)
-                        </button>
-                    </div>
                 </div>
 
-                {/* 3 Pricing Cards Grid */}
+                {/* Pricing Cards Grid */}
                 <div className="mt-14 grid gap-8 grid-cols-1 md:grid-cols-3 md:items-stretch">
                     {plans.map((plan) => (
                         <article
-                            key={plan.name}
+                            key={plan.code}
                             className={`group relative flex flex-col justify-between rounded-[32px] p-8 transition-all duration-300 ${
                                 plan.featured
                                     ? 'border-2 border-[#0082fb] bg-gradient-to-b from-white via-blue-50/30 to-white shadow-[0_24px_70px_rgba(0,130,251,0.18)] md:-translate-y-3'
@@ -1983,7 +1927,7 @@ function PricingPreview() {
                                             ? 'bg-[#0082fb] text-white shadow-sm'
                                             : 'bg-slate-100 text-slate-600'
                                     }`}>
-                                        {plan.badge}
+                                        {plan.featured ? 'Most popular' : plan.name}
                                     </span>
                                 </div>
 
@@ -1991,16 +1935,14 @@ function PricingPreview() {
                                     {plan.name}
                                 </h3>
                                 <p className="mt-2 text-xs leading-relaxed text-slate-500 min-h-[36px]">
-                                    {plan.desc}
+                                    {plan.description}
                                 </p>
 
                                 <div className="mt-6 flex items-baseline gap-1 border-b border-slate-100 pb-6">
                                     <span className="text-4xl font-black tracking-tight text-slate-900">
-                                        {isAnnual ? plan.annual : plan.monthly}
+                                        {plan.price}
                                     </span>
-                                    {plan.monthly !== 'Custom' && (
-                                        <span className="text-xs font-bold text-slate-400">/month</span>
-                                    )}
+                                    <span className="text-xs font-bold text-slate-400">/{plan.interval}</span>
                                 </div>
 
                                 <ul className="mt-6 space-y-3">

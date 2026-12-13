@@ -43,7 +43,7 @@ class BrandAmbassadorController extends Controller
                     'brand_ambassadors.*',
                     'businesses.name as buyer_business_name',
                     'businesses.public_id as buyer_business_public_id',
-                    DB::raw('(SELECT COUNT(*) FROM brand_ambassador_subscriptions WHERE brand_ambassador_subscriptions.brand_ambassador_id = brand_ambassadors.id AND brand_ambassador_subscriptions.status = "active") as active_subscribers_count'),
+                    DB::raw("(SELECT COUNT(*) FROM brand_ambassador_subscriptions WHERE brand_ambassador_subscriptions.brand_ambassador_id = brand_ambassadors.id AND brand_ambassador_subscriptions.status = 'active') as active_subscribers_count"),
                 ]);
 
             if ($q !== '') {

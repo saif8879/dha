@@ -369,6 +369,9 @@ class ApiEndpointService
             if ($table === 'leads') {
                 app(\App\Services\Crm\LeadNotificationService::class)->changed($id);
             }
+            if ($table === 'support_ticket_messages') {
+                \App\Services\Support\SupportDesk::customerWrote($data['ticket_id']);
+            }
             $row = DB::table($table)->where('id', $id)->first();
 
             return ApiResponse::success($this->safe($row), $endpoint['purpose'], 201);
@@ -501,6 +504,7 @@ class ApiEndpointService
         if ($table === 'support_ticket_messages') {
             abort_unless(isset($parents['ticket_id']), 404, 'Support ticket not found.');
             $message = $request->validate(['message' => ['required', 'string', 'max:10000']])['message'];
+            abort_if(DB::table('support_tickets')->where('id', $parents['ticket_id'])->whereIn('status', \App\Services\Support\SupportDesk::FINISHED)->exists(), 422, 'This ticket is closed.');
 
             // Sender is always the logged-in user; customers can never post internal notes.
             return [

@@ -1,39 +1,33 @@
 @extends('layouts.admin')
 
 @section('content')
-<x-page-header 
-    title="RAG Vector Chunk Search Inspector" 
-    subtitle="Test semantic cosine similarity vector search queries against your pgvector database embeddings"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'AI Training' => '/admin/ai-training/ai-readiness-dashboard', 'Vector Search' => '#']"
->
-</x-page-header>
+<x-page-header
+    title="Search Approved Knowledge"
+    subtitle="See what the AI finds in your approved knowledge for a customer question"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'AI Training' => '/admin/ai-training/training-session', 'Knowledge search' => '#']"
+/>
 
-<div class="card border-0 shadow-sm rounded-3 mb-4">
-    <div class="card-body p-4">
-        <form action="#" method="GET">
-            <label class="form-label fw-semibold">Semantic Search Query</label>
-            <div class="input-group">
-                <input type="text" class="form-control form-control-lg" placeholder="e.g. What are the refund terms for monthly subscription?" value="refund terms monthly subscription">
-                <button class="btn btn-navy" type="submit"><i class="bi bi-search me-1"></i> Search Vectors</button>
-            </div>
-        </form>
+<form method="GET" class="card border-0 shadow-sm rounded-3 p-4 mb-4">
+    <label class="form-label fw-semibold" for="q">Customer question</label>
+    <div class="input-group">
+        <input id="q" type="text" name="q" maxlength="500" class="form-control" value="{{ $query }}" placeholder="For example: What is your refund policy?" required>
+        <button class="btn btn-navy" type="submit"><i class="bi bi-search me-1"></i> Search</button>
     </div>
-</div>
+</form>
 
-<div class="card border-0 shadow-sm rounded-3">
-    <div class="card-header bg-white py-3">
-        <h6 class="mb-0 fw-bold text-navy"><i class="bi bi-diagram-3 me-2"></i>Top Matching Vector Chunks (Cosine Similarity)</h6>
-    </div>
-    <div class="card-body">
-        <div class="list-group list-group-flush">
-            <div class="list-group-item px-0 py-3">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <span class="badge bg-success-subtle text-success border border-success-subtle">Similarity Score: 0.942 (Match)</span>
-                    <small class="text-muted">Source: Company_Policies_2026.pdf (Chunk #14)</small>
+@if($query !== '')
+    <div class="card border-0 shadow-sm rounded-3 p-4">
+        @forelse($results as $chunk)
+            <div class="border-bottom py-3">
+                <div class="d-flex justify-content-between gap-3 mb-2">
+                    <b>{{ $chunk->source_label }}</b>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle align-self-start">{{ round($chunk->relevance_score * 100) }}% word match</span>
                 </div>
-                <p class="mb-0 text-dark bg-light p-3 rounded-3 border small">"...Clients may request a full refund within 14 days of purchase. Monthly subscription plans can be cancelled anytime without penalty fees..."</p>
+                <p class="mb-0 small" style="white-space:pre-wrap">{{ \Illuminate\Support\Str::limit($chunk->content, 600) }}</p>
             </div>
-        </div>
+        @empty
+            <p class="text-muted mb-0">No approved knowledge matches this question. Add it in AI Training or upload a document.</p>
+        @endforelse
     </div>
-</div>
+@endif
 @endsection

@@ -5,10 +5,10 @@ namespace App\Console\Commands;
 use App\Models\User;
 use App\Notifications\InternalFollowupReminder;
 use App\Services\Crm\FollowupService;
+use App\Services\Notifications\MemberNotifier;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class SendInternalFollowupReminders extends Command
 {
@@ -35,12 +35,11 @@ class SendInternalFollowupReminders extends Command
                         $title = $overdue ? 'Follow-up overdue' : 'Upcoming follow-up';
                         $message = ucfirst($f->followup_type).' · '.trim($lead->first_name.' '.$lead->last_name).' · '.Carbon::parse($f->scheduled_at)->timezone('Asia/Kolkata')->format('d M Y, h:i A').' IST';
                         $business = DB::table('businesses')->where('id', $f->business_id)->value('public_id');
-                        DB::table('notifications')->insert(['id' => (string) Str::uuid(), 'type' => 'lead_followup_reminder',
-                            'notifiable_type' => User::class, 'notifiable_id' => (string) $user->id, 'data' => json_encode([
-                                'title' => $title, 'message' => $message, 'category' => 'lead', 'business_id' => $business,
-                                'followup_id' => $f->id, 'route' => '/leads/followups?tab=all', 'action_label' => 'Open follow-ups']),
-                            'created_at' => now(), 'updated_at' => now()]);
-                        $user->notify(new InternalFollowupReminder($title, $message));
+                        // Marked as handled also when this person switched the alert off, so it is not checked again and again.
+                        if (MemberNotifier::send($user->id, $f->business_id, 'lead_followup_reminder', ['title' => $title, 'message' => $message, 'category' => 'lead',
+                            'business_id' => $business, 'followup_id' => $f->id, 'route' => '/leads/followups?tab=all', 'action_label' => 'Open follow-ups'])) {
+                            $user->notify(new InternalFollowupReminder($title, $message));
+                        }
                         DB::table('lead_followups')->where('id', $f->id)->update(['reminder_sent_at' => now(), 'updated_at' => now()]);
                     });
                 }

@@ -4,15 +4,17 @@ namespace App\Services\Crm;
 
 use App\Models\User;
 use App\Services\Auth\RbacService;
+use App\Services\Notifications\MemberNotifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /** Internal alerts only. Never sends messages to a lead/customer. */
 class LeadNotificationService
 {
     public function changed(int $leadId, object|array|null $before = null): void
     {
+        // Every screen, API and integration reports lead changes here, so the lead rules run here too.
+        app(LeadLifecycleService::class)->sync($leadId);
         $lead = DB::table('leads')->where('id', $leadId)->whereNull('deleted_at')->first();
         if (! $lead) {
             return;
@@ -65,20 +67,10 @@ class LeadNotificationService
                     continue;
                 }
                 foreach ($events as $type => [$title, $message]) {
-                    $preference = DB::table('notification_preferences')->where('user_id', $user->id)->where('notification_type', $type)
-                        ->where(fn ($q) => $q->where('business_id', $business->id)->orWhereNull('business_id'))
-                        ->orderByRaw('business_id IS NULL')->latest('id')->first();
-                    if ($preference && $preference->in_app_enabled !== null && ! filter_var($preference->in_app_enabled, FILTER_VALIDATE_BOOLEAN)) {
-                        continue;
-                    }
-                    DB::table('notifications')->insert([
-                        'id' => (string) Str::uuid(), 'type' => $type, 'notifiable_type' => User::class, 'notifiable_id' => (string) $user->id,
-                        'data' => json_encode(['title' => $title, 'message' => $name.': '.$message,
-                            'category' => 'lead', 'lead_id' => $lead->public_id, 'resource_type' => 'lead', 'resource_id' => $lead->public_id,
-                            'business_id' => $business->public_id, 'route' => '/leads/detail/'.$lead->public_id,
-                            'action_label' => 'View lead', 'status_id' => $lead->status_id, 'temperature' => $lead->ai_temperature], JSON_UNESCAPED_UNICODE),
-                        'read_at' => null, 'created_at' => now(), 'updated_at' => now(),
-                    ]);
+                    MemberNotifier::send($user->id, $business->id, $type, ['title' => $title, 'message' => $name.': '.$message,
+                        'category' => 'lead', 'lead_id' => $lead->public_id, 'resource_type' => 'lead', 'resource_id' => $lead->public_id,
+                        'business_id' => $business->public_id, 'route' => '/leads/detail/'.$lead->public_id,
+                        'action_label' => 'View lead', 'status_id' => $lead->status_id, 'temperature' => $lead->ai_temperature]);
                 }
             }
         });

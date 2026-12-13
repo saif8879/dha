@@ -18,17 +18,18 @@ class WebRegistrationController extends Controller
 
     public function show(Request $request): View
     {
-        return view('admin.registration-onboarding.registration-start', ['pendingUser' => User::find($request->session()->get('registration_user_id'))]);
+        return view('admin.registration-onboarding.registration-start', ['pendingUser' => $this->pendingUser($request)]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:150', 'regex:/^[\pL\pM .\'-]+$/u'],
+            'name' => ['required', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'],
             'email' => ['nullable', 'email', 'max:190'],
             'mobile_country_code' => ['nullable', 'regex:/^\+[1-9][0-9]{0,3}$/'],
             'mobile' => ['nullable', 'regex:/^[0-9]{10}$/'],
-        ]);
+        ], AuthenticationController::CONTACT_MESSAGES);
+        $request->session()->forget(['registration_user_id', 'registration_taken']);
         if (blank($data['email'] ?? null) && blank($data['mobile'] ?? null)) {
             return back()->withInput()->withErrors(['contact' => 'Enter an email address or mobile number.']);
         }
@@ -38,7 +39,7 @@ class WebRegistrationController extends Controller
         $existing = User::query()->when($email, fn ($q) => $q->where('email', $email))
             ->when($mobile, fn ($q) => $email ? $q->orWhere(fn ($qq) => $qq->where('mobile_country_code', $data['mobile_country_code'] ?? '+91')->where('mobile', $mobile)) : $q->where('mobile_country_code', $data['mobile_country_code'] ?? '+91')->where('mobile', $mobile))->first();
         if ($existing && $existing->status !== 'pending') {
-            return back()->withInput()->withErrors(['email' => 'This account is already registered. Please sign in.']);
+            return $this->startForTakenContact($existing, $mobile ? 'mobile' : 'email', (string) ($mobile ?: $email), $request);
         }
         $countryCode = $data['mobile_country_code'] ?? '+91';
         if ($existing) {
@@ -72,9 +73,41 @@ class WebRegistrationController extends Controller
         return redirect()->route('admin.registration-onboarding.verify-email-and-mobile')->with('status', $mobile ? 'Verification code sent to your mobile number.' : 'Verification code sent to your email address.')->with('debug_registration_otps', array_filter($debug));
     }
 
+    /**
+     * SECURITY: these details already have an account. Only a person who controls the contact learns that,
+     * after entering the code. registration_user_id is never set here, so the onboarding steps stay closed.
+     */
+    private function startForTakenContact(User $existing, string $channel, string $destination, Request $request): RedirectResponse
+    {
+        $debug = null;
+        try {
+            $debug = $this->auth->requestOtp($existing, $channel, $destination, 'registration', $request)['debug_otp'];
+        } catch (\RuntimeException $e) {
+            return back()->withInput()->withErrors(['contact' => $e->getMessage()]);
+        }
+        $request->session()->put('registration_taken', ['user_id' => $existing->id, 'channel' => $channel, 'destination' => $destination]);
+
+        return redirect()->route('admin.registration-onboarding.verify-email-and-mobile')
+            ->with('status', $channel === 'mobile' ? 'Verification code sent to your mobile number.' : 'Verification code sent to your email address.')
+            ->with('debug_registration_otps', array_filter([$channel => $debug]));
+    }
+
+    /** The person being verified. For a taken contact this is only a stand-in that shows the typed contact. */
+    private function pendingUser(Request $request): ?User
+    {
+        if ($taken = $request->session()->get('registration_taken')) {
+            $user = new User([$taken['channel'] => $taken['destination']]);
+            $user->id = $taken['user_id'];
+
+            return $user;
+        }
+
+        return User::find($request->session()->get('registration_user_id'));
+    }
+
     public function verifyForm(Request $request): View|RedirectResponse
     {
-        $user = User::find($request->session()->get('registration_user_id'));
+        $user = $this->pendingUser($request);
         if (! $user) {
             return redirect()->route('admin.registration-onboarding.registration-start');
         }
@@ -92,7 +125,7 @@ class WebRegistrationController extends Controller
 
     public function resendOtp(Request $request): RedirectResponse
     {
-        $user = User::find($request->session()->get('registration_user_id'));
+        $user = $this->pendingUser($request);
         if (! $user) {
             return redirect()->route('admin.registration-onboarding.registration-start')->withErrors(['contact' => 'Registration session expired.']);
         }
@@ -104,7 +137,7 @@ class WebRegistrationController extends Controller
         }
 
         try {
-            $this->auth->requestOtp($user, $data['channel'], (string) $destination, 'registration', $request);
+            $this->auth->requestOtp(User::findOrFail($user->id), $data['channel'], (string) $destination, 'registration', $request);
         } catch (\RuntimeException $e) {
             return back()->withErrors(['otp' => $e->getMessage()]);
         }
@@ -114,7 +147,7 @@ class WebRegistrationController extends Controller
 
     public function verify(Request $request): RedirectResponse
     {
-        $user = User::find($request->session()->get('registration_user_id'));
+        $user = $this->pendingUser($request);
         if (! $user) {
             return redirect()->route('admin.registration-onboarding.registration-start')->withErrors(['contact' => 'Registration session expired.']);
         }
@@ -126,6 +159,9 @@ class WebRegistrationController extends Controller
 
         if (! $verified) {
             return back()->withErrors(['otp' => 'Invalid or expired OTP code.']);
+        }
+        if ($request->session()->pull('registration_taken')) {
+            return redirect()->route('admin.authentication.login-email-or-mobile')->with('status', 'You already have a Dhanode account with these details. Please sign in.');
         }
         $user->forceFill([$data['channel'].'_verified_at' => now()])->save();
         DB::table('registration_profiles')->where('user_id', $user->id)->update(['onboarding_step' => 3, 'completed_steps' => json_encode(['contact_verification']), 'updated_at' => now()]);

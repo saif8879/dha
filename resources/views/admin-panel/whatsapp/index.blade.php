@@ -157,7 +157,7 @@
         <div class="card-val" style="color:#dc2626;">{{ number_format($stats['disconnected']) }}</div>
     </div>
     <div class="kpi-wa-card" style="border-left: 3px solid #8b5cf6;">
-        <div class="card-title">Total Messages Sent</div>
+        <div class="card-title">Total Messages</div>
         <div class="card-val" style="color:#7c3aed;">{{ number_format($stats['messages']) }}</div>
     </div>
 </div>
@@ -254,7 +254,7 @@
                 <!-- Messaging Limit -->
                 <td>
                     <span style="font-size:12px; font-weight:600; color:#334155;">
-                        {{ $acc->messaging_limit ?: 'TIER_1K' }}
+                        {{ $acc->messaging_limit ?: 'Not recorded' }}
                     </span>
                 </td>
 

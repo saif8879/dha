@@ -265,78 +265,7 @@
             </a>
         </div>
         <div class="sidebar-menu py-2">
-            <div class="nav-section">Main</div>
-            <a href="/admin/dashboard/owner-dashboard"
-                class="nav-link {{ request()->is('admin/dashboard*') ? 'active' : '' }}">
-                <i class="bi bi-grid-1x2"></i> Dashboard
-            </a>
-
-            <div class="nav-section">Core Apps</div>
-            <a href="/admin/leads/lead-list" class="nav-link {{ request()->is('admin/leads*') ? 'active' : '' }}">
-                <i class="bi bi-funnel"></i> Leads CRM
-            </a>
-            <a href="{{ route('platform-admin.reports.index') }}" class="nav-link {{ request()->routeIs('platform-admin.reports.*') ? 'active' : '' }}">
-                <i class="bi bi-bar-chart-line"></i> Reports
-            </a>
-            <a href="/admin/customers/customer-list"
-                class="nav-link {{ request()->is('admin/customers*') ? 'active' : '' }}">
-                <i class="bi bi-people"></i> Customers
-            </a>
-            <a href="/admin/whatsapp/whatsapp-inbox"
-                class="nav-link {{ request()->is('admin/whatsapp/whatsapp-inbox') ? 'active' : '' }}">
-                <i class="bi bi-whatsapp"></i> WhatsApp Inbox
-            </a>
-            <a href="/admin/whatsapp/whatsapp-accounts"
-                class="nav-link {{ request()->is('admin/whatsapp/whatsapp-accounts') ? 'active' : '' }}">
-                <i class="bi bi-phone"></i> WhatsApp Accounts
-            </a>
-            <a href="{{ route('admin.whatsapp.msgking') }}"
-                class="nav-link {{ request()->is('admin/whatsapp/msgking*') ? 'active' : '' }}">
-                <i class="bi bi-megaphone"></i> Bulk WhatsApp
-            </a>
-            <a href="/admin/whatsapp/connect-whatsapp-account"
-                class="nav-link {{ request()->is('admin/whatsapp/connect-whatsapp-account') ? 'active' : '' }}">
-                <i class="bi bi-qr-code-scan"></i> Connect WhatsApp
-            </a>
-            <a href="/admin/ai-training/training-session" class="nav-link {{ request()->is('admin/ai-training/training-session') ? 'active' : '' }}"><i class="bi bi-robot"></i> AI Training</a>
-            <a href="/admin/ai-training/training-questions" class="nav-link {{ request()->is('admin/ai-training/training-questions') ? 'active' : '' }}"><i class="bi bi-chat-square-text"></i> Business Q&amp;A</a>
-            <a href="/admin/ai-training/ai-provider-settings" class="nav-link {{ request()->is('admin/ai-training/ai-provider-settings') ? 'active' : '' }}"><i class="bi bi-cpu"></i> AI Model Setup</a>
-            <a href="/admin/ai-content/product-catalog" class="nav-link {{ request()->is('admin/ai-content/product-catalog') ? 'active' : '' }}"><i class="bi bi-box-seam"></i> Product Catalog</a>
-            <a href="/admin/ai-content/brand-ambassadors" class="nav-link {{ request()->is('admin/ai-content/brand-ambassadors') ? 'active' : '' }}"><i class="bi bi-person-bounding-box"></i> Brand Ambassadors</a>
-            <a href="/admin/ai-content/image-generation" class="nav-link {{ request()->is('admin/ai-content/image-generation') ? 'active' : '' }}"><i class="bi bi-image"></i> AI Image Generator</a>
-            <a href="/admin/ai-content/video-generation" class="nav-link {{ request()->is('admin/ai-content/video-generation') ? 'active' : '' }}"><i class="bi bi-camera-video"></i> AI Video Generator</a>
-            <a href="/admin/ai-content/motion-studio" class="nav-link {{ request()->is('admin/ai-content/motion-studio') ? 'active' : '' }}"><i class="bi bi-film"></i> AI Motion Studio</a>
-            <a href="/admin/ai-content/generated-assets" class="nav-link {{ request()->is('admin/ai-content/generated-assets') ? 'active' : '' }}"><i class="bi bi-collection"></i> AI Library</a>
-            <a href="/admin/ai-content/content-projects" class="nav-link {{ request()->is('admin/ai-content/content-projects') ? 'active' : '' }}"><i class="bi bi-magic"></i> AI Content Studio</a>
-            <a href="/admin/meta-ads/campaign-list"
-                class="nav-link {{ request()->is('admin/meta-ads*') ? 'active' : '' }}">
-                <i class="bi bi-meta"></i> Meta Ads
-            </a>
-
-            <div class="nav-section">Management</div>
-            @if(app(\App\Services\Auth\RbacService::class)->allows($webPermissionCodes ?? [], 'voice.view'))
-                <a href="{{ route('admin.voice-calling') }}" class="nav-link {{ request()->routeIs('admin.voice-calling') ? 'active' : '' }}"><i class="bi bi-telephone-outbound"></i> Voice Calling</a>
-            @endif
-            <a href="/admin/business-setup/business-profile"
-                class="nav-link {{ request()->is('admin/business-setup*') ? 'active' : '' }}">
-                <i class="bi bi-building"></i> Business Profile
-            </a>
-            <a href="/admin/branches/branch-list"
-                class="nav-link {{ request()->is('admin/branches*') ? 'active' : '' }}">
-                <i class="bi bi-diagram-3"></i> Branches
-            </a>
-            <a href="/admin/team-access/employee-list"
-                class="nav-link {{ request()->is('admin/team-access*') ? 'active' : '' }}">
-                <i class="bi bi-shield-lock"></i> Team & Access
-            </a>
-            <a href="/admin/billing-credits/current-plan"
-                class="nav-link {{ request()->is('admin/billing-credits*') ? 'active' : '' }}">
-                <i class="bi bi-credit-card"></i> Billing & Credits
-            </a>
-            <a href="/admin/integrations-system/integration-connections"
-                class="nav-link {{ request()->is('admin/integrations-system*') ? 'active' : '' }}">
-                <i class="bi bi-gear"></i> System Settings
-            </a>
+            @include('layouts.partials.business-menu')
         </div>
     </aside>
 
@@ -384,10 +313,19 @@
                         </li>
                         <li><a class="dropdown-item" href="/admin/business-setup/business-switcher"><i
                                     class="bi bi-arrow-repeat me-1"></i> Business Switcher</a></li>
+                        @if($webIsBusinessOwner ?? false)
+                        <li><a class="dropdown-item" href="{{ route('admin.business-setup.create-business') }}"><i
+                                    class="bi bi-plus-circle me-1"></i> Register another business</a></li>
+                        @endif
                         <li><a class="dropdown-item" href="/admin/branches/branch-switcher"><i
                                     class="bi bi-diagram-2 me-1"></i> Branch Switcher</a></li>
                     </ul>
                 </div>
+
+                <a href="{{ route('admin.integrations-system.notifications') }}" class="btn btn-sm btn-light border position-relative" aria-label="Notifications{{ ($webUnreadNotificationCount ?? 0) > 0 ? ', '.$webUnreadNotificationCount.' unread' : '' }}">
+                    <i class="bi bi-bell"></i>
+                    @if(($webUnreadNotificationCount ?? 0) > 0)<span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">{{ $webUnreadNotificationCount > 99 ? '99+' : $webUnreadNotificationCount }}</span>@endif
+                </a>
 
                 <div class="dropdown">
                     <button class="btn btn-sm p-0 rounded-circle border border-2 border-emerald" type="button"
@@ -406,7 +344,7 @@
                         <li><a class="dropdown-item" href="/admin/authentication/session-device-management"><i
                                     class="bi bi-laptop me-2"></i> Sessions & Devices</a></li>
                         <li><a class="dropdown-item" href="/admin/authentication/notification-preferences"><i
-                                    class="bi bi-bell me-2"></i> Notifications @if(($webUnreadNotificationCount ?? 0) > 0)<span class="badge bg-danger ms-2">{{ $webUnreadNotificationCount }}</span>@endif</a></li>
+                                    class="bi bi-bell me-2"></i> Notification Settings</a></li>
                         <li><a class="dropdown-item" href="{{ route('admin.authentication.display-preferences') }}"><i class="bi bi-translate me-2"></i> Language & Layout</a></li>
                         <li><a class="dropdown-item" href="{{ route('admin.integrations-system.privacy-data-controls') }}"><i class="bi bi-shield-check me-2"></i> Privacy & My Data</a></li>
                         <li>
@@ -435,99 +373,27 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas"></button>
             </div>
             <div class="offcanvas-body p-0 sidebar-menu">
-                @if(app(\App\Services\Auth\RbacService::class)->allows($webPermissionCodes ?? [], 'voice.view'))
-                    <a href="{{ route('admin.voice-calling') }}" class="nav-link {{ request()->routeIs('admin.voice-calling') ? 'active' : '' }}"><i class="bi bi-telephone-outbound"></i> Voice Calling</a>
-                @endif
                 <div class="py-2">
-                    <div class="nav-section">Main</div>
-                    <a href="/admin/dashboard/owner-dashboard"
-                        class="nav-link {{ request()->is('admin/dashboard*') ? 'active' : '' }}">
-                        <i class="bi bi-grid-1x2"></i> Dashboard
-                    </a>
-
-                    <div class="nav-section">Core Apps</div>
-                    <a href="/admin/leads/lead-list"
-                        class="nav-link {{ request()->is('admin/leads*') ? 'active' : '' }}">
-                        <i class="bi bi-funnel"></i> Leads CRM
-                    </a>
-                    <a href="/admin/customers/customer-list"
-                        class="nav-link {{ request()->is('admin/customers*') ? 'active' : '' }}">
-                        <i class="bi bi-people"></i> Customers
-                    </a>
-                    <a href="/admin/whatsapp/whatsapp-inbox"
-                        class="nav-link {{ request()->is('admin/whatsapp/whatsapp-inbox') ? 'active' : '' }}">
-                        <i class="bi bi-whatsapp"></i> WhatsApp Inbox
-                    </a>
-                    <a href="/admin/whatsapp/whatsapp-accounts"
-                        class="nav-link {{ request()->is('admin/whatsapp/whatsapp-accounts') ? 'active' : '' }}">
-                        <i class="bi bi-phone"></i> WhatsApp Accounts
-                    </a>
-                    <a href="{{ route('admin.whatsapp.msgking') }}"
-                        class="nav-link {{ request()->is('admin/whatsapp/msgking*') ? 'active' : '' }}">
-                        <i class="bi bi-megaphone"></i> Bulk WhatsApp
-                    </a>
-                    <a href="/admin/whatsapp/connect-whatsapp-account"
-                        class="nav-link {{ request()->is('admin/whatsapp/connect-whatsapp-account') ? 'active' : '' }}">
-                        <i class="bi bi-qr-code-scan"></i> Connect WhatsApp
-                    </a>
-                    <a href="/admin/ai-training/training-session" class="nav-link {{ request()->is('admin/ai-training/training-session') ? 'active' : '' }}"><i class="bi bi-robot"></i> AI Training</a>
-                    <a href="/admin/ai-training/training-questions" class="nav-link {{ request()->is('admin/ai-training/training-questions') ? 'active' : '' }}"><i class="bi bi-chat-square-text"></i> Business Q&amp;A</a>
-                    <a href="/admin/ai-training/ai-provider-settings" class="nav-link {{ request()->is('admin/ai-training/ai-provider-settings') ? 'active' : '' }}"><i class="bi bi-cpu"></i> AI Model Setup</a>
-                    <a href="/admin/ai-content/product-catalog" class="nav-link {{ request()->is('admin/ai-content/product-catalog') ? 'active' : '' }}"><i class="bi bi-box-seam"></i> Product Catalog</a>
-            <a href="/admin/ai-content/brand-ambassadors" class="nav-link {{ request()->is('admin/ai-content/brand-ambassadors') ? 'active' : '' }}"><i class="bi bi-person-bounding-box"></i> Brand Ambassadors</a>
-            <a href="/admin/ai-content/image-generation" class="nav-link {{ request()->is('admin/ai-content/image-generation') ? 'active' : '' }}"><i class="bi bi-image"></i> AI Image Generator</a>
-                    <a href="/admin/ai-content/video-generation" class="nav-link {{ request()->is('admin/ai-content/video-generation') ? 'active' : '' }}"><i class="bi bi-camera-video"></i> AI Video Generator</a>
-                    <a href="/admin/ai-content/motion-studio" class="nav-link {{ request()->is('admin/ai-content/motion-studio') ? 'active' : '' }}"><i class="bi bi-film"></i> AI Motion Studio</a>
-                    <a href="/admin/ai-content/generated-assets" class="nav-link {{ request()->is('admin/ai-content/generated-assets') ? 'active' : '' }}"><i class="bi bi-collection"></i> AI Library</a>
-                    <a href="/admin/ai-content/content-projects" class="nav-link {{ request()->is('admin/ai-content/content-projects') ? 'active' : '' }}"><i class="bi bi-magic"></i> AI Content Studio</a>
-                    <a href="/admin/meta-ads/campaign-list"
-                        class="nav-link {{ request()->is('admin/meta-ads*') ? 'active' : '' }}">
-                        <i class="bi bi-meta"></i> Meta Ads
-                    </a>
-
-                    <div class="nav-section">Management</div>
-                    <a href="/admin/business-setup/business-profile"
-                        class="nav-link {{ request()->is('admin/business-setup*') ? 'active' : '' }}">
-                        <i class="bi bi-building"></i> Business Profile
-                    </a>
-                    <a href="/admin/branches/branch-list"
-                        class="nav-link {{ request()->is('admin/branches*') ? 'active' : '' }}">
-                        <i class="bi bi-diagram-3"></i> Branches
-                    </a>
-                    <a href="/admin/team-access/employee-list"
-                        class="nav-link {{ request()->is('admin/team-access*') ? 'active' : '' }}">
-                        <i class="bi bi-shield-lock"></i> Team & Access
-                    </a>
-                    <a href="/admin/billing-credits/current-plan"
-                        class="nav-link {{ request()->is('admin/billing-credits*') ? 'active' : '' }}">
-                        <i class="bi bi-credit-card"></i> Billing & Credits
-                    </a>
-                    <a href="/admin/integrations-system/integration-connections"
-                        class="nav-link {{ request()->is('admin/integrations-system*') ? 'active' : '' }}">
-                        <i class="bi bi-gear"></i> System Settings
-                    </a>
+                    @include('layouts.partials.business-menu')
                 </div>
             </div>
         </div>
 
         <!-- Content Body -->
         <main class="content-body">
-            @if (session('success'))
-                <div class="alert alert-success alert-dismissible fade show" role="alert">
-                    <i class="bi bi-check-circle-fill me-2"></i> {{ session('success') }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
-            @endif
-
-            @if (session('error'))
-                <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                    <i class="bi bi-exclamation-triangle-fill me-2"></i> {{ session('error') }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
-            @endif
+            @php($pageContent = $__env->yieldContent('content'))
+            @foreach (['success' => ['success', 'check-circle-fill'], 'warning' => ['warning', 'exclamation-triangle-fill'], 'error' => ['danger', 'exclamation-triangle-fill']] as $flash => [$alertStyle, $alertIcon])
+                {{-- Some pages print the message themselves. It must not appear twice. --}}
+                @if (is_string(session($flash)) && ! str_contains($pageContent, e(session($flash))))
+                    <div class="alert alert-{{ $alertStyle }} alert-dismissible fade show" role="alert">
+                        <i class="bi bi-{{ $alertIcon }} me-2"></i> {{ session($flash) }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                @endif
+            @endforeach
 
             {{ $slot ?? '' }}
-            @yield('content')
+            {!! $pageContent !!}
         </main>
     </div>
 

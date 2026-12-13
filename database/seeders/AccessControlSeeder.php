@@ -32,6 +32,7 @@ class AccessControlSeeder extends Seeder
         foreach ($roleModel->newQuery()->where('is_system',true)->whereIn('code',['business_owner','business_admin','branch_manager','sales_manager','sales_employee','support_employee','marketing_employee'])->pluck('id') as $roleId) {
             DB::table('permission_role')->insertOrIgnore(['role_id'=>$roleId,'permission_id'=>$followupPermission]);
         }
+        DB::table('permissions')->insertOrIgnore(['module' => 'AI Training', 'code' => 'ai_training.approve', 'name' => 'Approve AI Training', 'created_at' => now(), 'updated_at' => now()]);
         $permissionMatrix = [
             'branch_manager' => [
                 'analytics.view',

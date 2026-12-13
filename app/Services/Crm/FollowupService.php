@@ -174,6 +174,9 @@ class FollowupService
             DB::table('leads')->where('id', $lead->id)->lockForUpdate()->first();
             $lead = $this->lead($r, $lead->business_id, $lead->public_id);
             $this->authorize($r, $lead->business_id, true, $lead->branch_id);
+            if (app(LeadLifecycleService::class)->closed($lead)) {
+                throw ValidationException::withMessages(['scheduled_at' => 'This lead is closed, so new follow-ups cannot be scheduled.']);
+            }
             $d = $this->data($r, $lead);
             if ($d['request_key']) {
                 $existing = DB::table('lead_followups')->where('created_by', $r->user()->id)->where('request_key', $d['request_key'])->first();
@@ -197,7 +200,7 @@ class FollowupService
     public function change(Request $r, int $business, int $id): object
     {
         $this->authorize($r, $business, true);
-        $d = $r->validate(['action' => 'required|in:done,reschedule', 'result_note' => 'required|string|max:2000']);
+        $d = $r->validate(['action' => 'required|in:done,reschedule,cancel', 'result_note' => 'required|string|max:2000']);
         if (trim($d['result_note']) === '') {
             throw ValidationException::withMessages(['result_note' => 'Enter a short result or reason.']);
         }
@@ -213,12 +216,15 @@ class FollowupService
             if ($f->status === 'rescheduled' && $d['action'] === 'reschedule') {
                 return DB::table('lead_followups')->where('rescheduled_from_id', $id)->firstOrFail();
             }
+            if ($f->status === 'cancelled' && $d['action'] === 'cancel') {
+                return $f;
+            }
             abort_unless(in_array($f->status, self::OPEN), 409, 'This follow-up has already been closed. Refresh the list.');
-            $update = ['status' => $d['action'] === 'done' ? 'completed' : 'rescheduled', 'result_note' => trim($d['result_note']), 'updated_at' => now(),
+            $update = ['status' => ['done' => 'completed', 'cancel' => 'cancelled', 'reschedule' => 'rescheduled'][$d['action']], 'result_note' => trim($d['result_note']), 'updated_at' => now(),
                 'auto_reply_enabled' => false, 'auto_reply_status' => $f->auto_reply_enabled ? 'cancelled' : $f->auto_reply_status];
             if ($d['action'] === 'done') {
                 $update['completed_at'] = now();
-            } else {
+            } elseif ($d['action'] === 'reschedule') {
                 $update['rescheduled_at'] = now();
             }
             $newId = null;

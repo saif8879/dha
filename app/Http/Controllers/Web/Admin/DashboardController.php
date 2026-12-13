@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Web\Admin;
 
+use App\Models\AiGeneration;
 use App\Http\Controllers\Controller;
+use App\Services\Support\SupportDesk;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
@@ -35,14 +37,15 @@ class DashboardController extends Controller
             'credits' => $safe('Credit totals', fn () => (int) DB::table('credit_wallets')->sum('balance')),
             'credits_wallets' => $safe('Credit wallets count', fn () => DB::table('credit_wallets')->count()),
             'credits_consumed' => $safe('Credits consumed', fn () => (int) DB::table('credit_wallets')->sum('lifetime_consumed')),
-            'ai_requests' => $safe('AI request totals', fn () => DB::table('ai_generations')->count()),
-            'ai_completed' => $safe('AI completed count', fn () => DB::table('ai_generations')->where('status', 'completed')->count()),
-            'ai_cost_minor' => $safe('AI cost totals', fn () => (int) (DB::table('ai_generation_audits')->sum('provider_cost_minor') ?: DB::table('ai_generations')->sum('provider_cost_minor'))),
-            'ai_tokens' => $safe('AI tokens total', fn () => (int) DB::table('ai_generation_audits')->sum('total_tokens')),
+            'ai_requests' => $safe('AI request totals', fn () => AiGeneration::platformTotals()['requests']),
+            'ai_completed' => $safe('AI completed count', fn () => AiGeneration::platformTotals()['completed']),
+            'ai_cost_minor' => $safe('AI cost totals', fn () => AiGeneration::platformTotals()['cost_minor']),
+            'ai_tokens' => $safe('AI tokens total', fn () => AiGeneration::platformTotals()['tokens']),
             'orders' => $safe('Order totals', fn () => DB::table('orders')->count()),
             'paid_orders' => $safe('Paid order totals', fn () => DB::table('orders')->where('status', 'paid')->count()),
             'orders_revenue_minor' => $safe('Orders revenue total', fn () => (int) DB::table('orders')->where('status', 'paid')->sum('total_minor')),
             'plans' => $safe('Plans total', fn () => DB::table('plans')->count()),
+            'support' => $safe('Support tickets', fn () => SupportDesk::counts(), ['open' => 0, 'waiting' => 0]),
             'active_plans' => $safe('Active plans total', fn () => DB::table('plans')->where('is_active', true)->count()),
         ];
         $metrics['conversion_coverage'] = $metrics['businesses'] > 0 ? round($metrics['leads'] / $metrics['businesses'], 1) : 0;

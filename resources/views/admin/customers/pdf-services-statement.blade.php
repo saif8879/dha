@@ -33,14 +33,14 @@
         }
         .brand-title {
             font-size: 22px;
-            font-weight: 800;
+            font-weight: bold;
             color: #082b54;
             margin: 0;
             line-height: 1.1;
         }
         .receipt-title {
             font-size: 18px;
-            font-weight: 800;
+            font-weight: bold;
             color: #082b54;
             text-transform: uppercase;
         }
@@ -67,7 +67,7 @@
         .total-row {
             background: #f1f5f9;
             border-top: 2px solid #082b54;
-            font-weight: 800;
+            font-weight: bold;
             color: #082b54;
         }
         .footer-note {
@@ -84,9 +84,9 @@
     <table class="header-table">
         <tr>
             <td style="width: 60%;">
-                <div class="brand-title">{{ $business->name ?? 'Dhanode AI Customer Portal' }}</div>
+                <div class="brand-title">{{ $business->name ?? '' }}</div>
                 <div class="text-muted" style="margin-top: 4px; font-size: 10px;">
-                    Email: {{ $business->email ?? 'support@dhanode.com' }} | Statement Generated: {{ date('d M Y') }}
+                    @if(filled($business->email ?? null))Email: {{ $business->email }} | @endif Statement Generated: {{ date('d M Y') }}
                 </div>
             </td>
             <td style="width: 40%;" class="text-right">
@@ -115,13 +115,13 @@
                 <tr>
                     <td class="font-monospace" style="font-size: 10px;">{{ $svc->service_reference ?? 'INV-'.$svc->id }}</td>
                     <td><strong>{{ $svc->service_name }}</strong></td>
-                    <td class="text-center">{{ \Carbon\Carbon::parse($svc->started_at ?? now())->format('d M Y') }}</td>
+                    <td class="text-center">{{ \Carbon\Carbon::parse($svc->started_at ?? $svc->created_at)->format('d M Y') }}</td>
                     <td class="text-center"><span style="color: #15803d; font-weight: 700;">{{ ucfirst($svc->status ?? 'Paid') }}</span></td>
                     <td class="text-right font-bold">₹{{ number_format(($svc->amount_minor ?: 0) / 100, 2) }}</td>
                 </tr>
             @endforeach
             <tr class="total-row">
-                <td colspan="4" class="text-right" style="padding: 10px 12px;">Total Lifetime Investment:</td>
+                <td colspan="4" class="text-right" style="padding: 10px 12px;">Total:</td>
                 <td class="text-right" style="padding: 10px 12px;">₹{{ number_format($totalAmount, 2) }}</td>
             </tr>
         </tbody>
@@ -132,7 +132,7 @@
     </div>
 
     <div class="footer-note">
-        Dhanode Multi-Tenant Business Operating Platform &copy; {{ date('Y') }} All Rights Reserved.
+        Created with Dhanode
     </div>
 </body>
 </html>

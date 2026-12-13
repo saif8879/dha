@@ -3,7 +3,7 @@
 @section('content')
 <x-page-header 
     title="Service & Purchase History" 
-    subtitle="Audit log of completed services, active plan subscriptions, and past billing invoices for {{ $customer->first_name ?? 'Customer' }} {{ $customer->last_name ?? '' }}"
+    subtitle="Services saved for {{ $customer->first_name ?? 'Customer' }} {{ $customer->last_name ?? '' }}"
     :breadcrumbs="[
         'Dashboard' => '/admin/dashboard/owner-dashboard', 
         'Customers' => '/admin/customers/customer-list', 
@@ -30,9 +30,9 @@
                 <thead class="table-light">
                     <tr>
                         <th class="ps-4">Invoice / Ref ID</th>
-                        <th>Service Package</th>
-                        <th>Date Purchased</th>
-                        <th>Amount Paid</th>
+                        <th>Service</th>
+                        <th>Date</th>
+                        <th>Amount</th>
                         <th>Status</th>
                         <th class="text-end pe-4">Receipt</th>
                     </tr>
@@ -47,18 +47,15 @@
                             </td>
                             <td>
                                 <div class="fw-semibold text-navy">{{ $svc->service_name }}</div>
-                                <small class="text-muted">Enterprise Tier Activation</small>
                             </td>
                             <td>
-                                <span class="text-dark">{{ \Carbon\Carbon::parse($svc->started_at ?? now())->format('d M Y') }}</span>
+                                <span class="text-dark">{{ \Carbon\Carbon::parse($svc->started_at ?? $svc->created_at)->format('d M Y') }}</span>
                             </td>
                             <td>
-                                <span class="fw-bold text-success">₹{{ number_format(($svc->amount_minor ?: 0) / 100) }}</span>
+                                <span class="fw-bold text-success">₹{{ number_format(($svc->amount_minor ?: 0) / 100, 2) }}</span>
                             </td>
                             <td>
-                                <span class="badge bg-success-subtle text-success border border-success-subtle">
-                                    <i class="bi bi-check-circle me-1"></i> {{ ucfirst($svc->status ?? 'Paid') }}
-                                </span>
+                                <x-status-badge :status="$svc->status" />
                             </td>
                             <td class="text-end pe-4">
                                 <a href="{{ route('admin.customers.services.pdf', $svc->id) }}" target="_blank" class="btn btn-sm btn-outline-navy px-3" title="Download Official PDF Receipt">

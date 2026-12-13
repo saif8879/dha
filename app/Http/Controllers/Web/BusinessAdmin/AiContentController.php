@@ -3,7 +3,10 @@
 namespace App\Http\Controllers\Web\BusinessAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Services\AI\BrandKitService;
+use App\Services\WebParity\BusinessRecordsService;
 use App\Services\WebParity\WorkspaceReportService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class AiContentController extends Controller
@@ -47,17 +50,40 @@ class AiContentController extends Controller
     // 119: Brand Kits
     public function brandKits()
     {
-        $businessId = (int) session('active_business_id');
-        abort_unless($businessId, 403, 'Select a business first.');
-        $kits = DB::table('brand_kits')->where('business_id', $businessId)->get();
-
-        return view('admin.ai-content.brand-kits', compact('kits'));
+        return app(BusinessRecordsService::class)->brandKits($this->businessId());
     }
 
     // 120: Create / Edit Brand Kit
-    public function createBrandKit()
+    public function createBrandKit(BrandKitService $kits, ?string $kit = null)
     {
-        return view('admin.ai-content.create-edit-brand-kit');
+        $businessId = $this->businessId();
+        $saved = $kit === null ? null : $kits->find($businessId, $kit);
+        $isDefault = $saved ? (string) $saved->is_default === '1' : ! DB::table('brand_kits')->where('business_id', $businessId)->where('is_default', '1')->exists();
+
+        return view('admin.ai-content.create-edit-brand-kit', ['kit' => $saved, 'rulesText' => $kits->rulesText($saved), 'isDefault' => $isDefault]);
+    }
+
+    public function storeBrandKit(Request $request, BrandKitService $kits)
+    {
+        $kits->save($request, $this->businessId(), null);
+
+        return redirect()->route('admin.ai-content.brand-kits')->with('success', 'Brand kit saved.');
+    }
+
+    public function updateBrandKit(Request $request, BrandKitService $kits, string $kit)
+    {
+        $businessId = $this->businessId();
+        $kits->save($request, $businessId, $kits->find($businessId, $kit));
+
+        return redirect()->route('admin.ai-content.brand-kits')->with('success', 'Brand kit saved.');
+    }
+
+    private function businessId(): int
+    {
+        $businessId = (int) session('active_business_id');
+        abort_unless($businessId, 403, 'Select a business first.');
+
+        return $businessId;
     }
 
     // 121: Image Generation

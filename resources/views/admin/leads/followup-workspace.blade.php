@@ -11,7 +11,9 @@
 <div class="col-6 col-lg-3"><a class="card card-custom p-3 text-decoration-none {{ $tab===$key?'border-primary':'' }}" href="{{ request()->fullUrlWithQuery(['tab'=>$key,'page'=>1]) }}"><span class="{{ $key==='overdue'?'text-danger':'text-primary' }} fs-4 fw-bold">{{ $counts[$key] }}</span><span class="text-dark">{{ $label }}</span></a></div>
 @endforeach
 </div>
-@if($lead && $can_schedule)
+@if($lead_closed)
+<div class="alert alert-secondary"><i class="bi bi-lock me-1"></i>This lead is closed, so new follow-ups cannot be scheduled. Its history is below.</div>
+@elseif($lead && $can_schedule)
 <div class="card card-custom p-3 mb-3">
 <h5 class="mb-1">Schedule Follow-up</h5><p class="text-muted">{{ trim($lead->first_name.' '.$lead->last_name) }}</p>
 <form method="POST" action="{{ route('admin.leads.followups.store',$lead->public_id) }}" class="row g-3">@csrf
@@ -27,21 +29,21 @@
 <div class="d-flex justify-content-between mb-2"><h5 class="mb-0">{{ ucfirst($tab) }} follow-ups</h5>@if($lead)<a href="{{ route('admin.leads.follow-up-calendar') }}">All my follow-ups</a>@endif</div>
 @forelse($items as $f)
 <div class="card card-custom p-3 mb-2">
-<div class="d-flex justify-content-between gap-2"><h6 class="mb-1">{{ ucfirst($f->followup_type) }} · {{ $f->lead_name }}</h6><span class="badge {{ $f->display_status==='overdue'?'bg-danger':($f->status==='completed'?'bg-success':'bg-primary') }}">{{ ucfirst($f->display_status) }}</span></div>
+<div class="d-flex justify-content-between gap-2"><h6 class="mb-1">{{ ucfirst($f->followup_type) }} · {{ $f->lead_name }}</h6><span class="badge {{ $f->display_status==='overdue'?'bg-danger':($f->status==='completed'?'bg-success':($f->status==='cancelled'?'bg-secondary':'bg-primary')) }}">{{ ucfirst($f->display_status) }}</span></div>
 <div class="small text-muted">{{ \Carbon\Carbon::parse($f->scheduled_at)->timezone('Asia/Kolkata')->format('d M Y, h:i A') }} IST · {{ $f->assigned_name }}</div>
 @if($f->notes)<p class="mt-2 mb-1">{{ $f->notes }}</p>@endif
 @if($f->result_note)<p class="mb-1"><strong>Result:</strong> {{ $f->result_note }}</p>@endif
 @if($f->rescheduled_from_id)<div class="small text-muted">Rescheduled from follow-up #{{ $f->rescheduled_from_id }}. Previous schedule preserved.</div>@endif
 @if($f->completed_at)<div class="small text-success">Completed {{ \Carbon\Carbon::parse($f->completed_at)->timezone('Asia/Kolkata')->format('d M Y, h:i A') }} IST</div>@endif
 @if($f->can_act)
-<details class="mt-2"><summary class="text-primary fw-semibold">Done or Reschedule</summary>
+<details class="mt-2"><summary class="text-primary fw-semibold">Done, reschedule or cancel</summary>
 <form method="POST" action="{{ route('admin.leads.followups.update',$f->id) }}" class="row g-2 mt-1">@csrf
-<div class="col-md-6"><label class="form-label small">Short result / reschedule reason</label><input name="result_note" class="form-control" required maxlength="2000" placeholder="Interested; send quotation"></div>
+<div class="col-md-6"><label class="form-label small">Short result or reason</label><input name="result_note" class="form-control" required maxlength="2000" placeholder="Interested; send quotation"></div>
 <div class="col-md-4"><label class="form-label small">New date and time (only for reschedule)</label><input name="scheduled_at" type="datetime-local" class="form-control"></div>
-<div class="col-12 d-flex gap-2"><button class="btn btn-primary btn-sm" name="action" value="done">Mark done</button><button class="btn btn-outline-primary btn-sm" name="action" value="reschedule">Reschedule</button></div>
+<div class="col-12 d-flex gap-2"><button class="btn btn-primary btn-sm" name="action" value="done">Mark done</button><button class="btn btn-outline-primary btn-sm" name="action" value="reschedule">Reschedule</button><button class="btn btn-outline-danger btn-sm" name="action" value="cancel">Cancel follow-up</button></div>
 </form></details>
 @endif
 </div>
-@empty<div class="card card-custom p-4 text-center text-muted">No {{ $tab }} follow-ups. Schedule your next action from a lead.</div>@endforelse
+@empty<div class="card card-custom p-4 text-center text-muted">{{ ['today' => 'No follow-ups are due today.', 'upcoming' => 'No upcoming follow-ups.', 'overdue' => 'No overdue follow-ups.', 'history' => 'No completed or cancelled follow-ups yet.'][$tab] ?? 'No follow-ups yet.' }}{{ $lead ? '' : ' Schedule your next action from a lead.' }}</div>@endforelse
 {{ $items->links() }}
 @endsection

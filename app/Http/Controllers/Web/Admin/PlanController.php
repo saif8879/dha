@@ -3,9 +3,13 @@
 namespace App\Http\Controllers\Web\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\Platform\PlatformAuditLogger;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class PlanController extends Controller
@@ -42,7 +46,7 @@ class PlanController extends Controller
                 ->select([
                     'plans.*',
                     DB::raw('(SELECT COUNT(*) FROM plan_features WHERE plan_features.plan_id = plans.id) as features_count'),
-                    DB::raw('(SELECT COUNT(*) FROM subscriptions WHERE subscriptions.plan_id = plans.id AND (subscriptions.status = "active" OR subscriptions.status = "trialing")) as active_subscribers_count'),
+                    DB::raw("(SELECT COUNT(*) FROM subscriptions WHERE subscriptions.plan_id = plans.id AND subscriptions.status IN ('active', 'trialing')) as active_subscribers_count"),
                     DB::raw('(SELECT COUNT(*) FROM orders WHERE orders.plan_id = plans.id) as orders_count'),
                 ]);
 
@@ -161,8 +165,52 @@ class PlanController extends Controller
             ->limit(20)
             ->get();
 
+        $allFeatures = DB::table('features')->orderBy('id')->get();
+
         return view('admin-panel.plans.show', compact(
-            'plan', 'planFeatures', 'subscriptions', 'orders'
+            'plan', 'planFeatures', 'subscriptions', 'orders', 'allFeatures'
         ));
+    }
+
+    /** Changes the price, texts and features of a plan. The website, the business panel and the app read the same rows. */
+    public function update(Request $request, PlatformAuditLogger $audit, string $plan): RedirectResponse
+    {
+        $row = DB::table('plans')->where('public_id', $plan)->first();
+        abort_unless($row, 404);
+        $d = $request->validate([
+            'name' => 'required|string|max:100', 'description' => 'nullable|string|max:255', 'price' => 'required|numeric|min:0|max:10000000|decimal:0,2',
+            'trial_days' => 'required|integer|min:0|max:365', 'is_active' => 'required|boolean', 'is_featured' => 'required|boolean',
+            'features' => 'nullable|array', 'features.*.enabled' => 'nullable|boolean', 'features.*.limit' => 'nullable|integer|min:0|max:1000000000',
+            'new_feature' => ['nullable', 'string', 'max:100', Rule::unique('features', 'name')], 'reason' => 'required|string|min:10|max:500',
+        ]);
+        DB::transaction(function () use ($request, $audit, $row, $d): void {
+            $snapshot = fn (): array => [
+                'plan' => (array) DB::table('plans')->where('id', $row->id)->first(['name', 'description', 'price_minor', 'trial_days', 'is_active', 'is_featured']),
+                'features' => DB::table('plan_features')->join('features', 'features.id', '=', 'plan_features.feature_id')->where('plan_id', $row->id)->orderBy('features.id')->get(['features.code', 'is_enabled', 'limit_value'])->toArray(),
+            ];
+            $before = $snapshot();
+            DB::table('plans')->where('id', $row->id)->update([
+                'name' => $d['name'], 'description' => $d['description'] ?? null, 'price_minor' => (int) round($d['price'] * 100), 'trial_days' => $d['trial_days'],
+                'is_active' => $d['is_active'] ? '1' : '0', 'is_featured' => $d['is_featured'] ? '1' : '0', 'updated_at' => now(),
+            ]);
+            $choices = $d['features'] ?? [];
+            if (filled($d['new_feature'] ?? null)) {
+                $id = DB::table('features')->insertGetId(['code' => Str::limit(Str::slug($d['new_feature'], '_'), 80, '').'_'.Str::lower(Str::random(5)), 'name' => $d['new_feature'], 'feature_type' => 'boolean', 'unit' => null, 'description' => null, 'created_at' => now(), 'updated_at' => now()]);
+                $choices[$id] = ['enabled' => true, 'limit' => null];
+            }
+            foreach (DB::table('features')->whereIn('id', array_keys($choices))->pluck('id') as $featureId) {
+                $enabled = ! empty($choices[$featureId]['enabled']);
+                $values = ['is_enabled' => $enabled ? '1' : '0', 'limit_value' => $choices[$featureId]['limit'] ?? null];
+                $own = DB::table('plan_features')->where('plan_id', $row->id)->where('feature_id', $featureId);
+                if ($own->exists()) {
+                    $own->update($values);
+                } elseif ($enabled) {
+                    DB::table('plan_features')->insert($values + ['plan_id' => $row->id, 'feature_id' => $featureId, 'config' => null]);
+                }
+            }
+            $audit->record($request, 'platform.plan.updated', 'Plan', $row->public_id, $before, $snapshot(), $d['reason']);
+        });
+
+        return back()->with('success', 'Plan saved. The website, the business panel and the app now show these values.');
     }
 }

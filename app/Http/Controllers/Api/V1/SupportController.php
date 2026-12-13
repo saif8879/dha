@@ -84,15 +84,26 @@ class SupportController extends Controller
             ->first();
         abort_unless($ticket, 404, 'Support ticket not found');
 
+        $withZone = function (object $row): object {
+            foreach (get_object_vars($row) as $field => $value) {
+                if ($value && str_ends_with($field, '_at')) {
+                    $row->{$field} = now()->parse($value)->utc()->toIso8601String();
+                }
+            }
+
+            return $row;
+        };
+
         return ApiResponse::success([
-            'ticket' => $ticket,
+            'ticket' => $withZone($ticket),
             'messages' => DB::table('support_ticket_messages')
                 ->where('ticket_id', $ticket->id)
                 ->when($request->user()->platform_role !== 'super_admin', fn ($query) => $query->where(function ($q) {
                     $q->whereNull('is_internal')->orWhereIn('is_internal', ['0', 'false']);
                 }))
                 ->orderBy('id')
-                ->get()->map(function ($message) use ($ticket) {
+                ->get()->map(function ($message) use ($ticket, $withZone) {
+                    $withZone($message);
                     $message->attachments = DB::table('support_ticket_attachments')->where('ticket_message_id', $message->id)
                         ->get()->map(fn ($attachment) => \App\Services\Support\TicketSubmissionService::attachmentResource($attachment, $ticket->public_id));
                     return $message;

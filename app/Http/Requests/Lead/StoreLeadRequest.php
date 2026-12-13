@@ -17,7 +17,8 @@ class StoreLeadRequest extends FormRequest
             $mobile !== ''
             && $countryDigits !== ''
             && str_starts_with($mobile, $countryDigits)
-            && strlen($mobile) - strlen($countryDigits) >= 7
+            // A 10-digit Indian number may itself start with 91, so the code is cut only when a full number is left.
+            && strlen($mobile) - strlen($countryDigits) >= ($countryDigits === '91' ? 10 : 7)
         ) {
             $mobile = substr($mobile, strlen($countryDigits));
         }

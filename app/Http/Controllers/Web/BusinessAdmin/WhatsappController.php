@@ -399,17 +399,14 @@ class WhatsappController extends Controller
     {
         // SECURITY FIX: this page loaded ANY business's chat by its number in the URL.
         // The helper below only finds a conversation of the active business (and branch).
-        $chat = $this->conversation($id);
-        $conversation = DB::table('whatsapp_conversations')->where('id', $chat->id)->first();
-        $messages = DB::table('whatsapp_messages')->where('conversation_id', $chat->id)->get();
-
-        return view('admin.whatsapp.conversation-details', compact('conversation', 'messages'));
+        // The inbox already shows the whole chat, with replies, assignment and the AI switch.
+        return redirect()->route('admin.whatsapp.whatsapp-inbox', ['conversation' => $this->conversation($id)->public_id]);
     }
 
-    // 057: Message Composer
+    // 057: Message Composer. Bulk WhatsApp has the form that really sends a message to a number.
     public function composer()
     {
-        return view('admin.whatsapp.message-composer');
+        return redirect()->route('admin.whatsapp.msgking', ['tab' => 'send']);
     }
 
     // 058: Media & Attachments
@@ -428,22 +425,29 @@ class WhatsappController extends Controller
             'reportMetrics' => ['Total templates' => (clone $base)->count(), 'Approved' => (clone $base)->whereRaw('LOWER(status) = ?', ['approved'])->count(), 'Pending review' => (clone $base)->whereRaw('LOWER(status) = ?', ['pending'])->count(), 'Rejected' => (clone $base)->whereRaw('LOWER(status) = ?', ['rejected'])->count()],
             'reportRows' => $base->latest('id')->paginate(20), 'reportColumns' => ['name' => 'Template', 'category' => 'Category', 'language_code' => 'Language', 'status' => 'Provider status', 'last_synced_at' => 'Last synced'],
             'reportLinks' => ['Bulk WhatsApp' => route('admin.whatsapp.msgking')],
-            'reportNote' => 'Statuses are the latest provider statuses saved in Dhanode, not a claim of a fresh provider sync.']);
+            'reportNote' => 'Templates cannot be created here yet. The status shown is the last one saved in Dhanode; it is not checked with Meta when you open the page.']);
     }
 
-    // 060: Create / Edit Template
+    // 060: Create / Edit Template. Nothing sends a template to Meta yet; the list explains that.
     public function createTemplate()
     {
-        return view('admin.whatsapp.create-edit-template');
+        return redirect()->route('admin.whatsapp.template-list');
     }
 
     // 061: Template Approval Status
     public function templateApprovalStatus()
     {
-        $businessId = $this->businessId();
-        $templates = DB::table('whatsapp_templates')->where('business_id', $businessId)->get();
+        $templates = DB::table('whatsapp_templates')->where('business_id', $this->businessId())->whereIn('whatsapp_account_id', $this->reportAccounts()->select('id'))
+            ->select('id', 'name', 'category', 'language_code', 'status', 'rejection_reason', 'last_synced_at')->latest('id')->paginate(20);
+        $templates->through(function ($template) {
+            $template->rejection_reason = $template->rejection_reason ?: 'None';
 
-        return view('admin.whatsapp.template-approval-status', compact('templates'));
+            return $template;
+        });
+
+        return view('admin.live-records', ['reportTitle' => 'Template Approval', 'reportSubtitle' => 'What Meta decided about your WhatsApp templates.', 'reportRows' => $templates,
+            'reportColumns' => ['name' => 'Template', 'category' => 'Category', 'language_code' => 'Language', 'status' => 'Meta status', 'rejection_reason' => 'Reason for rejection', 'last_synced_at' => 'Last updated'],
+            'reportNote' => 'This is the last status saved in Dhanode. It is not checked with Meta when you open the page.']);
     }
 
     // 062: Human Takeover & Assignment
@@ -486,10 +490,7 @@ class WhatsappController extends Controller
     // 064: WhatsApp Automation Rules
     public function automationRules()
     {
-        $businessId = $this->businessId();
-        $rules = DB::table('whatsapp_automation_rules')->where('business_id', $businessId)->get();
-
-        return view('admin.whatsapp.whatsapp-automation-rules', compact('rules'));
+        return app(\App\Services\WebParity\ConnectionRecordsService::class)->automationRules($this->businessId());
     }
 
     private function businessId(): int

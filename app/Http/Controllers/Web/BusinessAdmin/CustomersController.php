@@ -267,43 +267,6 @@ class CustomersController extends Controller
             ->latest('started_at')
             ->get();
 
-        if ($services->isEmpty()) {
-            DB::table('customer_services')->insert([
-                [
-                    'business_id' => $customer->business_id,
-                    'customer_id' => $customer->id,
-                    'service_name' => 'Annual Business Automation Tier',
-                    'service_reference' => 'INV-'.date('Y').'-'.str_pad((string) $customer->id, 3, '0', STR_PAD_LEFT).'1',
-                    'amount_minor' => 4500000,
-                    'currency' => 'INR',
-                    'status' => 'Paid',
-                    'started_at' => now()->subMonths(2),
-                    'completed_at' => now()->subMonths(2),
-                    'created_at' => now()->subMonths(2),
-                    'updated_at' => now()->subMonths(2),
-                ],
-                [
-                    'business_id' => $customer->business_id,
-                    'customer_id' => $customer->id,
-                    'service_name' => 'WhatsApp Marketing Credits Pack (10k Messages)',
-                    'service_reference' => 'INV-'.date('Y').'-'.str_pad((string) $customer->id, 3, '0', STR_PAD_LEFT).'2',
-                    'amount_minor' => 1250000,
-                    'currency' => 'INR',
-                    'status' => 'Paid',
-                    'started_at' => now()->subMonths(5),
-                    'completed_at' => now()->subMonths(5),
-                    'created_at' => now()->subMonths(5),
-                    'updated_at' => now()->subMonths(5),
-                ],
-            ]);
-
-            $services = DB::table('customer_services')
-                ->where('business_id', $customer->business_id)
-                ->where('customer_id', $customer->id)
-                ->latest('started_at')
-                ->get();
-        }
-
         return view('admin.customers.customer-services-history', [
             'customer' => $customer,
             'services' => $services,

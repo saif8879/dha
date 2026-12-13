@@ -138,6 +138,7 @@ Route::put('/businesses/{business}/leads/{lead}', [LeadController::class, 'updat
 Route::delete('/businesses/{business}/leads/{lead}', [LeadController::class, 'deleteBusinessesLeads'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.070');
 Route::get('/businesses/{business}/leads/{lead}/activities', [LeadActivityController::class, 'getBusinessesLeadsActivities'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.071');
 Route::post('/businesses/{business}/leads/{lead}/remarks', [LeadActivityController::class, 'createBusinessesLeadsRemarks'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.072');
+Route::post('/businesses/{business}/leads/{lead}/call-summaries', [LeadActivityController::class, 'createBusinessesLeadsCallSummaries'])->middleware(['auth:sanctum', 'tenant', 'throttle:30,1']);
 Route::put('/businesses/{business}/leads/{lead}/remarks/{remark}', [LeadActivityController::class, 'updateBusinessesLeadsRemarks'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.073');
 Route::post('/businesses/{business}/leads/{lead}/assign', [LeadAssignmentController::class, 'createBusinessesLeadsAssign'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.074');
 Route::get('/businesses/{business}/leads/{lead}/eligible-employees', [LeadAssignmentController::class, 'getBusinessesLeadsEligibleEmployees'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.075');

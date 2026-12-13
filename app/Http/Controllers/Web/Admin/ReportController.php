@@ -24,7 +24,7 @@ class ReportController extends Controller
         $activeLeads = (clone $baseQuery)->whereNull('leads.converted_at')->whereNull('leads.lost_at')->count();
         $lostLeads = (clone $baseQuery)->whereNotNull('leads.lost_at')->count();
         $overallConversionRate = $totalLeads > 0 ? round(($convertedLeads / $totalLeads) * 100, 1) : 0;
-        $hotLeads = (clone $baseQuery)->where('leads.ai_temperature', 'HOT')->count();
+        $hotLeads = (clone $baseQuery)->whereRaw("LOWER(leads.ai_temperature) = 'hot'")->count();
         $recent7DayLeads = (clone $baseQuery)->where('leads.created_at', '>=', Carbon::now()->subDays(7))->count();
 
         $stageCount = Schema::hasTable('lead_pipeline_stages') ? DB::table('lead_pipeline_stages')->count() : 0;
@@ -95,7 +95,7 @@ class ReportController extends Controller
         $activeLeads = (clone $baseQuery)->whereNull('leads.converted_at')->whereNull('leads.lost_at')->count();
         $overallConversionRate = $totalLeads > 0 ? round(($convertedLeads / $totalLeads) * 100, 1) : 0;
         $overallLostRate = $totalLeads > 0 ? round(($lostLeads / $totalLeads) * 100, 1) : 0;
-        $hotLeads = (clone $baseQuery)->where('leads.ai_temperature', 'HOT')->count();
+        $hotLeads = (clone $baseQuery)->whereRaw("LOWER(leads.ai_temperature) = 'hot'")->count();
 
         $rawSource = (clone $baseQuery)
             ->leftJoin('lead_sources', 'lead_sources.id', '=', 'leads.source_id')
@@ -106,9 +106,9 @@ class ReportController extends Controller
                 COUNT(CASE WHEN leads.converted_at IS NOT NULL THEN 1 END) as converted_leads,
                 COUNT(CASE WHEN leads.lost_at IS NOT NULL THEN 1 END) as lost_leads,
                 COUNT(CASE WHEN leads.converted_at IS NULL AND leads.lost_at IS NULL THEN 1 END) as active_leads,
-                COUNT(CASE WHEN leads.ai_temperature = 'HOT' THEN 1 END) as hot_leads,
-                COUNT(CASE WHEN leads.priority = 'HIGH' THEN 1 END) as high_priority_count,
-                COUNT(CASE WHEN leads.priority = 'MEDIUM' THEN 1 END) as med_priority_count,
+                COUNT(CASE WHEN LOWER(leads.ai_temperature) = 'hot' THEN 1 END) as hot_leads,
+                COUNT(CASE WHEN leads.priority IN ('HIGH', 'CRITICAL') THEN 1 END) as high_priority_count,
+                COUNT(CASE WHEN leads.priority IN ('NORMAL', 'MEDIUM') THEN 1 END) as med_priority_count,
                 COUNT(CASE WHEN leads.priority = 'LOW' THEN 1 END) as low_priority_count,
                 COUNT(DISTINCT leads.business_id) as business_count,
                 MIN(leads.created_at) as first_lead_at,
@@ -412,6 +412,45 @@ class ReportController extends Controller
     }
 
     /**
+     * AI lead quality: leads and wins per AI temperature, and the open hot leads that need action.
+     */
+    public function leadQuality(Request $request)
+    {
+        $period = trim((string) $request->query('period', 'all_time'));
+        $businessId = $request->query('business_id');
+        $dates = $this->resolveDateRange($period, $request->query('date_from'), $request->query('date_to'));
+        $businesses = DB::table('businesses')->whereNull('deleted_at')->orderBy('name')->get(['id', 'public_id', 'name']);
+        $baseQuery = DB::table('leads')->whereNull('leads.deleted_at')
+            ->when($businessId && $businessId !== 'all', fn ($q) => $q->where('leads.business_id', (int) $businessId))
+            ->when($dates['start'], fn ($q, $start) => $q->where('leads.created_at', '>=', $start))
+            ->when($dates['end'], fn ($q, $end) => $q->where('leads.created_at', '<=', $end));
+        $totalLeads = (clone $baseQuery)->count();
+        $rows = (clone $baseQuery)->selectRaw("
+                LOWER(COALESCE(leads.ai_temperature, '')) as temperature,
+                COUNT(*) as total,
+                AVG(CASE WHEN leads.ai_score > 0 THEN leads.ai_score ELSE leads.final_score END) as score,
+                COUNT(CASE WHEN leads.converted_at IS NOT NULL THEN 1 END) as won,
+                COUNT(CASE WHEN leads.converted_at IS NULL AND leads.lost_at IS NOT NULL THEN 1 END) as lost
+            ")->groupByRaw("LOWER(COALESCE(leads.ai_temperature, ''))")->get()->keyBy('temperature');
+        $temperatures = collect(['hot' => 'Hot', 'warm' => 'Warm', 'cold' => 'Cold', '' => 'Not rated yet'])->map(function ($label, $key) use ($rows, $totalLeads) {
+            $row = $rows->get($key);
+            $total = (int) ($row->total ?? 0);
+
+            return (object) [
+                'label' => $label, 'total' => $total, 'won' => (int) ($row->won ?? 0), 'lost' => (int) ($row->lost ?? 0),
+                'score' => round((float) ($row->score ?? 0), 1), 'share' => $totalLeads ? round($total / $totalLeads * 100, 1) : 0,
+                'rate' => $total ? round((int) $row->won / $total * 100, 1) : 0,
+            ];
+        });
+        $hotLeads = (clone $baseQuery)->join('businesses', 'businesses.id', '=', 'leads.business_id')->leftJoin('users', 'users.id', '=', 'leads.assigned_to')
+            ->whereRaw("LOWER(leads.ai_temperature) = 'hot'")->whereNull('leads.converted_at')->whereNull('leads.lost_at')
+            ->select(['leads.public_id', 'leads.first_name', 'leads.last_name', 'leads.created_at', 'businesses.name as business_name', 'users.name as assignee'])
+            ->selectRaw('CASE WHEN leads.ai_score > 0 THEN leads.ai_score ELSE leads.final_score END as score')->orderByDesc('score')->limit(25)->get();
+
+        return view('admin-panel.reports.lead-quality', compact('period', 'businessId', 'businesses', 'totalLeads', 'temperatures', 'hotLeads'));
+    }
+
+    /**
      * Export report data as CSV file.
      */
     public function export(Request $request): StreamedResponse
@@ -446,7 +485,7 @@ class ReportController extends Controller
                 COUNT(CASE WHEN leads.converted_at IS NOT NULL THEN 1 END) as converted_leads,
                 COUNT(CASE WHEN leads.lost_at IS NOT NULL THEN 1 END) as lost_leads,
                 COUNT(CASE WHEN leads.converted_at IS NULL AND leads.lost_at IS NULL THEN 1 END) as active_leads,
-                COUNT(CASE WHEN leads.ai_temperature = 'HOT' THEN 1 END) as hot_leads,
+                COUNT(CASE WHEN LOWER(leads.ai_temperature) = 'hot' THEN 1 END) as hot_leads,
                 COUNT(DISTINCT leads.business_id) as business_count
             ")
             ->groupBy('source_name', 'source_code')

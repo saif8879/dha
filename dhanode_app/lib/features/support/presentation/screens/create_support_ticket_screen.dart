@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/network/api_client.dart';
@@ -436,6 +437,11 @@ class _CreateSupportTicketScreenState extends State<CreateSupportTicketScreen> {
             '${(_submitted!['attachments'] as List? ?? []).length} attachments saved with your ticket.'),
         const SizedBox(height: 24),
         FilledButton(
+            onPressed: () => context.pushReplacement(
+                '/support/tickets/${Uri.encodeComponent('${_submitted!['public_id']}')}'),
+            child: const Text('Open ticket')),
+        const SizedBox(height: 8),
+        OutlinedButton(
             onPressed: () {
               setState(() {
                 _submitted = null;

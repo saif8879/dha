@@ -11,8 +11,6 @@ class SupportTicketMessage extends Model
 
     protected $table = 'support_ticket_messages';
 
-    public $timestamps = false;
-
     protected $fillable = [
         'ticket_id',
         'sender_user_id',

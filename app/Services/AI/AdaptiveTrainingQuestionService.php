@@ -36,7 +36,34 @@ class AdaptiveTrainingQuestionService
 
     private const MANDATORY_TOPIC_COUNT = 8;
 
+    private const TOPIC_NAMES = [
+        'business_info' => ['About the business', 'What the business does and how customers should know it'],
+        'offerings' => ['Products and services', 'What customers can buy or book'],
+        'pricing_taxes' => ['Prices and taxes', 'Prices, quotes, taxes and invoices'],
+        'policies' => ['Policies', 'Refund, cancellation, replacement and warranty'],
+        'coverage_delivery' => ['Service areas and delivery', 'Where you serve, delivery charges and limits'],
+        'hours_holidays' => ['Working hours and holidays', 'Timings, response time, weekly offs and holidays'],
+        'service_product_details' => ['Product and service details', 'Process, requirements and limitations'],
+        'customer_journey' => ['Booking and support', 'How customers enquire, book, pay and get help'],
+        'branch_differences' => ['Differences between branches', 'Prices, services or timings that change by branch'],
+        'frequent_questions' => ['Frequent questions', 'Other questions customers ask often'],
+        'additional_information' => ['Other information', 'Anything else the AI may tell customers'],
+    ];
+
     public function __construct(private readonly AiProviderManager $providers) {}
+
+    /** @return array<string, array{name: string, description: string, required: bool}> */
+    public static function topicList(): array
+    {
+        $required = array_slice(array_keys(self::TOPICS), 0, self::MANDATORY_TOPIC_COUNT);
+
+        return collect(self::TOPIC_NAMES)->map(fn (array $topic, string $code) => ['name' => $topic[0], 'description' => $topic[1], 'required' => in_array($code, $required, true)])->all();
+    }
+
+    public static function topicOf(?TrainingQuestion $question): ?string
+    {
+        return self::normalizedTopic(data_get($question?->options, 'topic'));
+    }
 
     public function translatePending(BusinessTrainingSession $session): ?TrainingQuestion
     {
@@ -84,7 +111,7 @@ class AdaptiveTrainingQuestionService
             ->each->delete();
         $generated = $generated->filter(fn ($question) => $question->exists)->values();
         $generated->each(function ($question) {
-            $topicIndex = array_search($this->normalizedTopic(data_get($question->options, 'topic')), array_keys(self::TOPICS), true);
+            $topicIndex = array_search(self::normalizedTopic(data_get($question->options, 'topic')), array_keys(self::TOPICS), true);
             if ($topicIndex !== false) {
                 $required = $topicIndex < self::MANDATORY_TOPIC_COUNT;
                 if ((bool) $question->is_required !== $required) {
@@ -96,7 +123,7 @@ class AdaptiveTrainingQuestionService
         if ($unanswered) {
             return $this->response($unanswered, false, $generated);
         }
-        $generatedTopics = $generated->map(fn ($q) => $this->normalizedTopic(data_get($q->options, 'topic')))->filter()->all();
+        $generatedTopics = $generated->map(fn ($q) => self::normalizedTopic(data_get($q->options, 'topic')))->filter()->all();
         $topicCode = collect(array_keys(self::TOPICS))->first(fn ($code) => ! in_array($code, $generatedTopics, true));
         if (! $topicCode) {
             return ['complete' => true, 'question' => null, 'training_credits' => (int) $generated->sum(fn ($q) => data_get($q->options, 'credits_charged', 0))];
@@ -113,7 +140,7 @@ class AdaptiveTrainingQuestionService
             ?: $user->loadMissing('preferredLanguage')->preferredLanguage?->name
             ?: $session->business->defaultLanguage?->name ?: 'English';
         $required = $topicIndex < self::MANDATORY_TOPIC_COUNT;
-        $system = "You are conducting a practical business-training chat for a customer support assistant. Generate exactly ONE factual question grounded in the supplied business and selected-branch context. Ask for missing or unclear operational facts, not facts already present in context or previous answers. If a branch is selected, explicitly make the question about that branch and its customer experience; never ask the user to describe all branches. Never ask about sales targets, lead qualification, conversion strategy, marketing, upselling, internal revenue, or hypothetical strategy. Current topic: {$topic} This topic is ".($required ? 'MANDATORY' : 'OPTIONAL').". Keep it concise and easy for a business owner or branch manager to answer. Write question and help_text in {$language}, matching the app language; use clear standard English only when the language is English. Return JSON only with keys question and help_text.";
+        $system = "You are conducting a practical business-training chat for a customer support assistant. Generate exactly ONE factual question grounded in the supplied business and selected-branch context. Ask for missing or unclear operational facts, not facts already present in context or previous answers. Work out the line of business from the business name, description, website and products first; the category is only a rough label and can be wrong. If it does not fit them, ignore the category. Never mention an industry, service type or example (for instance hotels, clinics or shops) that the context does not support; when the line of business is unclear, ask in neutral words. If a branch is selected, explicitly make the question about that branch and its customer experience; never ask the user to describe all branches. Never ask about sales targets, lead qualification, conversion strategy, marketing, upselling, internal revenue, or hypothetical strategy. Current topic: {$topic} This topic is ".($required ? 'MANDATORY' : 'OPTIONAL').". Keep it concise and easy for a business owner or branch manager to answer. Write question and help_text in {$language}, matching the app language; use clear standard English only when the language is English. Return JSON only with keys question and help_text.";
         $messages = [['role' => 'user', 'content' => $context."\n\nAnswers already provided in this training:\n".($history ?: 'None yet')]];
         $generation = AiGeneration::create([
             'public_id' => (string) Str::ulid(), 'business_id' => $session->business_id,
@@ -243,7 +270,7 @@ class AdaptiveTrainingQuestionService
             ->where($branch ? 'branch_id' : 'business_id', $branch?->id ?: $business->id)->first();
 
         return "TENANT BUSINESS: {$business->name}\nDhanode is only the software platform; never treat it as this business.\n"
-            .'Category: '.($business->category?->name ?: 'Not configured')."\n"
+            .'Category label (may be inaccurate): '.($business->category?->name ?: 'Not configured')."\n"
             .'Business description: '.($business->description ?: 'Not configured')."\n"
             .'Website: '.($business->website_url ?: 'Not configured')."\n"
             .'Scope: '.($branch ? "Selected branch only: {$branch->name}" : 'Whole business')."\n"
@@ -283,7 +310,7 @@ class AdaptiveTrainingQuestionService
         return [$question, $help];
     }
 
-    private function normalizedTopic(?string $topic): ?string
+    private static function normalizedTopic(?string $topic): ?string
     {
         return match ($topic) {
             'services' => 'offerings',

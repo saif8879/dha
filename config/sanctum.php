@@ -18,12 +18,14 @@ return [
     |
     */
 
-    'stateful' => explode(',', env('SANCTUM_STATEFUL_DOMAINS', sprintf(
+    // The web pages call /api/v1 from their own address, so a request whose page host equals the request
+    // host must always use the session. Without this, opening the site on www.dhanode.com while APP_URL is
+    // dhanode.com made every AI content and voice calling call return "Unauthenticated".
+    'stateful' => array_values(array_unique(array_filter(array_map('trim', explode(',', env('SANCTUM_STATEFUL_DOMAINS', sprintf(
         '%s%s',
         'localhost,localhost:3000,127.0.0.1,127.0.0.1:8000,::1,',
         Sanctum::currentApplicationUrlWithPort(),
-        // Sanctum::currentRequestHost(),
-    ))),
+    )).Sanctum::currentRequestHost()))))),
 
     /*
     |--------------------------------------------------------------------------

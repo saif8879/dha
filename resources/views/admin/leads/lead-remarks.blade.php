@@ -1,54 +1,37 @@
 @extends('layouts.admin')
 
 @section('content')
-<x-page-header 
-    title="Internal Team Remarks & Notes" 
-    subtitle="Add notes, customer feedback comments, and internal updates for this lead"
+<x-page-header
+    title="Lead Remarks"
+    :subtitle="'Internal notes about '.trim($lead->first_name.' '.$lead->last_name)"
     :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Leads' => '/admin/leads/lead-list', 'Remarks' => '#']"
 >
     <x-slot:actions>
-        <a href="/admin/leads/lead-list" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to Directory</a>
+        <a href="{{ route('admin.leads.lead-details', $lead->id) }}" class="btn btn-outline-primary btn-sm">Open lead</a>
     </x-slot:actions>
 </x-page-header>
 
-<div class="card border-0 shadow-sm rounded-3 mb-4">
-    <div class="card-body p-4">
-        <form action="#" method="POST">
-            @csrf
-            <label class="form-label fw-semibold">Add Internal Remark / Note</label>
-            <textarea class="form-control mb-3" rows="3" placeholder="Type internal notes regarding phone conversation, requirements, or client feedback..." required></textarea>
-            <div class="d-flex justify-content-between align-items-center">
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="flagImportant">
-                    <label class="form-check-label text-muted" for="flagImportant">Flag as Important Note</label>
-                </div>
-                <button type="submit" class="btn btn-navy btn-sm"><i class="bi bi-chat-left-text me-1"></i> Post Remark</button>
-            </div>
-        </form>
-    </div>
-</div>
+@if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
 
-<div class="card border-0 shadow-sm rounded-3">
-    <div class="card-header bg-white py-3">
-        <h6 class="mb-0 fw-bold text-navy"><i class="bi bi-journal-text me-2"></i>Previous Remarks History</h6>
+<form method="POST" action="{{ route('admin.leads.remarks.store', $lead->id) }}" class="card card-custom p-4 mb-4">
+    @csrf
+    <label class="form-label fw-semibold" for="remarkText">New remark</label>
+    <textarea id="remarkText" name="remark" rows="3" maxlength="5000" required class="form-control @error('remark') is-invalid @enderror">{{ old('remark') }}</textarea>
+    @error('remark')<div class="invalid-feedback">{{ $message }}</div>@enderror
+    <div class="d-flex justify-content-between align-items-center mt-3">
+        <label><input type="checkbox" name="is_pinned" value="1" @checked(old('is_pinned'))> Pin remark</label>
+        <button class="btn btn-navy btn-sm">Save remark</button>
     </div>
-    <div class="card-body">
-        <div class="list-group list-group-flush">
-            <div class="list-group-item px-0 py-3">
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                    <span class="fw-semibold text-navy"><i class="bi bi-person-circle me-1"></i> Amit Sharma (Sales Executive)</span>
-                    <small class="text-muted">Today, 2:45 PM</small>
-                </div>
-                <p class="mb-0 text-secondary">Client requested a follow-up call tomorrow at 11 AM to discuss custom plan options for 5 branch locations.</p>
-            </div>
-            <div class="list-group-item px-0 py-3">
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                    <span class="fw-semibold text-navy"><i class="bi bi-person-circle me-1"></i> Priya Patel (Branch Manager)</span>
-                    <small class="text-muted">Yesterday, 5:12 PM</small>
-                </div>
-                <p class="mb-0 text-secondary">Initial demo completed over Google Meet. Prospect expressed strong interest in WhatsApp automation feature.</p>
-            </div>
+</form>
+
+<div class="card card-custom p-4">
+    @forelse($remarks as $remark)
+        <div class="border rounded p-3 mb-2">
+            <div style="white-space: pre-line">{{ $remark->remark }}</div>
+            <div class="small text-muted">{{ $remark->author_name ?: 'Former member' }} · {{ \Carbon\Carbon::parse($remark->created_at)->timezone('Asia/Kolkata')->format('d M Y, h:i A') }} IST{{ $remark->is_pinned ? ' · Pinned' : '' }}</div>
         </div>
-    </div>
+    @empty
+        <p class="text-muted mb-0">No remarks yet.</p>
+    @endforelse
 </div>
 @endsection

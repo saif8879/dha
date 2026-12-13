@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web\Admin;
 
+use App\Models\AiGeneration;
 use App\Http\Controllers\Controller;
 use App\Services\Platform\PlatformAuditLogger;
 use Illuminate\Http\Request;
@@ -65,14 +66,7 @@ class OperationsController extends Controller
         ->paginate(30)
         ->withQueryString();
 
-        $summary = [
-            'requests' => DB::table('ai_generation_audits')->count(),
-            'tokens' => (int) DB::table('ai_generation_audits')->sum('total_tokens'),
-            'cost_minor' => (int) DB::table('ai_generation_audits')->sum('provider_cost_minor'),
-            'credits' => (int) DB::table('ai_generation_audits')->sum('credits_charged'),
-            'completed' => DB::table('ai_generation_audits')->where('status', 'completed')->count(),
-            'failed' => DB::table('ai_generation_audits')->where('status', 'failed')->count(),
-        ];
+        $summary = AiGeneration::platformTotals();
 
         return view('admin-panel.operations.ai', compact('audits', 'summary', 'q', 'status', 'type'));
     }

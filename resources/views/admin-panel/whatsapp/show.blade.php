@@ -172,15 +172,15 @@
             </tr>
             <tr>
                 <th>Quality Rating:</th>
-                <td><span class="badge active">{{ $account->quality_rating ?: 'GREEN / HIGH' }}</span></td>
+                <td>@if($account->quality_rating)<span class="badge active">{{ $account->quality_rating }}</span>@else Not recorded @endif</td>
             </tr>
             <tr>
                 <th>Messaging Limit:</th>
-                <td><b>{{ $account->messaging_limit ?: 'TIER_1K' }}</b></td>
+                <td><b>{{ $account->messaging_limit ?: 'Not recorded' }}</b></td>
             </tr>
             <tr>
                 <th>Token Status:</th>
-                <td>{{ $account->token_expires_at ? 'Expires ' . \Carbon\Carbon::parse($account->token_expires_at)->format('d M Y') : 'Permanent System Token' }}</td>
+                <td>{{ $account->token_expires_at ? 'Expires ' . \Carbon\Carbon::parse($account->token_expires_at)->format('d M Y') : 'No end date saved' }}</td>
             </tr>
         </table>
     </div>

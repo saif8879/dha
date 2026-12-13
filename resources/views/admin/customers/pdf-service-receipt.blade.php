@@ -52,7 +52,7 @@
         }
         .brand-title {
             font-size: 22px;
-            font-weight: 800;
+            font-weight: bold;
             color: #082b54;
             margin: 0;
             line-height: 1.1;
@@ -67,7 +67,7 @@
         }
         .receipt-title {
             font-size: 18px;
-            font-weight: 800;
+            font-weight: bold;
             color: #082b54;
             text-transform: uppercase;
             letter-spacing: 0.5px;
@@ -79,7 +79,7 @@
             color: #15803d;
             border: 1px solid #86efac;
             font-size: 10px;
-            font-weight: 800;
+            font-weight: bold;
             letter-spacing: 1px;
             padding: 3px 10px;
             border-radius: 4px;
@@ -138,7 +138,7 @@
             background: #f1f5f9;
             border-top: 2px solid #082b54;
             font-size: 13px;
-            font-weight: 800;
+            font-weight: bold;
             color: #082b54;
         }
 
@@ -166,14 +166,13 @@
     <table class="header-table">
         <tr>
             <td style="width: 55%;">
-                <div class="brand-title">{{ $business->name ?? 'Dhanode AI Customer Portal' }}</div>
-                <div class="brand-subtitle">Automated Business Operations & CRM</div>
+                <div class="brand-title">{{ $business->name ?? '' }}</div>
                 <div class="text-muted" style="margin-top: 5px; font-size: 10px;">
                     @if(!empty($businessAddress))
                         {{ $businessAddress->line1 ?? '' }}{{ !empty($businessAddress->city_name) ? ', ' . $businessAddress->city_name : '' }}
                         {{ !empty($businessAddress->postal_code) ? ' - ' . $businessAddress->postal_code : '' }}<br>
                     @endif
-                    Email: {{ $business->email ?? 'support@dhanode.com' }} | Phone: {{ $business->phone ?? '+91 98765 43210' }}
+                    {{ implode(' | ', array_filter([filled($business->email ?? null) ? 'Email: '.$business->email : null, filled($business->phone ?? null) ? 'Phone: '.trim(($business->phone_country_code ?? '').' '.$business->phone) : null])) }}
                 </div>
             </td>
             <td style="width: 45%;" class="text-right">
@@ -183,7 +182,7 @@
                 </div>
                 <div style="font-size: 10.5px;">
                     <strong>Receipt Ref:</strong> {{ $service->service_reference ?? 'INV-'.date('Y').'-'.$service->id }}<br>
-                    <strong>Date:</strong> {{ \Carbon\Carbon::parse($service->started_at ?? now())->format('d M Y, h:i A') }}<br>
+                    <strong>Date:</strong> {{ \Carbon\Carbon::parse($service->started_at ?? $service->created_at)->format('d M Y, h:i A') }}<br>
                     <strong>Currency:</strong> {{ $service->currency ?? 'INR' }}
                 </div>
             </td>
@@ -202,20 +201,19 @@
                     <div class="text-muted" style="font-size: 10px;">
                         <strong>Customer ID:</strong> {{ $customer->public_id ?? 'CUST-'.$customer->id }}<br>
                         <strong>Phone:</strong> {{ $customer->mobile_country_code ?? '+91' }} {{ $customer->mobile }}<br>
-                        <strong>Email:</strong> {{ $customer->email ?: 'N/A' }}<br>
-                        <strong>Address:</strong> {{ $customer->address ?: 'On file' }}
+                        <strong>Email:</strong> {{ $customer->email ?: 'Not recorded' }}<br>
+                        <strong>Address:</strong> {{ $customer->address ?: 'Not recorded' }}
                     </div>
                 </div>
             </td>
             <td style="width: 4%;"></td>
             <td style="width: 48%;">
                 <div class="card-box">
-                    <div class="box-title">Payment & Fulfillment Details</div>
+                    <div class="box-title">Service Details</div>
                     <div class="text-muted" style="font-size: 10px;">
-                        <strong>Payment Status:</strong> {{ ucfirst($service->status ?? 'Paid') }}<br>
-                        <strong>Payment Channel:</strong> Online Razorpay / UPI Gateway<br>
-                        <strong>Fulfillment:</strong> Instant Platform Provisioning<br>
-                        <strong>Service Window:</strong> {{ \Carbon\Carbon::parse($service->started_at ?? now())->format('d M Y') }} - {{ \Carbon\Carbon::parse($service->completed_at ?? now()->addYear())->format('d M Y') }}
+                        <strong>Status:</strong> {{ ucfirst($service->status) }}<br>
+                        @if($service->started_at)<strong>Started:</strong> {{ \Carbon\Carbon::parse($service->started_at)->format('d M Y') }}<br>@endif
+                        @if($service->completed_at)<strong>Completed:</strong> {{ \Carbon\Carbon::parse($service->completed_at)->format('d M Y') }}@endif
                     </div>
                 </div>
             </td>
@@ -236,23 +234,18 @@
         <tbody>
             @php
                 $amountFloat = ($service->amount_minor ?: 0) / 100;
-                $subtotal = round($amountFloat / 1.18, 2);
-                $gst = round($amountFloat - $subtotal, 2);
             @endphp
             <tr>
                 <td class="text-center text-muted">1</td>
                 <td>
                     <strong style="color: #082b54; font-size: 11.5px;">{{ $service->service_name }}</strong>
-                    <div class="text-muted" style="font-size: 9.5px; margin-top: 3px;">
-                        Activated enterprise service package with WhatsApp API access, CRM capabilities, and business analytics.
-                    </div>
                 </td>
                 <td class="text-center font-monospace" style="font-size: 10px;">
                     {{ $service->service_reference ?? 'REF-'.$service->id }}
                 </td>
                 <td class="text-center">1</td>
                 <td class="text-right font-bold">
-                    ₹{{ number_format($subtotal, 2) }}
+                    ₹{{ number_format($amountFloat, 2) }}
                 </td>
             </tr>
         </tbody>
@@ -267,21 +260,13 @@
                     <em>{{ $amountInWords ?? 'Rupees Only' }}</em>
                 </div>
                 <div style="font-size: 10px; color: #64748b; padding-right: 20px;">
-                    * This is a system-generated electronic receipt issued under the Information Technology Act. No physical signature is required.
+                    This receipt was created by computer and has no signature.
                 </div>
             </td>
             <td style="width: 45%; vertical-align: top;">
                 <table class="summary-table" style="border: 1px solid #e2e8f0; border-radius: 6px; background: #ffffff;">
-                    <tr>
-                        <td class="text-muted" style="padding: 6px 10px;">Taxable Subtotal:</td>
-                        <td class="text-right" style="padding: 6px 10px;">₹{{ number_format($subtotal, 2) }}</td>
-                    </tr>
-                    <tr>
-                        <td class="text-muted" style="padding: 6px 10px;">Integrated GST (18%):</td>
-                        <td class="text-right" style="padding: 6px 10px;">₹{{ number_format($gst, 2) }}</td>
-                    </tr>
                     <tr class="total-row">
-                        <td style="padding: 8px 10px;">Total Amount Paid:</td>
+                        <td style="padding: 8px 10px;">Total Amount:</td>
                         <td class="text-right" style="padding: 8px 10px;">₹{{ number_format($amountFloat, 2) }}</td>
                     </tr>
                 </table>
@@ -291,8 +276,8 @@
 
     <!-- Footer -->
     <div class="footer-note">
-        Thank you for choosing {{ $business->name ?? 'Dhanode AI' }}. For billing inquiries, contact us at {{ $business->email ?? 'billing@dhanode.com' }}.<br>
-        Dhanode Multi-Tenant Business Operating Platform &copy; {{ date('Y') }} All Rights Reserved.
+        Thank you for choosing {{ $business->name ?? 'us' }}.@if(filled($business->email ?? null)) For billing questions, contact us at {{ $business->email }}.@endif<br>
+        Created with Dhanode
     </div>
 
 </body>

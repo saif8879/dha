@@ -424,7 +424,7 @@
             <div class="kpi-num" style="font-size:21px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="{{ $topVolumeSource->source_name ?? 'N/A' }}">
                 {{ $topVolumeSource->source_name ?? 'N/A' }}
             </div>
-            <div class="kpi-sub">{{ $topVolumeSource->total_leads ?? 0 }} leads ({{ $topVolumeSource->share_pct ?? 0 }}%)</div>
+            <div class="kpi-sub">{{ $topVolumeSource->total_leads ?? 0 }} {{ Str::plural('lead', $topVolumeSource->total_leads ?? 0) }} ({{ $topVolumeSource->share_pct ?? 0 }}%)</div>
         </div>
     </div>
 

@@ -110,7 +110,7 @@ class EmployeeInvitationController extends Controller
         }
 
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:150'],
+            'name' => ['required', 'string', 'max:100'],
             'mobile' => ['required', 'digits_between:8,15'],
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
         ]);

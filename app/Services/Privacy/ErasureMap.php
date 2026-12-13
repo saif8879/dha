@@ -329,6 +329,7 @@ final class ErasureMap
         'branch_user.created_by', 'branches.created_by', 'business_qa_entries.created_by', 'business_qa_entries.updated_by',
         'business_role_permission_overrides.updated_by', 'business_training_answer_audits.edited_by',
         'business_training_answers.answered_by', 'business_training_answers.approved_by', 'business_training_sessions.started_by',
+        'business_training_sessions.tested_by', 'business_training_sessions.approved_by',
         'business_user.created_by', 'catalog_products.created_by', 'catalog_products.updated_by',
         'content_projects.created_by', 'content_prompts.created_by', 'creative_collections.uploaded_by',
         'employee_availability.updated_by', 'employee_invitations.invited_by', 'employee_ratings.rated_by_user_id',

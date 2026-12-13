@@ -380,7 +380,7 @@
                 <span style="font-size:12px; font-weight:700; color:var(--muted); background:#f1f5f9; padding:2px 8px; border-radius:12px;">{{ count($planFeatures) }}</span>
             </h3>
             <div style="font-size:12px; color:var(--muted); margin-top:4px;">
-                Complete database audit of all records in the <code>plan_features</code> table associated with this plan.
+                What a business gets with this plan. Change it in the form at the bottom of this page.
             </div>
         </div>
     </div>
@@ -479,7 +479,7 @@
         <div style="text-align:center; padding:36px 20px; color:var(--muted); background:#f8fafc; border-radius:12px; border:1px dashed #cbd5e1;">
             <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="opacity:0.4; margin-bottom:8px;"><polyline points="20 6 9 17 4 12"></polyline></svg>
             <div style="font-weight:750; font-size:14px; color:var(--navy);">No Feature Quotas Configured Yet</div>
-            <div style="font-size:12px; margin-top:3px;">There are currently no rows mapped in the <code>plan_features</code> table for this plan (plan_id #{{ $plan->id }}).</div>
+            <div style="font-size:12px; margin-top:3px;">Choose the features of this plan in the form at the bottom of this page.</div>
         </div>
     @endif
 </div>
@@ -615,4 +615,36 @@
 </div>
 @endif
 
+<form class="cool-card" id="edit-plan" method="post" action="{{ route('platform-admin.plans.update', $plan->public_id) }}">
+    @csrf
+    @method('PUT')
+    <h3 class="section-title">Change this plan</h3>
+    <p class="subtitle">The website, the business panel and the mobile app read these values. Businesses that already paid keep their current period.</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:14px 0">
+        <label>Name<input class="input" style="width:100%" name="name" maxlength="100" value="{{ old('name', $plan->name) }}" required></label>
+        <label>Price ({{ $plan->currency }} per {{ $plan->billing_interval ?: 'month' }})<input class="input" style="width:100%" type="number" min="0" step="0.01" name="price" value="{{ old('price', $plan->price_minor / 100) }}" required></label>
+        <label>Trial days<input class="input" style="width:100%" type="number" min="0" max="365" name="trial_days" value="{{ old('trial_days', $plan->trial_days) }}" required></label>
+        <label>Status<select class="input" style="width:100%" name="is_active"><option value="1" @selected((bool) old('is_active', $plan->is_active))>Active</option><option value="0" @selected(! (bool) old('is_active', $plan->is_active))>Inactive</option></select></label>
+        <label>Highlighted<select class="input" style="width:100%" name="is_featured"><option value="1" @selected((bool) old('is_featured', $plan->is_featured))>Yes</option><option value="0" @selected(! (bool) old('is_featured', $plan->is_featured))>No</option></select></label>
+    </div>
+    <label>Short description<input class="input" style="width:100%" name="description" maxlength="255" value="{{ old('description', $plan->description) }}"></label>
+    <div class="table-wrap" style="margin:14px 0"><table>
+        <thead><tr><th>Feature</th><th>Included</th><th>Limit (empty = no fixed limit)</th></tr></thead>
+        <tbody>
+        @foreach($allFeatures as $feature)
+            @php $own = $planFeatures->firstWhere('feature_id', $feature->id); @endphp
+            <tr>
+                <td>{{ $feature->name }}@if($feature->unit) <small style="color:var(--muted)">({{ $feature->unit }})</small>@endif</td>
+                <td><input type="hidden" name="features[{{ $feature->id }}][enabled]" value="0"><input type="checkbox" name="features[{{ $feature->id }}][enabled]" value="1" aria-label="Include {{ $feature->name }}" @checked(old("features.{$feature->id}.enabled", $own?->is_enabled))></td>
+                <td>@if($feature->unit || $own?->limit_value !== null)<input class="input" type="number" min="0" name="features[{{ $feature->id }}][limit]" aria-label="Limit for {{ $feature->name }}" value="{{ old("features.{$feature->id}.limit", $own?->limit_value) }}">@else Not needed @endif</td>
+            </tr>
+        @endforeach
+        </tbody>
+    </table></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">
+        <label>Add a new feature (optional)<input class="input" style="width:100%" name="new_feature" maxlength="100" value="{{ old('new_feature') }}"></label>
+        <label>Reason for this change<input class="input" style="width:100%" name="reason" minlength="10" maxlength="500" value="{{ old('reason') }}" placeholder="At least 10 characters" required></label>
+    </div>
+    <button class="btn" style="margin-top:14px">Save plan</button>
+</form>
 @endsection

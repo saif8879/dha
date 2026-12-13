@@ -389,13 +389,18 @@ class SupportAndTrainingScreen extends StatelessWidget {
                         style: DhanodeTypography.headlineSmall(context)),
                     const SizedBox(height: 6),
                     Text(
-                        'Need technical help or custom WhatsApp webhook integration? Our support team responds within 2 hours.',
+                        'Need help? Send us a ticket and read our answer in My Support Tickets.',
                         style: DhanodeTypography.bodyMedium(context)),
                     const SizedBox(height: 16),
                     DhanodeButton(
                       text: 'Create Support Ticket',
                       variant: ButtonVariant.outline,
                       onPressed: () => context.push('/support/create-ticket'),
+                    ),
+                    const SizedBox(height: 12),
+                    DhanodeButton(
+                      text: 'My Support Tickets',
+                      onPressed: () => context.push('/support/tickets'),
                     ),
                   ],
                 ),

@@ -37,7 +37,7 @@
         <input type="email" value="{{ $invitation->email }}" readonly>
 
         <label>Full name</label>
-        <input name="name" value="{{ old('name', $existingUser->name ?? $invitation->name) }}" required maxlength="150">
+        <input name="name" value="{{ old('name', $existingUser->name ?? $invitation->name) }}" required maxlength="100">
 
         <label>Mobile number (+91)</label>
         <input name="mobile" value="{{ old('mobile', $existingUser->mobile ?? $invitation->mobile) }}"
