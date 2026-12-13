@@ -99,7 +99,7 @@
             <div class="crm-card-head"><h2 class="crm-card-title">Recent Pipeline Leads</h2><a href="{{ route('admin.leads.lead-list') }}" class="small text-decoration-none accent">View all <i class="bi bi-arrow-right"></i></a></div>
             <div class="crm-body pt-2"><div class="table-responsive"><table class="table lead-table align-middle mb-0"><thead><tr><th>Customer</th><th>Status</th><th>AI score</th><th>Owner</th></tr></thead><tbody>
             @forelse($recentLeads as $lead)<tr><td><div class="d-flex align-items-center gap-2"><div class="avatar-dot">{{ strtoupper(substr($lead->first_name ?: 'L',0,1)) }}</div><div><a class="fw-semibold text-dark text-decoration-none" href="{{ route('admin.leads.lead-details',$lead->id) }}">{{ trim($lead->first_name.' '.$lead->last_name) ?: 'Unnamed lead' }}</a><div class="crm-subtitle">{{ $lead->mobile ?: ($lead->email ?: 'No contact') }}</div></div></div></td><td><x-status-badge :status="$lead->status_code ?? 'new'" /></td><td><strong>{{ round((float)($lead->ai_score ?? 0)) }}</strong></td><td>{{ $lead->assignee_name ?: 'Unassigned' }}</td></tr>
-            @empty<tr><td colspan="4" class="text-center text-muted py-4">No leads in the selected scope.</td></tr>@endforelse
+            @empty<tr><td colspan="4" class="text-center text-muted py-4">No open leads right now.</td></tr>@endforelse
             </tbody></table></div></div>
         </div></div>
         <div class="col-md-6 col-xl-3"><div class="crm-card">

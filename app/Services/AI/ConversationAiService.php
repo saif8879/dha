@@ -92,7 +92,8 @@ class ConversationAiService
             $confidence = round((float) ($chunks->avg('relevance_score') ?? 0), 4);
             $cost = (int) ceil(($result->inputTokens * (int) $model->input_cost_units + $result->outputTokens * (int) $model->output_cost_units) / 1000000);
             DB::transaction(function () use ($generation, $result, $safeText, $confidence, $cost) {
-                $generation->update(['input_tokens' => $result->inputTokens, 'output_tokens' => $result->outputTokens, 'provider_cost_minor' => $cost, 'credits_charged' => max(1, (int) ceil(($result->inputTokens + $result->outputTokens) / 1000)), 'status' => 'completed', 'latency_ms' => $result->latencyMs, 'confidence_score' => $confidence, 'response_metadata' => $result->metadata]);
+                // Replies are not paid from the credit wallet, so nothing may be recorded as charged.
+                $generation->update(['input_tokens' => $result->inputTokens, 'output_tokens' => $result->outputTokens, 'provider_cost_minor' => $cost, 'credits_charged' => 0, 'status' => 'completed', 'latency_ms' => $result->latencyMs, 'confidence_score' => $confidence, 'response_metadata' => $result->metadata]);
                 AiGenerationContent::create(['ai_generation_id' => $generation->id, 'content_type' => 'text', 'content' => $safeText, 'is_encrypted' => false, 'is_redacted' => $safeText !== trim($result->text)]);
             });
 

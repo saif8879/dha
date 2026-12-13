@@ -99,7 +99,9 @@ class BillingCreditsController
         $summary = ['received' => $used + $remaining, 'used' => $used, 'remaining' => $remaining, 'percent' => $used + $remaining > 0 ? round($used / ($used + $remaining) * 100, 1) : 0];
         $featureUsage = $this->featureUsage($bid);
 
-        return view('admin.billing-credits.credit-wallet', compact('wallet', 'monthUsed', 'branchUsage', 'summary', 'featureUsage'));
+        $transactions = DB::table('credit_transactions')->where('business_id', $bid)->latest('id')->limit(10)->get();
+
+        return view('admin.billing-credits.credit-wallet', compact('wallet', 'monthUsed', 'branchUsage', 'summary', 'featureUsage', 'transactions'));
     }
 
     /** Credits used per feature. Corrections by Dhanode are not usage. */

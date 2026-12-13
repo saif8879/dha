@@ -51,7 +51,7 @@ class VideoGenerationController extends Controller
         $this->gate->ensureEligible($business->id, $branchId);
         $config = $this->videos->configuration($business);
         $model = collect($config['models'])->firstWhere('id', (int) $data['model_id']);
-        abort_unless($model && $model['available'], 422, 'Selected video model is unavailable or its provider key is not configured.');
+        abort_unless($model && $model['available'], 422, MarketingVideoService::UNAVAILABLE);
         $references = array_values(array_unique(array_filter(array_merge([$data['source_asset_id'] ?? null, $data['start_asset_id'] ?? null, $data['end_asset_id'] ?? null], $data['reference_asset_ids'] ?? []))));
         if ($references) {
             $valid = DB::table('generated_assets')->join('ai_generations', 'ai_generations.id', '=', 'generated_assets.ai_generation_id')->where('generated_assets.business_id', $business->id)->where('generated_assets.asset_type', 'image')->where('generated_assets.status', 'ready')->where('ai_generations.user_id', $request->user()->id)->whereIn('generated_assets.public_id', $references)->pluck('generated_assets.public_id')->all();

@@ -545,6 +545,7 @@ class DynamicCommerceAndNotificationsTest extends TestCase
         ])]);
         [$user, $business] = $this->tenant('video-prompt@example.test');
         $businessId = DB::table('businesses')->where('public_id', $business)->value('id');
+        $this->markMediaTraining($businessId, $user->id);
         DB::table('credit_wallets')->where('business_id', $businessId)->update(['balance' => 10]);
 
         $this->withToken($user->createToken('video-prompt')->plainTextToken)
@@ -1041,6 +1042,7 @@ class DynamicCommerceAndNotificationsTest extends TestCase
 
     public function test_motion_studio_is_separate_and_requires_an_unchanged_server_quote(): void
     {
+        config()->set('services.apimart.key', 'motion-key');
         [$user, $business] = $this->tenant('motion-studio@example.test');
         $provider = DB::table('ai_providers')->where('code', 'apimart')->value('id');
         $model = DB::table('ai_models')->insertGetId(['provider_id' => $provider, 'code' => 'motion-test', 'name' => 'Motion Test',

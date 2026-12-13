@@ -25,16 +25,17 @@ class MediaTrainingGateService
         ];
     }
 
-    public function ensureEligible(int $businessId, ?int $branchId = null): array
+    public function ensureEligible(int $businessId, ?int $branchId = null, string $action = 'generating images or videos'): array
     {
         $status = $this->status($businessId, $branchId);
 
         if (! $status['eligible']) {
             throw ValidationException::withMessages([
                 'ai_training' => [sprintf(
-                    'Complete at least %.0f%% AI Training for the selected %s before generating images or videos. Current progress: %s%%.',
+                    'Complete at least %.0f%% AI Training for the selected %s before %s. Current progress: %s%%.',
                     self::REQUIRED_PERCENTAGE,
                     $status['scope'],
+                    $action,
                     rtrim(rtrim(number_format($status['completion_percentage'], 2, '.', ''), '0'), '.')
                 )],
             ]);

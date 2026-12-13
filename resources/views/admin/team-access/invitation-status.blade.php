@@ -33,7 +33,7 @@
                             <td class="ps-4 fw-semibold text-navy">{{ $inv->email }}</td>
                             <td><span class="badge bg-light text-dark text-capitalize">{{ $inv->role }}</span></td>
                             <td><x-status-badge :status="$inv->status" /></td>
-                            <td>{{ $inv->created_at }}</td>
+                            <td>{{ \App\Support\IndiaTime::show($inv->created_at) }}</td>
                             <td class="text-end pe-4">
                                 <button class="btn btn-sm btn-outline-navy">Resend</button>
                             </td>

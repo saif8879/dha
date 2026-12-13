@@ -55,6 +55,8 @@ class ContentController extends Controller
         $business = $request->attributes->get('business');
         $data['branch_id'] = $this->scopedId('branches', $business->id, $data['branch_id'] ?? null, 'branch');
         $data['product_id'] = $this->scopedId('catalog_products', $business->id, $data['product_id'] ?? null, 'product');
+        // Prompts cost credits, so they follow the same training rule as the images and videos they are for.
+        $this->mediaTrainingGate->ensureEligible($business->id, $data['branch_id'], 'using AI prompts');
         $data['use_brand_ambassador'] = (bool) ($data['use_brand_ambassador'] ?? false);
         $data['brand_ambassador_id'] = $this->ownedAmbassadorId($business->id, $data['use_brand_ambassador'], $data['brand_ambassador_id'] ?? null);
 
@@ -210,6 +212,7 @@ class ContentController extends Controller
         $business = $request->attributes->get('business');
         $model = DB::table('ai_models')->where('id', $data['model_id'])->where('model_type', 'video')->where('is_active', true)->first();
         abort_unless($model, 422, 'Selected video model is unavailable.');
+        $this->marketingVideos->ensureAvailable((int) $model->id);
         $settings = json_decode((string) $model->settings, true) ?: [];
         $durations = $settings['durations'] ?? (str_contains(strtolower($model->code), 'veo') ? [8] : range((int) ($settings['duration_min'] ?? 4), (int) ($settings['duration_max'] ?? 8)));
         abort_unless(in_array((int) $data['duration_seconds'], array_map('intval', $durations), true) || ((int) $data['duration_seconds'] === -1 && ($settings['auto_duration'] ?? false)), 422, 'Selected model supports '.implode(', ', $durations).'-second videos only.');
@@ -361,6 +364,7 @@ class ContentController extends Controller
         $data = $request->validate(['prompt' => ['required', 'string', 'max:20000'], 'aspect_ratio' => ['required', 'in:16:9,4:3,1:1,3:4,9:16,21:9,adaptive'], 'model_id' => ['nullable', 'integer', 'exists:ai_models,id'], 'branch_id' => ['nullable', 'string', 'max:26'], 'source_asset_id' => ['nullable', 'string', 'max:26']]);
         $business = $request->attributes->get('business');
         $data['branch_id'] = $this->scopedId('branches', $business->id, $data['branch_id'] ?? null, 'branch');
+        $this->mediaTrainingGate->ensureEligible($business->id, $data['branch_id'], 'using AI prompts');
 
         return ApiResponse::success($this->marketingVideos->enhancePrompt($business, $request->user(), $data), 'Video prompt enhanced');
     }

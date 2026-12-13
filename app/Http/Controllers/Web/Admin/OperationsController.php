@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers\Web\Admin;
 
-use App\Models\AiGeneration;
+use App\AI\AiProviderManager;
 use App\Http\Controllers\Controller;
+use App\Models\AiGeneration;
+use App\Models\AiModel;
+use App\Services\AI\MarketingImageService;
+use App\Services\AI\Video\VideoProviderManager;
 use App\Services\Platform\PlatformAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -32,41 +36,57 @@ class OperationsController extends Controller
         $status = trim((string) $r->query('status', ''));
         $type = trim((string) $r->query('type', ''));
 
-        $query = DB::table('ai_generation_audits')
-            ->leftJoin('businesses', 'businesses.id', '=', 'ai_generation_audits.business_id')
-            ->leftJoin('ai_models', 'ai_models.id', '=', 'ai_generation_audits.model_id')
-            ->leftJoin('ai_generations', 'ai_generations.id', '=', 'ai_generation_audits.ai_generation_id');
+        // Runs, not audit entries: the audit log started later, so it misses the older runs.
+        $query = DB::table('ai_generations')
+            ->leftJoin('ai_generation_audits', 'ai_generation_audits.ai_generation_id', '=', 'ai_generations.id')
+            ->leftJoin('businesses', 'businesses.id', '=', 'ai_generations.business_id')
+            ->leftJoin('ai_models', 'ai_models.id', '=', 'ai_generations.model_id');
 
         if ($q !== '') {
             $query->where(function ($sq) use ($q) {
                 $sq->where('businesses.name', 'like', "%{$q}%")
                     ->orWhere('businesses.public_id', 'like', "%{$q}%")
+                    ->orWhere('ai_generations.public_id', 'like', "%{$q}%")
                     ->orWhere('ai_models.name', 'like', "%{$q}%")
-                    ->orWhere('ai_generation_audits.generation_type', 'like', "%{$q}%");
+                    ->orWhere('ai_generations.generation_type', 'like', "%{$q}%");
             });
         }
 
         if ($status !== '' && $status !== 'all') {
-            $query->where('ai_generation_audits.status', $status);
+            $query->where('ai_generations.status', $status);
         }
 
         if ($type !== '' && $type !== 'all') {
-            $query->where('ai_generation_audits.generation_type', 'like', "%{$type}%");
+            $query->where('ai_generations.generation_type', 'like', "%{$type}%");
         }
 
         $audits = $query->select([
-            'ai_generation_audits.*',
+            'ai_generations.id',
+            'ai_generations.public_id as ai_public_id',
+            'ai_generations.business_id',
+            'ai_generations.generation_type',
+            'ai_generations.status',
+            'ai_generations.input_tokens as prompt_tokens',
+            'ai_generations.output_tokens as completion_tokens',
+            'ai_generations.provider_cost_minor',
+            'ai_generations.currency as provider_currency',
+            'ai_generations.credits_charged',
+            'ai_generations.created_at as requested_at',
+            'ai_generation_audits.error_message',
             'businesses.name as business_name',
             'businesses.public_id as business_public_id',
             'ai_models.name as model_name',
             'ai_models.model_type as model_type',
-            'ai_generations.public_id as ai_public_id',
         ])
-        ->latest('ai_generation_audits.requested_at')
+        ->selectRaw('COALESCE(ai_generations.input_tokens, 0) + COALESCE(ai_generations.output_tokens, 0) as total_tokens')
+        ->selectRaw('COALESCE(ai_generation_audits.duration_ms, ai_generations.latency_ms) as duration_ms')
+        ->latest('ai_generations.created_at')
+        ->latest('ai_generations.id')
         ->paginate(30)
         ->withQueryString();
 
         $summary = AiGeneration::platformTotals();
+        $summary['credits_used_everywhere'] = (int) DB::table('credit_wallets')->sum('lifetime_consumed');
 
         return view('admin-panel.operations.ai', compact('audits', 'summary', 'q', 'status', 'type'));
     }
@@ -107,15 +127,22 @@ class OperationsController extends Controller
         return view('admin-panel.operations.credits', compact('wallets', 'summary', 'q'));
     }
 
-    public function generationControl(Request $r)
+    public function generationControl(Request $r, VideoProviderManager $videoProviders, MarketingImageService $images)
     {
+        // Without a provider key on this server customers see the model as "not available".
+        $ready = AiModel::with('provider')->whereIn('model_type', ['image', 'video'])->get()
+            ->mapWithKeys(fn (AiModel $model) => [$model->id => $model->model_type === 'video' ? $videoProviders->configured($model) : $images->imageModelConfigured($model)]);
         $models = DB::table('ai_models')
             ->join('ai_providers', 'ai_providers.id', '=', 'ai_models.provider_id')
             ->whereIn('ai_models.model_type', ['image', 'video'])
             ->select('ai_models.*', 'ai_providers.name as provider_name')
             ->orderBy('ai_models.model_type')
             ->orderBy('ai_models.name')
-            ->get();
+            ->get()
+            ->each(function ($model) use ($ready): void {
+                $model->has_key = (bool) ($ready[$model->id] ?? false);
+            });
+        $withoutKey = $models->filter(fn ($model) => $model->is_active && ! $model->has_key)->pluck('name');
 
         $jobs = DB::table('scheduled_jobs')
             ->leftJoin('businesses', 'businesses.id', '=', 'scheduled_jobs.business_id')
@@ -131,7 +158,7 @@ class OperationsController extends Controller
             'pending_jobs' => DB::table('scheduled_jobs')->whereIn('job_type', ['ai_image_generation', 'ai_video_generation'])->where('status', 'scheduled')->count(),
         ];
 
-        return view('admin-panel.operations.generation-control', compact('models', 'jobs', 'summary'));
+        return view('admin-panel.operations.generation-control', compact('models', 'jobs', 'summary', 'withoutKey'));
     }
 
     public function updateGenerationModel(Request $r, int $model)
@@ -185,11 +212,18 @@ class OperationsController extends Controller
         }, 'failed');
         $probes['queue'] = ['status' => config('queue.default') === 'sync' ? 'warning' : 'healthy', 'driver' => config('queue.default')];
         $probes['scheduler'] = ['status' => $this->safe(fn () => Schema::hasTable('scheduled_jobs') ? 'healthy' : 'warning', 'failed'), 'overdue' => $this->safe(fn () => DB::table('scheduled_jobs')->where('status', 'scheduled')->where('scheduled_at', '<', now()->subMinutes(10))->count(), 0)];
-        $probes['providers'] = $this->safe(fn () => DB::table('ai_providers')->get(['name', 'is_active', 'api_base_url'])->map(fn ($p) => ['name' => $p->name, 'status' => $p->is_active && filled($p->api_base_url) ? 'configured' : ($p->is_active ? 'warning' : 'disabled')])->all(), []);
+        $probes['providers'] = $this->safe(fn () => DB::table('ai_providers')->get(['code', 'name', 'is_active'])->map(fn ($p) => ['name' => $p->name, 'status' => ! $p->is_active ? 'disabled' : ($this->providerHasKey($p->code) ? 'configured' : 'no key on this server')])->all(), []);
         $probes['whatsapp'] = $this->safe(fn () => ['status' => 'healthy', 'connected' => DB::table('whatsapp_accounts')->where('connection_status', 'connected')->whereNull('deleted_at')->count(), 'failed_events' => DB::table('whatsapp_webhook_events')->where('processing_status', 'failed')->where('created_at', '>=', now()->subDay())->count()], ['status' => 'warning', 'connected' => 0, 'failed_events' => 0]);
         $probes['meta'] = $this->safe(fn () => ['status' => 'healthy', 'connected' => DB::table('social_accounts')->where('provider', 'meta')->where('status', 'connected')->count(), 'stale' => DB::table('social_accounts')->where('provider', 'meta')->whereNotNull('last_synced_at')->where('last_synced_at', '<', now()->subDay())->count()], ['status' => 'warning', 'connected' => 0, 'stale' => 0]);
 
         return view('admin-panel.operations.health', compact('probes'));
+    }
+
+    private function providerHasKey(string $code): bool
+    {
+        return $code === 'apimart'
+            ? collect([config('services.apimart.key'), config('services.apimart.keys'), config('services.apimart.image_keys')])->flatten()->filter()->isNotEmpty()
+            : app(AiProviderManager::class)->configured($code);
     }
 
     public function featureFlags()

@@ -33,4 +33,4 @@
 </div>
 <div class="modal fade" id="voiceModal" tabindex="-1" aria-labelledby="voiceModalTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-scrollable"><form class="modal-content" id="voiceModalForm"><div class="modal-header"><h2 class="modal-title" id="voiceModalTitle"></h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><div id="voiceModalFields"></div><div id="voiceModalError" class="text-danger mt-3" role="alert"></div></div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button><button class="btn btn-primary" id="voiceModalSave">Save</button></div></form></div></div>
 @endsection
-@push('scripts')<script defer src="{{ asset('admin/assets/js/voice-workspace.js') }}?v=1"></script>@endpush
+@push('scripts')<script defer src="{{ asset('admin/assets/js/voice-workspace.js') }}?v=2"></script>@endpush

@@ -24,6 +24,8 @@ use RuntimeException;
 
 class MarketingVideoService
 {
+    public const UNAVAILABLE = 'Video making is not available right now. No credits will be used. Please try again later.';
+
     public function __construct(
         private readonly CreditLedgerService $credits,
         private readonly CreditReservationService $reservations,
@@ -72,7 +74,16 @@ class MarketingVideoService
         $defaultModel = $models->first(fn ($model) => $model['available'] && data_get($model, 'capabilities.native_audio'))
             ?: $models->firstWhere('available', true);
 
-        return ['models' => $models, 'default_model_id' => $defaultModel['id'] ?? null, 'aspect_ratios' => ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9', 'adaptive'], 'owned_brand_ambassadors' => $ambassadors, 'prompt_generation_credits' => $promptCredits, 'wallet_balance' => max(0, (int) DB::table('credit_wallets')->where('business_id', $business->id)->value('balance') - (int) DB::table('credit_wallets')->where('business_id', $business->id)->value('reserved_balance'))];
+        return ['models' => $models, 'default_model_id' => $defaultModel['id'] ?? null, 'unavailable_message' => $defaultModel ? null : self::UNAVAILABLE, 'aspect_ratios' => ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9', 'adaptive'], 'owned_brand_ambassadors' => $ambassadors, 'prompt_generation_credits' => $promptCredits, 'wallet_balance' => max(0, (int) DB::table('credit_wallets')->where('business_id', $business->id)->value('balance') - (int) DB::table('credit_wallets')->where('business_id', $business->id)->value('reserved_balance'))];
+    }
+
+    /** A model without a provider key on this server cannot make a video, so nothing may be quoted or charged for it. */
+    public function ensureAvailable(AiModel|int $model): void
+    {
+        $model = $model instanceof AiModel ? $model : AiModel::with('provider')->find($model);
+        if (! $model || ! $this->videoProviders->configured($model)) {
+            throw ValidationException::withMessages(['model_id' => self::UNAVAILABLE]);
+        }
     }
 
     public function creditsForModel(AiModel|int $model): ?int
@@ -96,9 +107,7 @@ class MarketingVideoService
     {
         $this->safety->assertMediaPrompt((string) ($input['prompt'] ?? ''), 'video');
         $model = AiModel::with('provider')->whereKey($input['model_id'])->where('model_type', 'video')->where('is_active', true)->firstOrFail();
-        if (! $this->videoProviders->configured($model)) {
-            throw new RuntimeException('Selected video provider is not configured.');
-        }
+        $this->ensureAvailable($model);
         $cost = $this->videoRate($model);
         if ($cost === null) {
             throw new RuntimeException('Selected video model has no configured credit rate.');

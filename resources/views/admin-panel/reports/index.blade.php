@@ -387,7 +387,7 @@
 
                 <div class="card-preview-chips">
                     <span class="preview-chip">
-                        <strong style="color:#7c3aed;">{{ $stageCount }}</strong> Workflow Stages
+                        <strong style="color:#7c3aed;">{{ $stageCount }}</strong> {{ Str::plural('stage', $stageCount) }} with leads
                     </span>
                     <span class="preview-chip">
                         <strong style="color:#0284c7;">{{ number_format($activeLeads) }}</strong> Active in Funnel
