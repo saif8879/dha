@@ -130,8 +130,13 @@ class ApimartImageProviderAdapter
             return null;
         }
         $key = config('services.apimart.image_keys.'.$slot);
+        if (is_string($key) && trim($key) !== '') {
+            return trim($key);
+        }
 
-        return is_string($key) && trim($key) !== '' ? trim($key) : null;
+        $fallback = config('services.apimart.key');
+
+        return is_string($fallback) && trim($fallback) !== '' ? trim($fallback) : null;
     }
 
     private function credentialSlot(AiModel $model): string

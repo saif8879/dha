@@ -88,6 +88,41 @@ class WebAuthenticationPhaseOneTest extends TestCase
         $this->assertNull($user->fresh()->email_verified_at);
     }
 
+    public function test_local_business_code_is_scoped_to_admin_login_and_requires_an_issued_otp(): void
+    {
+        config([
+            'auth_otp.temporary_enabled' => true,
+            'auth_otp.temporary_code' => '987654',
+            'auth_otp.business_login_code' => '123456',
+            'auth_otp.delivery_mode' => 'log',
+        ]);
+        $admin = $this->user(['mobile' => '9000000013']);
+        $business = DB::table('businesses')->insertGetId([
+            'public_id' => (string) Str::ulid(), 'owner_user_id' => $admin->id,
+            'category_id' => DB::table('business_categories')->value('id'),
+            'name' => 'OTP Test', 'slug' => 'otp-test', 'status' => 'active',
+            'default_language_id' => DB::table('languages')->value('id'),
+            'timezone' => 'Asia/Kolkata', 'currency_code' => 'INR', 'date_format' => 'd-m-Y',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $admin->memberships()->create([
+            'business_id' => $business, 'employment_status' => 'active', 'joined_at' => now(),
+            'role_id' => DB::table('roles')->where('code', 'business_admin')->value('id'),
+        ]);
+        $auth = app(WebAuthenticationService::class);
+        $this->assertFalse($auth->verifyOtp($admin, 'login', '123456'));
+        $this->post('/admin/authentication/login-email-or-mobile', ['login' => $this->user()->email])
+            ->assertSessionHas('debug_otp', '987654');
+        $registration = $auth->requestOtp($admin, 'email', $admin->email, 'registration', request());
+        $this->assertSame('987654', $registration['debug_otp']);
+        $this->post('/admin/authentication/login-email-or-mobile', ['login' => $admin->mobile])
+            ->assertSessionHas('debug_otp', '123456');
+        $this->post('/admin/authentication/otp-verification', ['otp' => '123456'])
+            ->assertRedirect('/admin/dashboard/owner-dashboard');
+        $this->assertAuthenticatedAs($admin);
+        $this->assertFalse($auth->verifyOtp($admin, 'login', '123456'));
+    }
+
     public function test_login_cannot_bypass_enabled_second_factor(): void
     {
         $google = new Google2FA;

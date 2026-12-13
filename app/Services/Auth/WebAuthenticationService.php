@@ -35,9 +35,7 @@ class WebAuthenticationService
         RateLimiter::hit($key, 900);
         // SECURITY: a fixed test OTP is used only when BOTH the environment is local/testing AND
         // TEMPORARY_LOGIN_OTP_ENABLED=true. A server left on APP_ENV=local no longer gets '123456'.
-        $staticOtp = $this->testOtpAllowed()
-            ? (string) (config('auth_otp.temporary_code') ?: '')
-            : null;
+        $staticOtp = $this->testOtpAllowed() ? $this->testCode($user, $purpose) : null;
         $otp = ($staticOtp && preg_match('/^\d{6}$/', $staticOtp))
             ? $staticOtp
             : (string) random_int(100000, 999999);
@@ -63,6 +61,21 @@ class WebAuthenticationService
         }
 
         return ['id' => $id, 'debug_otp' => $this->testOtpAllowed() ? $otp : null];
+    }
+
+    private function testCode(User $user, string $purpose): ?string
+    {
+        $code = config('auth_otp.business_login_code');
+        if ($purpose === 'login' && $user->platform_role === 'user'
+            && config('auth_otp.delivery_mode') === 'log'
+            && is_string($code) && preg_match('/^[0-9]{6}$/D', $code)
+            && $user->memberships()->where('employment_status', 'active')
+                ->whereHas('role', fn ($role) => $role->where('is_active', true)
+                    ->whereIn('code', ['business_admin', 'business_owner']))->exists()) {
+            return $code;
+        }
+
+        return config('auth_otp.temporary_code');
     }
 
     public function testOtpAllowed(): bool

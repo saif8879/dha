@@ -119,15 +119,18 @@ class ApimartVideoProviderAdapterTest extends TestCase
             && ! isset($request['image_urls']));
     }
 
-    public function test_a_model_is_unavailable_when_its_specific_key_is_missing(): void
+    public function test_a_model_uses_the_shared_key_when_its_specific_key_is_missing(): void
     {
         $this->configureKeys();
-        config()->set('services.apimart.key', 'legacy-key');
+        config()->set('services.apimart.key', 'shared-key');
         config()->set('services.apimart.keys.kling', null);
 
-        $this->assertFalse(app(ApimartVideoProviderAdapter::class)->configured(
-            $this->model('kling-v3-omni', 'kling', 'kling')
-        ));
+        $adapter = app(ApimartVideoProviderAdapter::class);
+        $model = $this->model('kling-v3-omni', 'kling', 'kling');
+        $this->assertTrue($adapter->configured($model));
+
+        config()->set('services.apimart.key', null);
+        $this->assertFalse($adapter->configured($model));
     }
 
     public function test_it_maps_failed_provider_state_to_a_safe_error(): void

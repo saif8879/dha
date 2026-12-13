@@ -14,4 +14,5 @@ return [
     'max_email_sends_per_ip_per_hour' => (int) env('OTP_MAX_EMAIL_PER_IP_PER_HOUR', 120),
     'temporary_enabled' => (bool) env('TEMPORARY_LOGIN_OTP_ENABLED', false),
     'temporary_code' => env('TEMPORARY_LOGIN_OTP_CODE'),
+    'business_login_code' => env('LOCAL_BUSINESS_LOGIN_OTP'),
 ];

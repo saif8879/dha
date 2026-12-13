@@ -273,7 +273,9 @@ class ApimartVideoProviderAdapter implements VideoProviderAdapter
         if (in_array($slot, self::CREDENTIAL_SLOTS, true)) {
             $key = config('services.apimart.keys.'.$slot);
 
-            return is_string($key) && trim($key) !== '' ? trim($key) : null;
+            if (is_string($key) && trim($key) !== '') {
+                return trim($key);
+            }
         }
 
         $fallback = config('services.apimart.key');
