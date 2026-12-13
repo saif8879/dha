@@ -171,11 +171,7 @@ class AuthenticationController extends Controller
 
     $data = $request->validate($rules);
 
-    // TEST MASTER OTP - LOCAL AND SERVER
-    $isTestOtp = $data['otp'] === '123456';
-
     if (
-        ! $isTestOtp &&
         ! $this->auth->verifyOtp(
             $user,
             'login',
