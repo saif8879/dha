@@ -48,8 +48,8 @@ class SuperAdminOperationsPhaseTwelveTest extends TestCase
     public function test_dashboard_degrades_with_warning_when_optional_metric_table_is_missing(): void
     {
         $a = $this->user('super_admin');
-        Schema::drop('ai_generation_audits');
-        $this->actingAs($a)->get('/admin/dashboard')->assertOk()->assertSee('Some metrics are degraded')->assertSee('AI cost totals is temporarily unavailable.');
+        Schema::rename('credit_wallets', 'credit_wallets_missing');
+        $this->actingAs($a)->get('/admin/dashboard')->assertOk()->assertSee('Some metrics are degraded')->assertSee('Credit totals is temporarily unavailable.');
     }
 
     public function test_feature_flag_change_is_validated_and_audited(): void

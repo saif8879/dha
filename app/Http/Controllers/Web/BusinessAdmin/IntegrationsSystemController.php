@@ -11,6 +11,9 @@ use App\Models\SupportTicketMessage;
 use App\Models\User;
 use App\Services\Privacy\AccountDeletionService;
 use App\Services\Privacy\DataExportService;
+use App\Services\Support\SupportDesk;
+use App\Services\WebParity\BusinessRecordsService;
+use App\Services\WebParity\ConnectionRecordsService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -34,7 +37,7 @@ class IntegrationsSystemController extends Controller
 
     public function connections()
     {
-        return view('admin.integrations-system.integration-connections', ['connections' => DB::table('integration_connections')->where('business_id', $this->bid())->get()]);
+        return app(ConnectionRecordsService::class)->connections($this->bid());
     }
 
     public function connect()
@@ -44,17 +47,17 @@ class IntegrationsSystemController extends Controller
 
     public function outgoingWebhooks()
     {
-        return view('admin.integrations-system.outgoing-webhooks', ['webhooks' => DB::table('webhook_endpoints')->where('business_id', $this->bid())->get()]);
+        return app(ConnectionRecordsService::class)->webhooks($this->bid());
     }
 
     public function webhookDeliveries()
     {
-        return view('admin.integrations-system.webhook-deliveries', ['deliveries' => DB::table('webhook_deliveries')->join('webhook_endpoints', 'webhook_endpoints.id', '=', 'webhook_deliveries.webhook_endpoint_id')->where('webhook_endpoints.business_id', $this->bid())->select('webhook_deliveries.*')->get()]);
+        return app(ConnectionRecordsService::class)->deliveries($this->bid());
     }
 
     public function scheduledJobs()
     {
-        return view('admin.integrations-system.scheduled-jobs', ['jobs' => DB::table('scheduled_jobs')->where('business_id', $this->bid())->latest('id')->get()]);
+        return app(BusinessRecordsService::class)->scheduledJobs($this->bid());
     }
 
     /**
@@ -137,7 +140,9 @@ class IntegrationsSystemController extends Controller
         }$notifications = $q->latest('created_at')->paginate(20)->withQueryString();
         $unreadCount = $this->notificationQuery($r)->whereNull('read_at')->count();
 
-        return view('admin.integrations-system.notifications', compact('notifications', 'unreadCount'));
+        $businessPublicId = DB::table('businesses')->where('id', session('active_business_id'))->value('public_id');
+
+        return view('admin.integrations-system.notifications', compact('notifications', 'unreadCount', 'businessPublicId'));
     }
 
     public function readNotification(Request $r, string $notification): RedirectResponse
@@ -164,7 +169,7 @@ class IntegrationsSystemController extends Controller
 
     public function supportTickets(Request $r)
     {
-        $tickets = SupportTicket::where('business_id', $this->bid())->where('user_id', $r->user()->id)->latest('id')->paginate(15);
+        $tickets = $this->ownTickets($r)->latest('id')->paginate(15);
 
         return view('admin.integrations-system.support-tickets', compact('tickets'));
     }
@@ -188,9 +193,15 @@ class IntegrationsSystemController extends Controller
         return redirect()->route('admin.integrations-system.ticket-conversation', $ticket->public_id)->with('success', 'Support ticket created.');
     }
 
+    /** The person's own tickets of this business, and those sent from the app without choosing a business. */
+    private function ownTickets(Request $r)
+    {
+        return SupportTicket::where('user_id', $r->user()->id)->where(fn ($q) => $q->where('business_id', $this->bid())->orWhereNull('business_id'));
+    }
+
     private function ticket(Request $r, string $id): SupportTicket
     {
-        return SupportTicket::where('business_id', $this->bid())->where('user_id', $r->user()->id)->where(fn ($q) => $q->where('public_id', $id)->orWhere('id', ctype_digit($id) ? (int) $id : 0))->firstOrFail();
+        return $this->ownTickets($r)->where(fn ($q) => $q->where('public_id', $id)->orWhere('id', ctype_digit($id) ? (int) $id : 0))->firstOrFail();
     }
 
     public function ticketConversation(Request $r, string $id)
@@ -212,7 +223,7 @@ class IntegrationsSystemController extends Controller
         abort_if(in_array($t->status, ['closed', 'resolved'], true), 422, 'This ticket is closed.');
         $m = SupportTicketMessage::create(['ticket_id' => $t->id, 'sender_user_id' => $r->user()->id, 'message' => $d['message'], 'is_internal' => false]);
         $this->saveAttachments($r, $m);
-        $t->update(['last_response_at' => now()]);
+        SupportDesk::customerWrote($t->id);
 
         return back()->with('success', 'Reply sent.');
     }
@@ -253,7 +264,7 @@ class IntegrationsSystemController extends Controller
 
     public function auditLogs()
     {
-        return view('admin.integrations-system.audit-logs', ['logs' => DB::table('audit_logs')->where('business_id', $this->bid())->latest('id')->paginate(15)]);
+        return app(BusinessRecordsService::class)->auditLogs($this->bid());
     }
 
     public function accountDeletionRequest(Request $r, AccountDeletionService $deletion, DataExportService $exports)

@@ -302,13 +302,18 @@ class AiTrainingController extends Controller
     {
         $d = $request->validate(['message' => ['required', 'string', 'max:4096']]);
 
-        return ApiResponse::success(['accepted' => true, 'message' => $d['message'], 'note' => 'Use conversation AI suggestion endpoint with a test conversation for provider-backed output.'], 'Training test accepted', 202);
+        $result = app(\App\Services\AI\TrainingTestService::class)->ask($this->session($request), $request->user(), $d['message']);
+
+        return ApiResponse::success(['accepted' => true, 'message' => $d['message']] + $result, 'Training test answered');
     }
 
     public function createBusinessesTrainingSessionsPublish(Request $request): Response
     {
         $data = $request->validate(['additional_information' => ['nullable', 'string', 'max:20000']]);
         $session = $this->session($request);
+        $canReview = app(\App\Services\Auth\RbacService::class)->allows($request->attributes->get('business_permissions', []), 'ai_training.approve');
+        abort_if(! $canReview && (! $session->approved_at || filled($data['additional_information'] ?? null)), 422,
+            'A reviewer (the owner or an admin) must approve this training before it goes live.');
         $published = DB::transaction(function () use ($session, $request, $data) {
             $session = BusinessTrainingSession::whereKey($session->id)->lockForUpdate()->firstOrFail();
             $text = trim($data['additional_information'] ?? '');

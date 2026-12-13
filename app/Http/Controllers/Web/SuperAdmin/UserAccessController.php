@@ -3,79 +3,77 @@
 namespace App\Http\Controllers\Web\SuperAdmin;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
+use App\Services\WebParity\ListsPlatformRecords;
+use Illuminate\Contracts\View\View;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class UserAccessController extends Controller
 {
-    // 183: Platform User List
-    public function userList()
-    {
-        $users = DB::table('users')->paginate(15);
-        return view('super-admin.user-access.platform-user-list', compact('users'));
-    }
-
-    // 184: User Details
-    public function userDetails($id)
-    {
-        $user = DB::table('users')->where('id', $id)->first();
-        return view('super-admin.user-access.user-details', compact('user'));
-    }
-
-    // 185: Verify / Suspend User
-    public function verifySuspend($id)
-    {
-        return view('super-admin.user-access.verify-suspend-user', compact('id'));
-    }
-
-    // 186: User Businesses
-    public function userBusinesses($id)
-    {
-        $businesses = DB::table('business_user')
-            ->join('businesses', 'business_user.business_id', '=', 'businesses.id')
-            ->where('business_user.user_id', $id)
-            ->get();
-
-        return view('super-admin.user-access.user-businesses', compact('businesses', 'id'));
-    }
+    use ListsPlatformRecords;
 
     // 187: User Sessions & Devices
-    public function userSessionsDevices($id)
+    public function userSessionsDevices(string $id): View
     {
-        $sessions = DB::table('user_sessions')->where('user_id', $id)->get();
-        return view('super-admin.user-access.user-sessions-devices', compact('sessions', 'id'));
-    }
+        $user = DB::table('users')->where(ctype_digit($id) ? 'id' : 'public_id', $id)->whereNull('deleted_at')->first(['id', 'name']);
+        abort_unless($user, 404);
+        $rows = DB::table('user_sessions')->where('user_id', $user->id)->orderByDesc('last_activity_at')->orderByDesc('id')
+            ->select('id', 'device_name', 'platform', 'app_version', 'last_activity_at', 'expires_at', 'revoked_at')->paginate(25)
+            ->through(function ($row) {
+                $row->state = $row->revoked_at ? 'Signed out' : ($row->expires_at && Carbon::parse($row->expires_at)->isPast() ? 'Ended' : 'Signed in');
 
-    // 188: Global Roles & Permissions
-    public function globalRolesPermissions()
-    {
-        $roles = DB::table('roles')->whereNull('business_id')->get();
-        return view('super-admin.user-access.global-roles-permissions', compact('roles'));
+                return $this->labels($this->dates($row, ['last_activity_at']), ['platform']);
+            });
+
+        return $this->platformPage('Sign-ins of '.$user->name, 'Devices this user signed in on.', $rows,
+            ['device_name' => 'Device', 'platform' => 'Platform', 'app_version' => 'App version', 'last_activity_at' => 'Last active', 'state' => 'State'],
+            ['Open user' => route('platform-admin.users.show', $user->id)]);
     }
 
     // 189: Platform Admin Accounts
-    public function adminAccounts()
+    public function adminAccounts(): View
     {
-        return view('super-admin.user-access.platform-admin-accounts');
-    }
+        $rows = DB::table('users')->whereNull('deleted_at')->whereNotNull('platform_role')->where('platform_role', '!=', 'user')->orderBy('name')->orderBy('id')
+            ->select('id', 'name', 'email', 'platform_role', 'status', 'two_factor_confirmed_at', 'last_login_at')->paginate(25)
+            ->through(function ($row) {
+                $row->two_factor = $row->two_factor_confirmed_at ? 'On' : 'Off';
 
-    // 190: Admin Permission Assignment
-    public function adminPermissionAssignment()
-    {
-        return view('super-admin.user-access.admin-permission-assignment');
+                return $this->labels($this->dates($row, ['last_login_at']), ['platform_role', 'status']);
+            });
+
+        return $this->platformPage('Platform Team', 'Accounts that can open the platform panel.', $rows,
+            ['name' => 'Name', 'email' => 'Email', 'platform_role' => 'Role', 'status' => 'Status', 'two_factor' => 'Two-factor', 'last_login_at' => 'Last sign-in'],
+            ['All users' => route('platform-admin.users.index')], null, [],
+            ['name' => 'platform-admin.users.show', 'key' => 'id', 'label' => 'Open user']);
     }
 
     // 191: Referral Codes
-    public function referralCodes()
+    public function referralCodes(): View
     {
-        $codes = DB::table('referral_codes')->get();
-        return view('super-admin.user-access.referral-codes', compact('codes'));
+        $rows = DB::table('referral_codes')->leftJoin('users', 'users.id', '=', 'referral_codes.owner_user_id')->orderByDesc('referral_codes.id')
+            ->select('referral_codes.id', 'referral_codes.code', 'users.name as owner_name', 'referral_codes.campaign_name', 'referral_codes.used_count', 'referral_codes.max_uses', 'referral_codes.status', 'referral_codes.expires_at')->paginate(25)
+            ->through(function ($row) {
+                $row->max_uses ??= 'No limit';
+                $this->labels($this->dates($row, ['expires_at']), ['status']);
+                $row->expires_at ??= 'No end date';
+
+                return $row;
+            });
+
+        return $this->platformPage('Referral Codes', 'Codes people share to invite others.', $rows,
+            ['code' => 'Code', 'owner_name' => 'Owner', 'campaign_name' => 'Campaign', 'used_count' => 'Used', 'max_uses' => 'Limit', 'status' => 'Status', 'expires_at' => 'Ends on'],
+            ['Who used a code' => route('super-admin.user-access.referral-usage'), 'Brand ambassadors' => route('platform-admin.brand-ambassadors.index')]);
     }
 
     // 192: Referral Usage
-    public function referralUsage()
+    public function referralUsage(): View
     {
-        $uses = DB::table('referral_uses')->get();
-        return view('super-admin.user-access.referral-usage', compact('uses'));
+        $rows = DB::table('referral_uses')->leftJoin('referral_codes', 'referral_codes.id', '=', 'referral_uses.referral_code_id')->leftJoin('users', 'users.id', '=', 'referral_uses.referred_user_id')->orderByDesc('referral_uses.id')
+            ->select('referral_uses.id', 'referral_uses.created_at', 'referral_codes.code', 'users.name as user_name', 'referral_uses.reward_status', 'referral_uses.qualified_at')->paginate(25)
+            ->through(fn ($row) => $this->labels($this->dates($row, ['created_at', 'qualified_at']), ['reward_status']));
+
+        return $this->platformPage('Referral Use', 'People who joined with a referral code.', $rows,
+            ['created_at' => 'Date', 'code' => 'Code', 'user_name' => 'New user', 'reward_status' => 'Reward', 'qualified_at' => 'Reward earned on'],
+            ['Referral codes' => route('super-admin.user-access.referral-codes')]);
     }
 }

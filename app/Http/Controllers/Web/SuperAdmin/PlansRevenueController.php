@@ -3,66 +3,82 @@
 namespace App\Http\Controllers\Web\SuperAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Services\WebParity\ListsPlatformRecords;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class PlansRevenueController extends Controller
 {
-    // 205: Plans
-    public function plans()
-    {
-        $plans = DB::table('plans')->get();
-        return view('super-admin.plans-revenue.plans', compact('plans'));
-    }
-
-    // 206: Plan Features
-    public function planFeatures()
-    {
-        $features = DB::table('plan_features')->get();
-        return view('super-admin.plans-revenue.plan-features', compact('features'));
-    }
+    use ListsPlatformRecords;
 
     // 207: Features Master
-    public function featuresMaster()
+    public function featuresMaster(): View
     {
-        $features = DB::table('features')->get();
-        return view('super-admin.plans-revenue.features-master', compact('features'));
+        $rows = DB::table('features')->orderBy('name')->orderBy('id')->select('id', 'name', 'code', 'feature_type', 'unit', 'description')->paginate(25)
+            ->through(fn ($row) => $this->labels($row, ['feature_type']));
+
+        return $this->platformPage('Plan Features', 'Features a plan can include.', $rows,
+            ['name' => 'Feature', 'code' => 'Code', 'feature_type' => 'Type', 'unit' => 'Counted in', 'description' => 'Details'],
+            ['Plans' => route('platform-admin.plans.index')], 'Open a plan to see and change which features it includes.');
     }
 
-    // 208: Subscriptions
-    public function subscriptions()
+    // 208: Subscriptions. The old "subscription override" address of one business opens this list for that business.
+    public function subscriptions(Request $request): View
     {
-        $subscriptions = DB::table('subscriptions')->paginate(15);
-        return view('super-admin.plans-revenue.subscriptions', compact('subscriptions'));
+        $business = $request->query('business');
+        $rows = DB::table('subscriptions')->leftJoin('businesses', 'businesses.id', '=', 'subscriptions.business_id')->leftJoin('plans', 'plans.id', '=', 'subscriptions.plan_id')
+            ->when(is_string($business) && $business !== '', fn ($query) => $query->where(ctype_digit($business) ? 'businesses.id' : 'businesses.public_id', $business))->orderByDesc('subscriptions.id')
+            ->select('subscriptions.id', 'businesses.name as business_name', 'businesses.public_id as business_public_id', 'plans.name as plan_name', 'subscriptions.status', 'subscriptions.current_period_start', 'subscriptions.current_period_end', 'subscriptions.auto_renew')->paginate(25)->withQueryString()
+            ->through(fn ($row) => $this->switches($this->labels($this->dates($row, ['current_period_start', 'current_period_end']), ['status']), ['auto_renew']));
+
+        return $this->platformPage('Subscriptions', 'Plans businesses are subscribed to.', $rows,
+            ['business_name' => 'Business', 'plan_name' => 'Plan', 'status' => 'Status', 'current_period_start' => 'From', 'current_period_end' => 'Until', 'auto_renew' => 'Auto-renew'],
+            ['Changes' => route('super-admin.plans-revenue.subscription-changes'), 'Payments' => route('super-admin.plans-revenue.payments')], null, [],
+            ['name' => 'platform-admin.businesses.show', 'key' => 'business_public_id', 'label' => 'Open business']);
     }
 
     // 209: Subscription Changes
-    public function subscriptionChanges()
+    public function subscriptionChanges(): View
     {
-        $changes = DB::table('subscription_changes')->get();
-        return view('super-admin.plans-revenue.subscription-changes', compact('changes'));
-    }
+        $rows = DB::table('subscription_changes')->leftJoin('subscriptions', 'subscriptions.id', '=', 'subscription_changes.subscription_id')->leftJoin('businesses', 'businesses.id', '=', 'subscriptions.business_id')
+            ->leftJoin('plans as old_plans', 'old_plans.id', '=', 'subscription_changes.old_plan_id')->leftJoin('plans as new_plans', 'new_plans.id', '=', 'subscription_changes.new_plan_id')->orderByDesc('subscription_changes.id')
+            ->select('subscription_changes.id', 'subscription_changes.effective_at', 'businesses.name as business_name', 'old_plans.name as old_plan', 'new_plans.name as new_plan', 'subscription_changes.change_type')->paginate(25)
+            ->through(fn ($row) => $this->labels($this->dates($row, ['effective_at']), ['change_type']));
 
-    // 210: Orders
-    public function orders()
-    {
-        $orders = DB::table('orders')->paginate(15);
-        return view('super-admin.plans-revenue.orders', compact('orders'));
+        return $this->platformPage('Subscription Changes', 'When a business moved from one plan to another.', $rows,
+            ['effective_at' => 'Date', 'business_name' => 'Business', 'old_plan' => 'Old plan', 'new_plan' => 'New plan', 'change_type' => 'Made through'],
+            ['Subscriptions' => route('super-admin.plans-revenue.subscriptions')]);
     }
 
     // 211: Payments
-    public function payments()
+    public function payments(): View
     {
-        $payments = DB::table('payments')->paginate(15);
-        return view('super-admin.plans-revenue.payments', compact('payments'));
+        return $this->paymentList('Payments', 'Payments of all businesses, newest first.', false);
     }
 
-    // 212: Invoices
-    public function invoices()
+    // 216: Failed Payment Monitor
+    public function failedPaymentMonitor(): View
     {
-        $invoices = DB::table('invoices')->paginate(15);
-        return view('super-admin.plans-revenue.invoices', compact('invoices'));
+        return $this->paymentList('Failed Payments', 'Payments that did not go through.', true);
+    }
+
+    private function paymentList(string $title, string $subtitle, bool $onlyFailed): View
+    {
+        $rows = DB::table('payments')->leftJoin('businesses', 'businesses.id', '=', 'payments.business_id')->leftJoin('orders', 'orders.id', '=', 'payments.order_id')
+            ->when($onlyFailed, fn ($query) => $query->where('payments.status', 'failed'))->orderByDesc('payments.id')
+            ->select('payments.id', 'payments.created_at', 'businesses.name as business_name', 'orders.order_number', 'orders.public_id as order_public_id', 'payments.amount_minor', 'payments.currency', 'payments.provider', 'payments.status', 'payments.failure_reason')->paginate(25)
+            ->through(function ($row) {
+                $row->amount = $this->money($row->amount_minor, $row->currency);
+
+                return $this->labels($this->dates($row, ['created_at']), ['provider', 'status']);
+            });
+
+        return $this->platformPage($title, $subtitle, $rows,
+            ['created_at' => 'Date', 'business_name' => 'Business', 'order_number' => 'Order', 'amount' => 'Amount', 'provider' => 'Paid through', 'status' => 'Status'] + ($onlyFailed ? ['failure_reason' => 'Reason'] : []),
+            ['Orders' => route('platform-admin.orders.index')] + ($onlyFailed ? ['All payments' => route('super-admin.plans-revenue.payments')] : ['Failed payments' => route('super-admin.plans-revenue.failed-payment-monitor')]),
+            null, [], ['name' => 'platform-admin.orders.show', 'key' => 'order_public_id', 'label' => 'Open order']);
     }
 
     // 213: Coupons
@@ -110,22 +126,18 @@ class PlansRevenueController extends Controller
     }
 
     // 214: Coupon Usage
-    public function couponUsage()
+    public function couponUsage(): View
     {
-        $uses = DB::table('coupon_uses')->get();
-        return view('super-admin.plans-revenue.coupon-usage', compact('uses'));
-    }
+        $rows = DB::table('coupon_uses')->leftJoin('coupons', 'coupons.id', '=', 'coupon_uses.coupon_id')->leftJoin('businesses', 'businesses.id', '=', 'coupon_uses.business_id')->leftJoin('orders', 'orders.id', '=', 'coupon_uses.order_id')->orderByDesc('coupon_uses.id')
+            ->select('coupon_uses.id', 'coupon_uses.used_at', 'coupons.code', 'businesses.name as business_name', 'orders.order_number', 'orders.currency', 'coupon_uses.discount_minor')->paginate(25)
+            ->through(function ($row) {
+                $row->discount = $this->money($row->discount_minor, $row->currency);
 
-    // 215: Revenue Reports
-    public function revenueReports()
-    {
-        return view('super-admin.plans-revenue.revenue-reports');
-    }
+                return $this->dates($row, ['used_at']);
+            });
 
-    // 216: Failed Payment Monitor
-    public function failedPaymentMonitor()
-    {
-        $failed = DB::table('payments')->where('status', 'failed')->get();
-        return view('super-admin.plans-revenue.failed-payment-monitor', compact('failed'));
+        return $this->platformPage('Coupon Use', 'Orders that were paid with a coupon.', $rows,
+            ['used_at' => 'Date', 'code' => 'Coupon', 'business_name' => 'Business', 'order_number' => 'Order', 'discount' => 'Discount'],
+            ['Coupons' => route('super-admin.plans-revenue.coupons')]);
     }
 }

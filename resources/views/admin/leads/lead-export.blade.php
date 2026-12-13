@@ -1,56 +1,37 @@
 @extends('layouts.admin')
 
 @section('content')
-<x-page-header 
-    title="Export Leads Data" 
-    subtitle="Export filtered lead lists, custom field values, and pipeline history into CSV or Excel format"
+<x-page-header
+    title="Export Leads"
+    subtitle="Download your leads as a CSV file, which opens in Excel and Google Sheets"
     :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Leads' => '/admin/leads/lead-list', 'Export' => '#']"
->
-</x-page-header>
+/>
 
-<div class="card border-0 shadow-sm rounded-3">
-    <div class="card-body p-4">
-        <form action="#" method="GET">
-            <h6 class="fw-bold text-navy mb-3"><i class="bi bi-funnel me-2"></i>Configure Export Filters</h6>
-            
-            <div class="row g-3">
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold">Pipeline Stage Filter</label>
-                    <select name="stage" class="form-select">
-                        <option value="">All Pipeline Stages</option>
-                        <option value="new">New Leads</option>
-                        <option value="contacted">Contacted</option>
-                        <option value="qualified">Qualified</option>
-                        <option value="converted">Converted / Won</option>
-                    </select>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold">Lead Source Filter</label>
-                    <select name="source" class="form-select">
-                        <option value="">All Lead Sources</option>
-                        <option value="website">Website</option>
-                        <option value="whatsapp">WhatsApp</option>
-                        <option value="meta">Meta Ads</option>
-                    </select>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold">Date Range</label>
-                    <input type="text" class="form-control" placeholder="Select date range (e.g. Last 30 days)">
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold">Export File Format</label>
-                    <select name="format" class="form-select">
-                        <option value="csv">CSV (Comma Separated Values)</option>
-                        <option value="xlsx">Excel (.xlsx)</option>
-                    </select>
-                </div>
-            </div>
+@if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
 
-            <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
-                <a href="/admin/leads/lead-list" class="btn btn-light">Cancel</a>
-                <button type="submit" class="btn btn-navy"><i class="bi bi-download me-1"></i> Generate & Download Export</button>
-            </div>
-        </form>
+<form method="GET" action="{{ route('admin.leads.lead-export.download') }}" class="card card-custom p-4">
+    <p class="text-muted">You can export {{ number_format($total) }} {{ Str::plural('lead', $total) }}. Leave a field empty to include everything.</p>
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label class="form-label fw-semibold" for="exportStatus">Status</label>
+            <select id="exportStatus" name="status" class="form-select"><option value="">All statuses</option>@foreach($statuses as $status)<option value="{{ $status->code }}" @selected(old('status') === $status->code)>{{ $status->name }}</option>@endforeach</select>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label fw-semibold" for="exportSource">Source</label>
+            <select id="exportSource" name="source_id" class="form-select"><option value="">All sources</option>@foreach($sources as $source)<option value="{{ $source->id }}" @selected((string) old('source_id') === (string) $source->id)>{{ $source->name }}</option>@endforeach</select>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label fw-semibold" for="exportFrom">Added from</label>
+            <input id="exportFrom" type="date" name="from" class="form-control" value="{{ old('from') }}">
+        </div>
+        <div class="col-md-6">
+            <label class="form-label fw-semibold" for="exportTo">Added until</label>
+            <input id="exportTo" type="date" name="to" class="form-control" value="{{ old('to') }}">
+        </div>
     </div>
-</div>
+    <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+        <a href="{{ route('admin.leads.lead-list') }}" class="btn btn-light">Cancel</a>
+        <button type="submit" class="btn btn-navy">Download CSV</button>
+    </div>
+</form>
 @endsection

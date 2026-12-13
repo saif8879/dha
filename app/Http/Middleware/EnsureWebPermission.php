@@ -27,6 +27,7 @@ class EnsureWebPermission
         'meta-ads' => 'meta',
         'billing-credits' => 'billing',
         'integrations-system' => 'settings',
+        'business-reports' => 'analytics',
         // 'dashboard' is not listed: DashboardController already decides who sees which dashboard,
         // and it is the landing page after login.
     ];

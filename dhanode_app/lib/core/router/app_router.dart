@@ -575,7 +575,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/support/help',
-        builder: (context, state) => const HelpAndSupportScreen(),
+        builder: (context, state) => const SupportAndTrainingScreen(),
       ),
       GoRoute(
         path: '/more/training-booked',
@@ -586,8 +586,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const MyTrainingSessionsScreen(),
       ),
       GoRoute(
-        path: '/support/ticket-detail',
-        builder: (context, state) => const SupportTicketDetailsScreen(),
+        path: '/support/tickets',
+        builder: (context, state) => const SupportTicketsScreen(),
+      ),
+      GoRoute(
+        path: '/support/tickets/:ticketId',
+        builder: (context, state) => SupportTicketDetailsScreen(
+          ticketId: state.pathParameters['ticketId']!,
+        ),
       ),
       GoRoute(
         path: '/support/create-ticket',
@@ -806,7 +812,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Help & Support Sub-routes (Sets 22 & 23)
       GoRoute(
         path: '/support/desk',
-        builder: (context, state) => const HelpAndSupportScreen(),
+        builder: (context, state) => const SupportAndTrainingScreen(),
       ),
 
       // Role Dashboards Sub-routes (Sets 24 to 27)

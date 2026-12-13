@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers\Web\Admin;
 
+use App\Exceptions\InsufficientCreditsException;
 use App\Http\Controllers\Controller;
+use App\Services\Billing\CreditLedgerService;
 use App\Services\Platform\PlatformAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class BusinessController extends Controller
 {
@@ -76,8 +79,11 @@ class BusinessController extends Controller
         $branches = DB::table('branches')->where('business_id', $business->id)->whereNull('deleted_at')->get();
         $members = DB::table('business_user')->join('users', 'users.id', '=', 'business_user.user_id')->join('roles', 'roles.id', '=', 'business_user.role_id')->where('business_user.business_id', $business->id)->get(['users.name', 'users.email', 'users.mobile', 'roles.name as role', 'business_user.employment_status']);
         $wallet = DB::table('credit_wallets')->where('business_id', $business->id)->first();
+        $creditHistory = DB::table('credit_transactions')->leftJoin('users', 'users.id', '=', 'credit_transactions.created_by')
+            ->where('credit_transactions.business_id', $business->id)->orderByDesc('credit_transactions.id')->limit(15)
+            ->get(['credit_transactions.*', 'users.name as actor_name']);
 
-        return view('admin-panel.businesses.show', compact('business', 'branches', 'members', 'wallet'));
+        return view('admin-panel.businesses.show', compact('business', 'branches', 'members', 'wallet', 'creditHistory'));
     }
 
     public function status(Request $request, string $business)
@@ -92,6 +98,35 @@ class BusinessController extends Controller
         });
 
         return back()->with('success', 'Business status updated and audited.');
+    }
+
+    public function adjustCredits(Request $request, CreditLedgerService $ledger, string $business)
+    {
+        $d = $request->validate([
+            'action' => 'required|in:add,remove',
+            'credits' => 'required|integer|min:1|max:1000000',
+            'reason' => 'required|string|min:10|max:500',
+            'idempotency_key' => 'required|string|max:64',
+        ]);
+        $row = DB::table('businesses')->where('public_id', $business)->whereNull('deleted_at')->first();
+        abort_unless($row, 404);
+        $credits = $d['action'] === 'add' ? (int) $d['credits'] : -(int) $d['credits'];
+        try {
+            $result = DB::transaction(function () use ($request, $ledger, $row, $credits, $d): array {
+                $result = $ledger->adjust((int) $row->id, $credits, (int) $request->user()->id, $d['reason'], $d['idempotency_key']);
+                if ($result['applied']) {
+                    $this->audit->record($request, 'platform.credits.adjusted', 'Business', $row->public_id, ['balance' => $result['before']], ['balance' => $result['after'], 'change' => $credits], $d['reason']);
+                }
+
+                return $result;
+            });
+        } catch (InsufficientCreditsException) {
+            throw ValidationException::withMessages(['credits' => 'This business does not have that many free credits. Credits held by running jobs cannot be removed.']);
+        }
+
+        return back()->with('success', $result['applied']
+            ? 'Credits updated and audited. New balance: '.number_format($result['after']).'.'
+            : 'This change was already saved. Nothing was added twice.');
     }
 
     public function branches(Request $request)

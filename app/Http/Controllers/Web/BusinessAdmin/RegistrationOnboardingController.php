@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class RegistrationOnboardingController extends Controller
@@ -38,7 +39,9 @@ class RegistrationOnboardingController extends Controller
         if (! $this->verifiedPendingUser()) {
             return $this->restartRegistration();
         }
-        return view('admin.registration-onboarding.organization-setup');
+        $categories = DB::table('business_categories')->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name']);
+
+        return view('admin.registration-onboarding.organization-setup', compact('categories'));
     }
 
     public function processOrgSetup(Request $request)
@@ -47,7 +50,8 @@ class RegistrationOnboardingController extends Controller
             'organization_name' => ['required', 'string', 'max:190'],
             'team_size' => 'sometimes|nullable|string',
             'team_size_range' => 'sometimes|nullable|string',
-        ]);
+            'category_id' => ['required', 'integer', Rule::exists('business_categories', 'id')->where('is_active', true)],
+        ], ['category_id.required' => 'Please choose your business type.']);
 
         $registrationUser = $this->verifiedPendingUser();
         if (! $registrationUser) {
@@ -63,6 +67,7 @@ class RegistrationOnboardingController extends Controller
             [
                 'organization_name' => $orgName,
                 'team_size_range' => $teamSize,
+                'business_category_id' => $request->integer('category_id'),
                 'onboarding_step' => 4,
                 'updated_at' => now(),
             ]
@@ -178,10 +183,11 @@ class RegistrationOnboardingController extends Controller
                 ]);
             }
 
-            $categoryId = DB::table('business_categories')->value('id') ?? 1;
+            $categoryId = $profile?->business_category_id ?: DB::table('business_categories')->where('code', 'other')->value('id') ?: DB::table('business_categories')->value('id');
             $defaultLangId = DB::table('languages')->value('id') ?? 1;
             $role = DB::table('roles')->where('code', 'business_owner')->whereNull('business_id')->first();
-            $roleId = $role?->id ?? (DB::table('roles')->value('id') ?? 1);
+            abort_unless($role, 500, 'The business owner role is not set up.');
+            $roleId = $role->id;
             $orgName = session('org_name') ?? $profile?->organization_name ?? ($user->name.' Business');
 
             $businessId = DB::table('businesses')->insertGetId([

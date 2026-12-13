@@ -920,7 +920,7 @@
                             <!-- Provider Cost -->
                             <td>
                                 <span class="pill-cost">
-                                    {{ $a->provider_currency ?? 'USD' }} {{ number_format(($a->provider_cost_minor ?? 0)/100, 2) }}
+                                    {{ $a->provider_currency ?? 'INR' }} {{ number_format(($a->provider_cost_minor ?? 0)/100, 2) }}
                                 </span>
                             </td>
 
@@ -977,7 +977,7 @@
                                             tokens: '{{ number_format($a->total_tokens ?? 0) }}',
                                             promptTokens: '{{ number_format($a->prompt_tokens ?? 0) }}',
                                             completionTokens: '{{ number_format($a->completion_tokens ?? 0) }}',
-                                            cost: '{{ $a->provider_currency ?? 'USD' }} {{ number_format(($a->provider_cost_minor ?? 0)/100, 2) }}',
+                                            cost: '{{ $a->provider_currency ?? 'INR' }} {{ number_format(($a->provider_cost_minor ?? 0)/100, 2) }}',
                                             credits: '{{ number_format($a->credits_charged ?? 0) }}',
                                             duration: '{{ number_format($a->duration_ms ?? 0) }} ms',
                                             status: '{{ addslashes($a->status ?? 'unknown') }}',

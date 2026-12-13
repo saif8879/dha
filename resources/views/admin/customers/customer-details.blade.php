@@ -24,15 +24,15 @@
         <div class="card border-0 shadow-sm rounded-3">
             <div class="card-body text-center p-4">
                 <div class="avatar bg-success text-white rounded-circle mx-auto mb-3 d-flex align-items-center justify-content-center" style="width: 64px; height: 64px; font-size: 24px;">
-                    {{ strtoupper(substr($customer->name ?? 'John Doe', 0, 1)) }}
+                    {{ strtoupper(substr($customer->name ?? 'Customer', 0, 1)) }}
                 </div>
-                <h5 class="fw-bold text-navy mb-1">{{ $customer->name ?? 'John Doe' }}</h5>
+                <h5 class="fw-bold text-navy mb-1">{{ $customer->name ?? 'Customer' }}</h5>
                 <span class="badge bg-success-subtle text-success border border-success-subtle mb-3">{{ str_replace('_',' ',ucfirst($customer->lifecycle_status)) }}</span>
                 
                 <div class="text-start border-top pt-3">
-                    <div class="mb-2"><small class="text-muted d-block">Public ID</small><span class="badge bg-light text-dark font-monospace">{{ $customer->public_id ?? 'CUST-001' }}</span></div>
-                    <div class="mb-2"><small class="text-muted d-block">Email Address</small><span class="fw-semibold">{{ $customer->email ?? 'john@example.com' }}</span></div>
-                    <div class="mb-2"><small class="text-muted d-block">Mobile Number</small><span class="fw-semibold">{{ $customer->mobile ?? '+91 9876543210' }}</span></div>
+                    <div class="mb-2"><small class="text-muted d-block">Public ID</small><span class="badge bg-light text-dark font-monospace">{{ $customer->public_id }}</span></div>
+                    <div class="mb-2"><small class="text-muted d-block">Email Address</small><span class="fw-semibold">{{ $customer->email ?: 'Not recorded' }}</span></div>
+                    <div class="mb-2"><small class="text-muted d-block">Mobile Number</small><span class="fw-semibold">{{ $customer->mobile ? trim($customer->mobile_country_code.' '.$customer->mobile) : 'Not recorded' }}</span></div>
                     <div><small class="text-muted d-block">Customer Since</small><span class="fw-semibold text-navy">{{ $customer->created_at ? \Illuminate\Support\Carbon::parse($customer->created_at)->format('d M Y') : 'Not recorded' }}</span></div>
                 </div>
             </div>

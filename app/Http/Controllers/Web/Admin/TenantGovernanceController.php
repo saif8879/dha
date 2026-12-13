@@ -9,6 +9,13 @@ use Illuminate\Support\Facades\Schema;
 
 class TenantGovernanceController extends Controller
 {
+    /** Invitations a person can still accept. An expired one is not pending. */
+    private function openInvitations(): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('employee_invitations')->whereIn('status', ['pending', 'failed'])->whereNull('accepted_at')
+            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>=', now()));
+    }
+
     public function index()
     {
         $metrics = [
@@ -18,7 +25,7 @@ class TenantGovernanceController extends Controller
             'active_branches' => DB::table('branches')->whereNull('deleted_at')->where('status', 'active')->count(),
             'memberships' => DB::table('business_user')->count(),
             'active_memberships' => DB::table('business_user')->where('employment_status', 'active')->count(),
-            'pending_invitations' => DB::table('employee_invitations')->whereIn('status', ['pending', 'failed'])->whereNull('accepted_at')->count(),
+            'pending_invitations' => $this->openInvitations()->count(),
             'total_invitations' => DB::table('employee_invitations')->count(),
             'custom_roles' => DB::table('roles')->where('is_system', false)->count(),
             'system_roles' => DB::table('roles')->where('is_system', true)->count(),
@@ -249,7 +256,7 @@ class TenantGovernanceController extends Controller
 
         $counts = [
             'total' => DB::table('employee_invitations')->count(),
-            'pending' => DB::table('employee_invitations')->whereIn('status', ['pending', 'failed'])->whereNull('accepted_at')->count(),
+            'pending' => $this->openInvitations()->count(),
             'accepted' => DB::table('employee_invitations')->whereNotNull('accepted_at')->count(),
             'expired' => DB::table('employee_invitations')->whereNull('accepted_at')->whereNotNull('expires_at')->where('expires_at', '<', now())->count(),
         ];

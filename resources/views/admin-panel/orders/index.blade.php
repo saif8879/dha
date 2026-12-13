@@ -228,7 +228,7 @@
             </div>
         </div>
         <div class="card-number" style="color:#059669;">₹{{ number_format($stats['total_revenue_minor'] / 100, 2) }}</div>
-        <div class="card-subtext">{{ $stats['paid_orders'] }} verified orders settled</div>
+        <div class="card-subtext">{{ $stats['paid_orders'] }} paid {{ \Illuminate\Support\Str::plural('order', $stats['paid_orders']) }}</div>
     </a>
 
     <a href="{{ route('platform-admin.orders.index', ['tab' => 'orders', 'status' => 'pending']) }}" class="kpi-ord-card">
@@ -265,6 +265,10 @@
     </a>
 </div>
 
+@if($stats['unreconciled_orders'] > 0)
+<div class="card" role="status" style="margin-bottom:16px;border-left:4px solid #d97706;background:#fffbeb">{{ $stats['unreconciled_orders'] }} paid {{ \Illuminate\Support\Str::plural('order', $stats['unreconciled_orders']) }} (₹{{ number_format($stats['unreconciled_minor'] / 100, 2) }}) without a settled payment and invoice. <a href="{{ route('platform-admin.orders.index', ['tab' => 'orders', 'status' => 'unreconciled']) }}">Show them and record the payments</a></div>
+@endif
+
 <!-- Capsule Tabs -->
 <div class="capsule-tabs">
     <a href="{{ route('platform-admin.orders.index', ['tab' => 'orders']) }}" class="capsule-tab-btn {{ $tab === 'orders' ? 'active' : '' }}">
@@ -298,6 +302,8 @@
                 <option value="pending_payment" {{ $status === 'pending_payment' ? 'selected' : '' }}>Pending Payment</option>
                 <option value="failed" {{ $status === 'failed' ? 'selected' : '' }}>Failed</option>
                 <option value="cancelled" {{ $status === 'cancelled' ? 'selected' : '' }}>Cancelled</option>
+                <option value="expired" {{ $status === 'expired' ? 'selected' : '' }}>Expired</option>
+                <option value="unreconciled" {{ $status === 'unreconciled' ? 'selected' : '' }}>Paid, payment missing</option>
             </select>
 
             <select name="order_type" class="input" style="min-width:160px;">
@@ -366,7 +372,7 @@
                             </td>
                             <td>
                                 @php $st = strtolower($ord->status ?? 'pending'); @endphp
-                                <span class="badge {{ $st === 'paid' ? 'active' : ($st === 'failed' || $st === 'cancelled' ? 'failed' : '') }}">
+                                <span class="badge {{ $st === 'paid' ? 'active' : (in_array($st, ['failed', 'cancelled', 'expired'], true) ? 'failed' : '') }}">
                                     {{ strtoupper($ord->status) }}
                                 </span>
                             </td>

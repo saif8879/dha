@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 @section('content')
 <x-page-header title="Leads CRM" subtitle="Database-driven lead management, scoring, assignment and follow-ups" :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Leads'=>'#']">
-<x-slot:actions><a href="{{ route('admin.leads.follow-up-calendar') }}" class="btn btn-outline-primary btn-sm">Follow-ups</a> <a href="{{ route('admin.leads.create-lead') }}" class="btn btn-navy btn-sm"><i class="bi bi-plus-lg me-1"></i>Add Lead</a></x-slot:actions>
+<x-slot:actions><a href="{{ route('admin.leads.follow-up-calendar') }}" class="btn btn-outline-primary btn-sm">Follow-ups</a> <a href="{{ route('admin.leads.lead-export') }}" class="btn btn-outline-primary btn-sm">Export</a> <a href="{{ route('admin.leads.create-lead') }}" class="btn btn-navy btn-sm"><i class="bi bi-plus-lg me-1"></i>Add Lead</a></x-slot:actions>
 </x-page-header>
 @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
 <div class="row g-3 mb-4">
@@ -18,7 +18,7 @@
 <div class="row g-3">
 @forelse($leads as $lead)
 @php($closed=(bool)$lead->is_final || in_array($lead->status_category,['won','lost']) || $lead->converted_at || $lead->lost_at)
-<div class="col-md-6 col-xl-4"><div class="card card-custom h-100 p-3"><div class="d-flex justify-content-between gap-2"><div><a class="fw-bold text-navy text-decoration-none" href="{{ route('admin.leads.lead-details',$lead->id) }}">{{ trim($lead->first_name.' '.$lead->last_name) }}</a><div class="small text-muted">{{ $lead->company_name ?: 'Individual' }} · {{ $lead->mobile ?: $lead->email }}</div></div><span class="badge {{ strtolower($lead->ai_temperature)==='hot'?'bg-danger':'bg-light text-dark' }}">{{ $lead->ai_score ? round($lead->ai_score) : 0 }}</span></div>
+<div class="col-md-6 col-xl-4"><div class="card card-custom h-100 p-3"><div class="d-flex justify-content-between gap-2"><div style="min-width:0;overflow-wrap:anywhere"><a class="fw-bold text-navy text-decoration-none" href="{{ route('admin.leads.lead-details',$lead->id) }}">{{ trim($lead->first_name.' '.$lead->last_name) }}</a><div class="small text-muted">{{ $lead->company_name ?: 'Individual' }} · {{ $lead->mobile ?: $lead->email }}</div></div><span class="badge {{ strtolower($lead->ai_temperature)==='hot'?'bg-danger':'bg-light text-dark' }}">{{ $lead->ai_score ? round($lead->ai_score) : 0 }}</span></div>
 <hr><div class="d-flex justify-content-between"><span class="badge bg-light text-dark">{{ $lead->status_name ?: 'New' }}</span><span class="small">{{ $lead->currency }} {{ number_format(($lead->budget_max_minor ?: $lead->budget_min_minor)/100) }}</span></div>
 @php($next=app(\App\Services\Crm\FollowupService::class)->next($lead->id))
 @if($next)<a class="small mt-2 {{ $next['overdue']?'text-danger':'text-primary' }}" href="{{ route('admin.leads.follow-up-calendar',['lead'=>$lead->public_id,'tab'=>'all']) }}">{{ ucfirst($next['action']) }} · {{ \Carbon\Carbon::parse($next['scheduled_at'])->timezone('Asia/Kolkata')->format('d M, h:i A') }} IST {{ $next['overdue']?'· Overdue':'' }}</a>@endif

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Services\Billing\CheckoutService;
+use App\Services\Billing\OrderSettlementService;
 use App\Services\Payments\InstamojoGateway;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
@@ -12,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class InstamojoCreditController extends Controller
 {
-    public function __construct(private readonly InstamojoGateway $gateway) {}
+    public function __construct(private readonly InstamojoGateway $gateway, private readonly CheckoutService $checkout, private readonly OrderSettlementService $settlement) {}
 
     public function preview(Request $request): Response
     {
@@ -31,34 +33,26 @@ final class InstamojoCreditController extends Controller
         abort_if($total < 900, 422, 'Payable amount must be at least ₹9 after discount.');
         $key = (string) ($request->header('Idempotency-Key') ?: $request->input('idempotency_key'));
         abort_if($key === '', 422, 'Idempotency-Key header is required.');
-        [$order, $payment] = DB::transaction(function () use ($request, $business, $pack, $coupon, $discount, $total, $key) {
-            $existing = DB::table('payments')->where('business_id', $business->id)->where('provider_payload->idempotency_key', $key)->first();
-            if ($existing) return [DB::table('orders')->where('id', $existing->order_id)->first(), $existing];
-            $orderId = DB::table('orders')->insertGetId(['public_id'=>(string)Str::ulid(),'business_id'=>$business->id,'user_id'=>$request->user()->id,'order_number'=>'CR-'.now()->format('YmdHis').'-'.Str::upper(Str::random(5)),'order_type'=>'credit_pack','subtotal_minor'=>$pack->price_minor,'tax_minor'=>0,'discount_minor'=>$discount,'total_minor'=>$total,'currency'=>$pack->currency,'status'=>'pending','coupon_id'=>$coupon?->id,'created_at'=>now(),'updated_at'=>now()]);
-            $paymentId = DB::table('payments')->insertGetId(['public_id'=>(string)Str::ulid(),'business_id'=>$business->id,'order_id'=>$orderId,'provider'=>'instamojo','amount_minor'=>$total,'currency'=>$pack->currency,'status'=>'initiated','provider_payload'=>json_encode(['credit_pack_code'=>$pack->code,'credits'=>(int)$pack->credits,'idempotency_key'=>$key]),'created_at'=>now(),'updated_at'=>now()]);
-            return [DB::table('orders')->where('id',$orderId)->first(), DB::table('payments')->where('id',$paymentId)->first()];
-        });
-        $meta = json_decode($payment->provider_payload, true) ?: [];
-        if (empty($meta['checkout_url'])) {
-            $remote = $this->gateway->createPaymentRequest(['amount'=>number_format($order->total_minor/100,2,'.',''),'purpose'=>'Dhanode AI Credits '.$order->order_number,'buyer_name'=>$request->user()->name,'email'=>$request->user()->email,'phone'=>$request->user()->mobile,'redirect_url'=>config('services.instamojo.redirect_url').'?order='.$order->public_id,'webhook'=>config('services.instamojo.webhook_url'),'send_email'=>false,'send_sms'=>false,'allow_repeated_payments'=>false]);
-            $meta['checkout_url']=$remote['longurl'];
-            DB::table('payments')->where('id',$payment->id)->update(['provider_order_id'=>$remote['id'],'provider_payload'=>json_encode($meta),'updated_at'=>now()]);
-        }
-        return ApiResponse::success(['order_id'=>$order->public_id,'checkout_url'=>$meta['checkout_url']], 'Proceed to secure payment', 201);
+        [$order, $payment] = $this->checkout->open((int) $business->id, (int) $request->user()->id, $key, [
+            'order_number' => 'CR-'.now()->format('YmdHis').'-'.Str::upper(Str::random(5)), 'order_type' => 'credit_pack', 'subtotal_minor' => $pack->price_minor,
+            'discount_minor' => $discount, 'total_minor' => $total, 'currency' => $pack->currency, 'coupon_id' => $coupon?->id,
+        ], ['credit_pack_code' => $pack->code, 'credits' => (int) $pack->credits]);
+        $checkoutUrl = $this->checkout->url($order, $payment, $request->user(), 'Dhanode AI Credits '.$order->order_number);
+        return ApiResponse::success(['order_id'=>$order->public_id,'checkout_url'=>$checkoutUrl], 'Proceed to secure payment', 201);
     }
 
     public function status(Request $request, string $business, string $order): Response
     {
         $row=DB::table('orders')->where('business_id',$request->attributes->get('business')->id)->where('public_id',$order)->first();
         abort_unless($row,404,'Order not found.'); $payment=DB::table('payments')->where('order_id',$row->id)->latest('id')->first();
-        return ApiResponse::success(['order_id'=>$row->public_id,'order_status'=>$row->status,'payment_status'=>$payment?->status,'completed'=>$row->status==='paid','failed'=>in_array($row->status,['failed','cancelled'],true)],'Payment status loaded');
+        return ApiResponse::success(['order_id'=>$row->public_id,'order_status'=>$row->status,'payment_status'=>$payment?->status,'completed'=>$row->status==='paid','failed'=>in_array($row->status,['failed','cancelled','expired'],true)],'Payment status loaded');
     }
 
     public function webhook(Request $request): Response
     {
         $payload=$request->all(); abort_unless($this->gateway->validWebhook($payload),401,'Invalid webhook signature.');
         $payment=DB::table('payments')->where('provider','instamojo')->where('provider_order_id',$payload['payment_request_id']??'')->first(); abort_unless($payment,404,'Payment not found.');
-        if (($payload['status']??'')==='Credit') $this->complete($payment,$payload); else $this->fail($payment,$payload);
+        if (($payload['status']??'')==='Credit') $this->settlement->settleGatewayPayment((int) $payment->id, $payload); else $this->fail($payment,$payload);
         return ApiResponse::success(null,'Webhook processed');
     }
 
@@ -84,10 +78,6 @@ final class InstamojoCreditController extends Controller
     private function summary(object $pack,?object $coupon,int $discount): array
     { return ['pack'=>collect((array)$pack)->except('id'),'coupon'=>$coupon?['code'=>$coupon->code,'name'=>$coupon->name,'discount_percent'=>(($coupon->discount_basis_points ?? ((int)$coupon->discount_value*100))/100)]:null,'subtotal_minor'=>(int)$pack->price_minor,'discount_minor'=>$discount,'tax_minor'=>0,'total_minor'=>max(0,(int)$pack->price_minor-$discount),'currency'=>$pack->currency]; }
 
-    private function complete(object $payment,array $payload): void
-    {
-        DB::transaction(function()use($payment,$payload){$payment=DB::table('payments')->where('id',$payment->id)->lockForUpdate()->first();if($payment->status==='paid')return;$order=DB::table('orders')->where('id',$payment->order_id)->lockForUpdate()->first();abort_unless((int)round(((float)($payload['amount']??0))*100)===(int)$order->total_minor,422,'Payment amount mismatch.');$meta=json_decode($payment->provider_payload,true)?:[];$credits=(int)($meta['credits']??0);$wallet=DB::table('credit_wallets')->where('business_id',$order->business_id)->lockForUpdate()->first();if(!$wallet){$id=DB::table('credit_wallets')->insertGetId(['business_id'=>$order->business_id,'balance'=>0,'reserved_balance'=>0,'lifetime_purchased'=>0,'lifetime_consumed'=>0,'version'=>1,'created_at'=>now(),'updated_at'=>now()]);$wallet=DB::table('credit_wallets')->where('id',$id)->lockForUpdate()->first();}$after=$wallet->balance+$credits;DB::table('credit_wallets')->where('id',$wallet->id)->update(['balance'=>$after,'lifetime_purchased'=>$wallet->lifetime_purchased+$credits,'last_transaction_at'=>now(),'version'=>$wallet->version+1,'updated_at'=>now()]);DB::table('credit_transactions')->insert(['public_id'=>(string)Str::ulid(),'business_id'=>$order->business_id,'wallet_id'=>$wallet->id,'transaction_type'=>'purchase','direction'=>'credit','credits'=>$credits,'balance_before'=>$wallet->balance,'balance_after'=>$after,'reference_type'=>'order','reference_id'=>$order->public_id,'idempotency_key'=>'instamojo:'.($payload['payment_id']??$payment->id),'description'=>'Instamojo credit purchase','created_by'=>$order->user_id,'metadata'=>json_encode($meta),'created_at'=>now()]);DB::table('payments')->where('id',$payment->id)->update(['provider_payment_id'=>$payload['payment_id']??null,'status'=>'paid','paid_at'=>now(),'provider_payload'=>json_encode(array_merge($meta,['webhook'=>$payload])),'updated_at'=>now()]);DB::table('orders')->where('id',$order->id)->update(['status'=>'paid','updated_at'=>now()]);if($order->coupon_id){DB::table('coupon_uses')->insert(['coupon_id'=>$order->coupon_id,'business_id'=>$order->business_id,'order_id'=>$order->id,'discount_minor'=>$order->discount_minor,'used_at'=>now()]);DB::table('coupons')->where('id',$order->coupon_id)->increment('usage_count');}});
-    }
     private function fail(object $payment,array $payload): void
     { DB::table('payments')->where('id',$payment->id)->where('status','!=','paid')->update(['status'=>'failed','failed_at'=>now(),'failure_reason'=>'Payment was unsuccessful.','provider_payload'=>json_encode(array_merge(json_decode($payment->provider_payload,true)?:[],['webhook'=>$payload])),'updated_at'=>now()]);DB::table('orders')->where('id',$payment->order_id)->where('status','!=','paid')->update(['status'=>'failed','updated_at'=>now()]); }
 }

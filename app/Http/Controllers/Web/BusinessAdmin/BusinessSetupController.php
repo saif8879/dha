@@ -16,17 +16,19 @@ class BusinessSetupController
         $c = $this->access->authorize($r->user(), 'business.view');
         $business = DB::table('businesses')->where('id', $c->business_id)->first();
 
-        return view('admin.business-setup.business-profile', compact('business'));
+        $categories = DB::table('business_categories')->where(fn ($q) => $q->where('is_active', true)->orWhere('id', $business->category_id))->orderBy('sort_order')->orderBy('name')->get(['id', 'name']);
+
+        return view('admin.business-setup.business-profile', compact('business', 'categories'));
     }
 
     public function updateProfile(Request $r)
     {
         $c = $this->access->authorize($r->user(), 'business.update');
-        $d = $r->validate(['name' => ['required', 'string', 'max:190'], 'legal_name' => ['nullable', 'string', 'max:190'], 'website' => ['nullable', 'string', 'max:500'], 'email' => ['nullable', 'email', 'max:190'], 'phone' => ['nullable', 'digits:10'], 'description' => ['nullable', 'string', 'max:5000']]);
+        $d = $r->validate(['name' => ['required', 'string', 'max:190'], 'legal_name' => ['nullable', 'string', 'max:190'], 'website' => ['nullable', 'string', 'max:500'], 'email' => ['nullable', 'email', 'max:190'], 'phone' => ['nullable', 'digits:10'], 'description' => ['nullable', 'string', 'max:5000'], 'category_id' => ['sometimes', 'required', 'integer', 'exists:business_categories,id']]);
         $website = blank($d['website'] ?? null) ? null : (preg_match('#^https?://#i', $d['website']) ? $d['website'] : 'https://'.$d['website']);
         if ($website && ! filter_var($website, FILTER_VALIDATE_URL)) {
             return back()->withInput()->withErrors(['website' => 'Enter a valid domain or URL.']);
-        }DB::table('businesses')->where('id', $c->business_id)->update(['name' => $d['name'], 'legal_name' => $d['legal_name'] ?? null, 'website_url' => $website, 'email' => $d['email'] ?? null, 'phone' => $d['phone'] ?? null, 'description' => $d['description'] ?? null, 'updated_at' => now()]);
+        }DB::table('businesses')->where('id', $c->business_id)->update(['name' => $d['name'], 'legal_name' => $d['legal_name'] ?? null, 'website_url' => $website, 'email' => $d['email'] ?? null, 'phone' => $d['phone'] ?? null, 'description' => $d['description'] ?? null, 'updated_at' => now()] + (isset($d['category_id']) ? ['category_id' => $d['category_id']] : []));
 
         return back()->with('success', 'Business profile updated.');
     }
@@ -142,7 +144,7 @@ class BusinessSetupController
     public function createBusiness(Request $r)
     {
         $this->access->owner($r->user());
-        $categories = DB::table('business_categories')->where('is_active', true)->orderBy('name')->get();
+        $categories = DB::table('business_categories')->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();
 
         return view('admin.business-setup.create-business', compact('categories'));
     }
@@ -152,8 +154,9 @@ class BusinessSetupController
         $this->access->owner($r->user());
         $d = $r->validate(['name' => ['required', 'string', 'max:190'], 'category_id' => ['required', 'integer', 'exists:business_categories,id']]);
         $id = $this->businesses->execute($r->user()->id, $d);
-        session(['active_business_id' => $id]);
+        session(['active_business_id' => $id, 'active_business_name' => $d['name']]);
+        session()->forget(['active_branch_id', 'active_branch_name']);
 
-        return redirect()->route('admin.business-setup.business-profile')->with('success', 'Business created.');
+        return redirect()->route('admin.business-setup.business-profile')->with('success', 'Business registered. You are now working in '.$d['name'].'. Complete its profile here.');
     }
 }

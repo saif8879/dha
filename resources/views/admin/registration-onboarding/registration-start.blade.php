@@ -12,7 +12,7 @@
     @csrf
     <div class="entry-field">
         <label for="name">Full name</label>
-        <div class="entry-input"><i class="bi bi-person" aria-hidden="true"></i><input id="name" class="form-control" name="name" maxlength="150" pattern="[A-Za-zÀ-ž .'-]+" value="{{ old('name',$pendingUser?->name) }}" placeholder="Your full name" required autocomplete="name" aria-describedby="name-hint"></div>
+        <div class="entry-input"><i class="bi bi-person" aria-hidden="true"></i><input id="name" class="form-control" name="name" maxlength="100" pattern="[A-Za-zÀ-ž .'-]+" value="{{ old('name',$pendingUser?->name) }}" placeholder="Your full name" required autocomplete="name" aria-describedby="name-hint"></div>
         <p class="entry-field-note" id="name-hint">Letters, spaces, apostrophes and hyphens only.</p>
     </div>
     <div class="entry-field">

@@ -254,7 +254,7 @@ export default function WebsiteLayout({ children }: { children: ReactNode }) {
                             style={footerBottomStyle}
                         >
                             <p className="text-center text-xs font-medium text-slate-500 sm:text-left">
-                                &copy; {new Date().getFullYear()} {brandName} Inc. All rights reserved. Made for growth teams worldwide.
+                                &copy; {new Date().getFullYear()} {brandName}. All rights reserved. Made for growth teams worldwide.
                             </p>
 
                             <div className="flex items-center gap-6 text-xs font-semibold text-slate-600">

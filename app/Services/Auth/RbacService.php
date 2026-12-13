@@ -2,10 +2,29 @@
 
 namespace App\Services\Auth;
 
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 class RbacService
 {
+    /** Roles of the Dhanode platform team. A business must never see, open or assign them. */
+    private const PLATFORM_ROLES = ['super_admin', 'platform_support'];
+
+    /** Roles a business may see: the common business roles and its own custom roles. */
+    public static function tenantRoles(int $businessId): Builder
+    {
+        return DB::table('roles')->whereNotIn('roles.code', self::PLATFORM_ROLES)
+            ->where(fn ($q) => $q->whereNull('roles.scope_type')->orWhere('roles.scope_type', '!=', 'platform'))
+            ->where(fn ($q) => $q->whereNull('roles.business_id')->orWhere('roles.business_id', $businessId));
+    }
+
+    /** Permissions a business may give: everything except platform administration. */
+    public static function tenantPermissions(): Builder
+    {
+        return DB::table('permissions')->where('permissions.code', 'not like', 'platform%')->where('permissions.code', 'not like', 'super%')
+            ->orderBy('permissions.module')->orderBy('permissions.name');
+    }
+
     public function effectivePermissions(
         int $userId,
         int $businessId,
@@ -63,7 +82,7 @@ class RbacService
     public function assertAssignableRole(object $role, int $businessId, int $actorUserId): void
     {
         $code = (string) $role->code;
-        abort_if($code === 'super_admin', 422, 'This role cannot be assigned.');
+        abort_if(in_array($code, self::PLATFORM_ROLES, true) || ($role->scope_type ?? null) === 'platform', 422, 'This role cannot be assigned.');
         if (in_array($code, ['business_owner', 'owner'], true)) {
             $isRealOwner = DB::table('businesses')->where('id', $businessId)->where('owner_user_id', $actorUserId)->exists()
                 || DB::table('users')->where('id', $actorUserId)->value('platform_role') === 'super_admin';

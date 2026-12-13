@@ -42,7 +42,7 @@ class AuthController extends Controller
 
     private function registerStart(Request $request)
     {
-        $data = $request->validate(['name' => 'required|string|max:150', 'email' => 'nullable|email|max:190', 'mobile_country_code' => 'required_with:mobile|string|max:8', 'mobile' => 'nullable|string|max:20', 'referral_code' => 'nullable|string|max:50', 'terms_accepted' => 'accepted']);
+        $data = $request->validate(['name' => 'required|string|max:100', 'email' => 'nullable|email|max:190', 'mobile_country_code' => 'required_with:mobile|string|max:8', 'mobile' => 'nullable|string|max:20', 'referral_code' => 'nullable|string|max:50', 'terms_accepted' => 'accepted']);
         abort_if(empty($data['email']) && empty($data['mobile']), 422, 'Email or mobile is required.');
         $data['email'] = isset($data['email']) ? Str::lower(trim($data['email'])) : null;
         $data['mobile'] = isset($data['mobile']) ? preg_replace('/\D+/', '', $data['mobile']) : null;
@@ -147,7 +147,7 @@ class AuthController extends Controller
     {
         $user = $this->registrationUser($request);
         $data = $request->validate([
-            'name' => 'required|string|max:150',
+            'name' => 'required|string|max:100',
             'email' => 'nullable|email|max:190',
             'mobile_country_code' => 'required_with:mobile|string|max:8',
             'mobile' => 'nullable|string|max:20',
@@ -639,7 +639,8 @@ class AuthController extends Controller
         $currentId = (string) $r->user()->currentAccessToken()->id;
         DB::table('user_sessions')->where('user_id', $r->user()->id)->where('token_id', $currentId)->update(['last_activity_at' => now(), 'updated_at' => now()]);
         $sessions = DB::table('user_sessions')->join('personal_access_tokens', function ($join) {
-            $join->on('personal_access_tokens.id', '=', 'user_sessions.token_id')->where('personal_access_tokens.tokenable_type', User::class);
+            // token_id is text and the token key is a number. PostgreSQL compares them only after a cast.
+            $join->on(DB::raw('CAST(personal_access_tokens.id AS VARCHAR(190))'), '=', 'user_sessions.token_id')->where('personal_access_tokens.tokenable_type', User::class);
         })->where('user_sessions.user_id', $r->user()->id)->whereNull('user_sessions.revoked_at')->where(fn ($query) => $query->whereNull('user_sessions.expires_at')->orWhere('user_sessions.expires_at', '>', now()))->where(fn ($query) => $query->whereNull('personal_access_tokens.expires_at')->orWhere('personal_access_tokens.expires_at', '>', now()))
             ->select('user_sessions.*', 'personal_access_tokens.last_used_at as token_last_used_at')->orderByDesc('user_sessions.last_activity_at')->get()->map(function ($session) use ($currentId) {
                 $platform = $session->platform ?: $this->platformFromUserAgent($session->user_agent);
@@ -655,7 +656,7 @@ class AuthController extends Controller
         $sessionId = (string) $r->route('session');
         $currentId = (string) $r->user()->currentAccessToken()->id;
         if ($sessionId === 'others') {
-            $ids = DB::table('user_sessions')->join('personal_access_tokens', 'personal_access_tokens.id', '=', 'user_sessions.token_id')->where('user_sessions.user_id', $r->user()->id)->whereNull('user_sessions.revoked_at')->where('user_sessions.token_id', '!=', $currentId)->where(fn ($query) => $query->whereNull('user_sessions.expires_at')->orWhere('user_sessions.expires_at', '>', now()))->where(fn ($query) => $query->whereNull('personal_access_tokens.expires_at')->orWhere('personal_access_tokens.expires_at', '>', now()))->pluck('user_sessions.token_id');
+            $ids = DB::table('user_sessions')->join('personal_access_tokens', DB::raw('CAST(personal_access_tokens.id AS VARCHAR(190))'), '=', 'user_sessions.token_id')->where('user_sessions.user_id', $r->user()->id)->whereNull('user_sessions.revoked_at')->where('user_sessions.token_id', '!=', $currentId)->where(fn ($query) => $query->whereNull('user_sessions.expires_at')->orWhere('user_sessions.expires_at', '>', now()))->where(fn ($query) => $query->whereNull('personal_access_tokens.expires_at')->orWhere('personal_access_tokens.expires_at', '>', now()))->pluck('user_sessions.token_id');
             DB::table('user_sessions')->where('user_id', $r->user()->id)->whereIn('token_id', $ids)->update(['revoked_at' => now(), 'updated_at' => now()]);
             $r->user()->tokens()->whereIn('id', $ids)->delete();
 

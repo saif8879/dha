@@ -13,6 +13,8 @@
                     @foreach($breadcrumbs as $label => $link)
                         @if($loop->last)
                             <li class="breadcrumb-item active" aria-current="page">{{ $label }}</li>
+                        @elseif(blank($link) || $link === '#')
+                            <li class="breadcrumb-item">{{ $label }}</li>
                         @else
                             <li class="breadcrumb-item"><a href="{{ $link }}" class="text-decoration-none text-muted">{{ $label }}</a></li>
                         @endif

@@ -12,8 +12,6 @@ class SupportTicket extends Model
 
     protected $table = 'support_tickets';
 
-    public $timestamps = false;
-
     protected $fillable = [
         'public_id',
         'business_id',

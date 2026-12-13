@@ -33,11 +33,11 @@
                 </div>
                 <div class="d-flex justify-content-between py-1">
                     <span class="text-muted">Designation:</span>
-                    <span class="fw-medium text-navy">{{ $profile->designation ?? 'Team Member' }}</span>
+                    <span class="fw-medium text-navy">{{ $profile->designation ?? 'Not provided' }}</span>
                 </div>
                 <div class="d-flex justify-content-between py-1">
                     <span class="text-muted">Joined:</span>
-                    <span class="fw-medium text-navy">{{ $employee->created_at ?? 'Recent' }}</span>
+                    <span class="fw-medium text-navy">{{ $employee->created_at ? \Illuminate\Support\Carbon::parse($employee->created_at)->format('d M Y') : 'Not recorded' }}</span>
                 </div>
             </div>
         </div>

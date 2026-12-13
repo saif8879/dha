@@ -5,7 +5,7 @@
 <div class="row g-4">
 <div class="col-lg-6"><div class="card card-custom p-4"><h5 class="fw-bold text-navy mb-3">Account Information</h5>
 <form action="{{ route('admin.authentication.profile-security') }}" method="post">@csrf
-<label class="form-label">Full Name</label><input name="name" class="form-control mb-3" maxlength="150" pattern="[A-Za-zÀ-ž .'-]+" value="{{ old('name',$user->name) }}" required>
+<label class="form-label">Full Name</label><input name="name" class="form-control mb-3" maxlength="100" pattern="[A-Za-zÀ-ž .'-]+" value="{{ old('name',$user->name) }}" required>
 <label class="form-label">Email</label><input name="email" type="email" class="form-control mb-3" value="{{ old('email',$user->email) }}">
 <label class="form-label">Mobile</label><input id="profile-mobile" name="mobile" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" class="form-control mb-3" value="{{ old('mobile',$user->mobile) }}">
 <button class="btn btn-primary">Save profile</button></form></div></div>

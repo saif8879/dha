@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Services\Auth\RbacService;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,8 +15,7 @@ class RoleController extends Controller
     public function getBusinessesRoles(Request $request): Response
     {
         $business = $request->attributes->get('business');
-        $roles = DB::table('roles')->where('is_active', true)
-            ->where(function ($q) use ($business): void { $q->whereNull('business_id')->orWhere('business_id', $business->id); })
+        $roles = RbacService::tenantRoles((int) $business->id)->where('is_active', true)
             ->select('roles.*')
             ->addSelect(['branch_name' => DB::table('branches')->select('name')->whereColumn('branches.id', 'roles.branch_id')->limit(1), 'branch_public_id' => DB::table('branches')->select('public_id')->whereColumn('branches.id', 'roles.branch_id')->limit(1)])
             ->selectSub(DB::table('permission_role')->selectRaw('count(*)')->whereColumn('permission_role.role_id', 'roles.id'), 'permission_count')
@@ -81,7 +81,7 @@ class RoleController extends Controller
 
     public function getPermissions(Request $request): Response
     {
-        return ApiResponse::success(DB::table('permissions')->orderBy('module')->orderBy('name')->get()->groupBy('module')->map(fn ($items, $module) => ['module' => $module, 'permissions' => $items->values()])->values(), 'Permissions loaded');
+        return ApiResponse::success(RbacService::tenantPermissions()->get()->groupBy('module')->map(fn ($items, $module) => ['module' => $module, 'permissions' => $items->values()])->values(), 'Permissions loaded');
     }
     public function getBusinessesRoles2(Request $request): Response
     {

@@ -10,24 +10,8 @@
 <div class="card card-custom p-4 max-w-3xl">
     <form action="/admin/branches/create-branch" method="POST">
         @csrf
-        <div class="row g-3">
-            <div class="col-md-6">
-                <label class="form-label fw-semibold small text-secondary">Branch Name</label>
-                <input type="text" name="name" class="form-control" placeholder="Mumbai Central Branch" required autofocus>
-            </div>
-            <div class="col-md-6">
-                <label class="form-label fw-semibold small text-secondary">Branch Code</label>
-                <input type="text" class="form-control" value="Generated automatically (DN001)" disabled>
-            </div>
-            <div class="col-md-6">
-                <label class="form-label fw-semibold small text-secondary">Branch Email</label>
-                <input type="email" name="email" class="form-control" placeholder="mumbai@company.com">
-            </div>
-            <div class="col-md-6">
-                <label class="form-label fw-semibold small text-secondary">Mobile / Phone</label>
-                <input type="text" name="phone" class="form-control" inputmode="numeric" maxlength="10" placeholder="9876543210">
-            </div>
-        </div>
+        @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
+        @include('admin.branches._fields')
         <div class="mt-4">
             <button type="submit" class="btn btn-navy"><i class="bi bi-building-add me-1"></i> Save Branch</button>
             <a href="/admin/branches/branch-list" class="btn btn-outline-secondary ms-2">Cancel</a>

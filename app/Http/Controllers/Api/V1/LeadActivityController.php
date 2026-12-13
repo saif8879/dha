@@ -51,6 +51,22 @@ class LeadActivityController extends Controller
         return ApiResponse::success($this->remark($remark->id), 'Remark updated');
     }
 
+    /** Call summary from a voice agent or the app: send a transcript, or the three summary fields. */
+    public function createBusinessesLeadsCallSummaries(Request $request): Response
+    {
+        [$business, $lead] = $this->lead($request);
+        app(\App\Services\Crm\LeadVisibility::class)->assertVisible($request, $business->id, $lead->public_id);
+        $data = $request->validate(['transcript' => ['required_without_all:requirement,details,next_action', 'nullable', 'string', 'min:20', 'max:20000'],
+            'requirement' => ['nullable', 'string', 'max:1000'], 'details' => ['nullable', 'string', 'max:4000'], 'next_action' => ['nullable', 'string', 'max:1000'],
+            'call_id' => ['nullable', 'string', 'max:100']]);
+        $calls = app(\App\Services\Crm\CallSummaryService::class);
+        $given = array_filter(array_intersect_key($data, array_flip(['requirement', 'details', 'next_action'])), 'filled');
+        $summary = $given ?: $calls->summarise($lead, $request->user()->id, $data['transcript']);
+        $id = $calls->save($lead, $request->user()->id, $summary, 'api', array_filter(['call_id' => $data['call_id'] ?? null]));
+
+        return ApiResponse::success(['id' => $id, 'summary' => array_merge(['requirement' => '', 'details' => '', 'next_action' => ''], $summary)], 'Call summary saved', 201);
+    }
+
     private function lead(Request $request): array
     {
         $business = $request->attributes->get('business');

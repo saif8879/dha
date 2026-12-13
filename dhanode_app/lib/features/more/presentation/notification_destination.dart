@@ -18,6 +18,7 @@ class NotificationDestination {
   static NotificationKind kindFor(Map<String, dynamic> notification) {
     final data = _dataFor(notification);
     if (data['category'] == 'lead') return NotificationKind.lead;
+    if (data['category'] == 'support') return NotificationKind.support;
     final searchable = [
       notification['type'],
       data['category'],
@@ -66,6 +67,11 @@ class NotificationDestination {
 
   static String routeFor(Map<String, dynamic> notification) {
     final data = _dataFor(notification);
+    // The saved route of an answer opens the help page, for older app versions.
+    final ticketId = _firstValue(data, const ['ticket_id']);
+    if (notification['type'] == 'support_reply' && ticketId != null) {
+      return '/support/tickets/${Uri.encodeComponent(ticketId)}';
+    }
     final explicitRoute = _explicitRoute(data);
     if (explicitRoute != null) return explicitRoute;
 

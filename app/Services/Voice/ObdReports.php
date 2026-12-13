@@ -2,6 +2,7 @@
 
 namespace App\Services\Voice;
 
+use App\Services\Crm\CallSummaryService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -59,6 +60,8 @@ class ObdReports
                         // Never let an earlier call event overwrite an already received final report.
                         if (! $row->hangup_time || ($updates['hangup_time'] && $updates['hangup_time'] >= $row->hangup_time)) {
                             DB::table('obd_recipients')->where('id', $row->id)->update($updates);
+                            $campaign = DB::table('obd_campaigns')->where('id', $campaignId)->first(['business_id', 'name']);
+                            app(CallSummaryService::class)->campaignCall((int) $campaign->business_id, $campaign->name, DB::table('obd_recipients')->find($row->id));
                         }
                         DB::table('obd_dlr_events')->where('id', $event->id)->update(['processed_at' => now()]);
                     });

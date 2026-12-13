@@ -7,6 +7,7 @@ use App\Services\Auth\WebTenantAccessService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -29,6 +30,9 @@ class DashboardController extends Controller
         $hotLeads = (clone $leadBase)->where('leads.ai_temperature', 'hot')->count();
         $unassignedLeads = (clone $leadBase)->whereNull('leads.assigned_to')->count();
         $wonLeads = (clone $leadBase)->join('lead_statuses', 'lead_statuses.id', '=', 'leads.status_id')->where('lead_statuses.category', 'won')->count();
+        // "Pipeline" means leads still being worked on. Won, lost and rejected leads have left the pipeline.
+        $pipelineLeads = (clone $leadBase)->whereNull('leads.converted_at')->whereNull('leads.lost_at')
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('lead_statuses as closed')->whereColumn('closed.id', 'leads.status_id')->whereIn('closed.category', ['won', 'lost']))->count();
         $totalCustomers = DB::table('customers')->where('business_id', $businessId)->whereNull('deleted_at')
             ->when($branchId, fn ($query) => $query->where('primary_branch_id', $branchId))->count();
         $whatsappConversations = DB::table('whatsapp_conversations')->where('business_id', $businessId)
@@ -133,11 +137,20 @@ class DashboardController extends Controller
             ->when($branchId, fn ($q) => $q->where('lead_followups.branch_id', $branchId))
             ->whereIn('lead_followups.status', ['pending', 'open'])->orderBy('lead_followups.scheduled_at')->limit(6)
             ->get(['lead_followups.*', 'leads.first_name', 'leads.last_name']);
-        $recentActivity = DB::table('audit_logs')->where('business_id', $businessId)
-            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))->orderByDesc('id')->limit(6)->get(['event', 'created_at']);
+        $leadActivity = DB::table('lead_activities')->join('leads', 'leads.id', '=', 'lead_activities.lead_id')->leftJoin('users', 'users.id', '=', 'lead_activities.actor_user_id')
+            ->where('lead_activities.business_id', $businessId)->whereNull('leads.deleted_at')
+            ->when($branchId, fn ($q) => $q->where('leads.branch_id', $branchId))->orderByDesc('lead_activities.id')->limit(6)
+            ->get(['leads.id as lead_id', 'leads.first_name', 'leads.last_name', 'lead_activities.subject', 'lead_activities.activity_type', 'lead_activities.created_at', 'users.name as actor_name'])
+            ->map(fn ($row) => (object) ['title' => ($row->subject ?: Str::headline($row->activity_type)).' · '.(trim($row->first_name.' '.$row->last_name) ?: 'Lead'),
+                'actor' => $row->actor_name, 'created_at' => $row->created_at, 'url' => route('admin.leads.lead-details', $row->lead_id)]);
+        $workspaceActivity = DB::table('audit_logs')->leftJoin('users', 'users.id', '=', 'audit_logs.user_id')->where('audit_logs.business_id', $businessId)
+            ->when($branchId, fn ($q) => $q->where('audit_logs.branch_id', $branchId))->orderByDesc('audit_logs.id')->limit(6)
+            ->get(['audit_logs.event', 'audit_logs.created_at', 'users.name as actor_name'])
+            ->map(fn ($row) => (object) ['title' => Str::headline(str_replace('.', ' ', $row->event ?: 'Workspace activity')), 'actor' => $row->actor_name, 'created_at' => $row->created_at, 'url' => null]);
+        $recentActivity = $leadActivity->concat($workspaceActivity)->sortByDesc(fn ($row) => $row->created_at ? Carbon::parse($row->created_at)->getTimestamp() : 0)->take(6)->values();
 
         return view('admin.dashboard.owner-dashboard', compact(
-            'totalLeads', 'hotLeads', 'unassignedLeads', 'wonLeads', 'totalCustomers', 'whatsappConversations', 'creditWallet', 'recentLeads', 'branchId', 'leadStatusBreakdown', 'leadTrend', 'salesTrend', 'conversionRate', 'assignmentRate',
+            'totalLeads', 'pipelineLeads', 'hotLeads', 'unassignedLeads', 'wonLeads', 'totalCustomers', 'whatsappConversations', 'creditWallet', 'recentLeads', 'branchId', 'leadStatusBreakdown', 'leadTrend', 'salesTrend', 'conversionRate', 'assignmentRate',
             'whatsappInboundToday', 'whatsappOutboundToday', 'whatsappAiRepliesToday', 'whatsappHumanRepliesToday', 'whatsappOpenConversations', 'messageTrend',
             'attendanceMembers', 'employeesLoggedInToday', 'employeesNotLoggedInToday', 'employeesOnlineNow', 'onlineEmployeeIds',
             'scheduledImageSummary', 'scheduledImages', 'leadSourceBreakdown', 'customerRevenueMinor', 'upcomingFollowups', 'recentActivity'

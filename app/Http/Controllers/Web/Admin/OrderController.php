@@ -3,8 +3,13 @@
 namespace App\Http\Controllers\Web\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\Billing\OrderSettlementService;
+use App\Services\Platform\PlatformAuditLogger;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class OrderController extends Controller
@@ -25,7 +30,10 @@ class OrderController extends Controller
             'total_orders' => DB::table('orders')->count(),
             'paid_orders' => DB::table('orders')->where('status', 'paid')->count(),
             'pending_orders' => DB::table('orders')->whereIn('status', ['pending', 'pending_payment'])->count(),
-            'failed_orders' => DB::table('orders')->whereIn('status', ['failed', 'cancelled'])->count(),
+            'failed_orders' => DB::table('orders')->whereIn('status', ['failed', 'cancelled', 'expired'])->count(),
+            // Paid orders that have no settled payment. Their payment was never recorded, so no invoice exists.
+            'unreconciled_orders' => $this->unreconciled()->count(),
+            'unreconciled_minor' => (int) $this->unreconciled()->sum('total_minor'),
             'total_revenue_minor' => DB::table('orders')->where('status', 'paid')->sum('total_minor') ?: 0,
             'total_payments' => DB::table('payments')->count(),
             'paid_payments' => DB::table('payments')->where('status', 'paid')->count(),
@@ -66,7 +74,9 @@ class OrderController extends Controller
                 });
             }
 
-            if (!empty($status) && $status !== 'all') {
+            if ($status === 'unreconciled') {
+                $query->whereIn('orders.id', $this->unreconciled()->select('orders.id'));
+            } elseif (!empty($status) && $status !== 'all') {
                 $query->where('orders.status', $status);
             }
 
@@ -205,5 +215,26 @@ class OrderController extends Controller
         return view('admin-panel.orders.show', compact(
             'order', 'payments', 'creditTransactions', 'invoices'
         ));
+    }
+
+    /** Records money received outside the gateway, or the missing payment of an order that is already marked paid. */
+    public function recordPayment(Request $request, OrderSettlementService $settlement, PlatformAuditLogger $audit, string $order): RedirectResponse
+    {
+        $row = DB::table('orders')->where('public_id', $order)->first();
+        abort_unless($row, 404);
+        $d = $request->validate([
+            'method' => ['required', Rule::in(['bank_transfer', 'upi', 'card', 'cash', 'cheque'])], 'reference' => 'required|string|min:3|max:100',
+            'paid_on' => 'required|date|before_or_equal:today', 'reason' => 'required|string|min:10|max:500',
+        ]);
+        $result = $settlement->recordOfflinePayment((int) $row->id, $d['method'], trim($d['reference']), $d['paid_on'], (int) $request->user()->id);
+        $audit->record($request, 'platform.order.payment_recorded', 'Order', $row->public_id, ['status' => $row->status], ['status' => 'paid', 'method' => $d['method'], 'reference' => $d['reference'], 'delivered' => $result['delivered']], $d['reason']);
+
+        return back()->with('success', $result['delivered'] ? 'Payment recorded. The order is paid, the purchase was added to the business and the invoice is ready.' : 'Payment and invoice recorded. The order was already paid, so nothing was added to the business again.');
+    }
+
+    private function unreconciled(): Builder
+    {
+        return DB::table('orders')->where('orders.status', 'paid')->where('orders.total_minor', '>', 0)
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('payments')->whereColumn('payments.order_id', 'orders.id')->where('payments.status', 'paid'));
     }
 }

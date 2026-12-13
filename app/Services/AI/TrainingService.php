@@ -30,7 +30,8 @@ class TrainingService
             foreach ($answers as $answer) {
                 $question = TrainingQuestion::query()->whereKey($answer['question_id'])->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $session->business_id))->where('status', 'active')->firstOrFail();
                 BusinessTrainingAnswer::updateOrCreate(['training_session_id' => $session->id, 'question_id' => $question->id], ['answer_text' => $answer['answer_text'] ?? null, 'answer_json' => $answer['answer_json'] ?? null, 'ai_normalized_answer' => $answer['ai_normalized_answer'] ?? $answer['answer_text'] ?? null, 'answered_by' => $user->id, 'approval_status' => 'pending']);
-            }$session->update(['completion_percentage' => $this->completion($session), 'status' => 'in_progress']);
+            }
+            $this->changed($session);
         });
 
         return $session->fresh();
@@ -75,9 +76,66 @@ class TrainingService
             && ! preg_match('/\b(?:main|mai)\s+(?:abhi\s+)?bhej\s+raha\s+(?:hu|hoon)\b/iu', $value)
             && ! preg_match('/\b(ruko|wait|baad me|later|pehle .* bhej|pahale .* bhej|conversation .* hinglish|hinglish me|language .* change)\b/iu', $value);
     }
+
+    /**
+     * Answers changed, so they need a new test and approval. Live training keeps answering with its
+     * approved version until the change is activated.
+     */
+    public function changed(BusinessTrainingSession $session): void
+    {
+        $session->update(['completion_percentage' => $this->completion($session), 'status' => $session->status === 'published' ? 'published' : 'in_progress',
+            'tested_by' => null, 'last_tested_at' => null, 'approved_by' => null, 'approved_at' => null]);
+    }
+
+    /** The text the AI reads for one training answer. */
+    public static function knowledgeText(BusinessTrainingAnswer $answer): string
+    {
+        return "Question: {$answer->question->question}\nApproved answer: ".($answer->answer_text ?: json_encode($answer->answer_json, JSON_UNESCAPED_UNICODE));
+    }
+
+    /** Where this training stands: train, test, approve, activate or active. */
+    public function stage(?BusinessTrainingSession $session): string
+    {
+        return match (true) {
+            ! $session || $this->completion($session) < 100 => 'train',
+            (bool) $session->approved_at => $session->status === 'published' ? 'active' : 'activate',
+            (bool) $session->last_tested_at => 'approve',
+            default => 'test',
+        };
+    }
+
+    /** A reviewer confirms the tested answers. The caller checks that this person may review. */
+    public function approve(BusinessTrainingSession $session, User $reviewer): BusinessTrainingSession
+    {
+        $stage = $this->stage($session);
+        if ($stage === 'train') {
+            throw ValidationException::withMessages(['training' => ['Please answer all 8 mandatory business-training questions before approval.']]);
+        }
+        if ($stage === 'test') {
+            throw ValidationException::withMessages(['training' => ['Ask the AI at least one test question before you approve the training.']]);
+        }
+        if (! $session->approved_at) {
+            $this->markApproved($session, $reviewer);
+        }
+
+        return $session->fresh();
+    }
+
+    private function markApproved(BusinessTrainingSession $session, User $reviewer): void
+    {
+        DB::transaction(function () use ($session, $reviewer) {
+            BusinessTrainingAnswer::where('training_session_id', $session->id)->update(['approval_status' => 'approved', 'approved_by' => $reviewer->id, 'approved_at' => now()]);
+            $session->update(['approved_by' => $reviewer->id, 'approved_at' => now()]);
+        });
+    }
+
+    /**
+     * Makes the training live. When nobody approved it yet, the person activating it is recorded as
+     * the reviewer (the mobile app approves and activates in one step), so callers must check that right.
+     */
     public function publish(BusinessTrainingSession $session, User $user): BusinessTrainingSession
     {
-        if ($session->status === 'published') {
+        if ($session->status === 'published' && $session->approved_at) {
             $this->enableAutoReply($session);
             return $session->fresh();
         }
@@ -102,10 +160,16 @@ class TrainingService
             ]);
         }
         DB::transaction(function () use ($session, $user, $settings) {
+            if (! $session->approved_at) {
+                $this->markApproved($session, $user);
+            }
+            // The earlier live version of this training is replaced, not added to.
+            KnowledgeSource::where('business_id', $session->business_id)->where('branch_id', $session->branch_id)->where('source_type', 'training')
+                ->where('metadata->training_session', $session->public_id)->get()->each->delete();
             $answers = BusinessTrainingAnswer::query()->with('question.trainingCategory')->where('training_session_id', $session->id)->get();
-            $content = $answers->map(fn ($a) => "Question: {$a->question->question}\nApproved answer: ".($a->answer_text ?: json_encode($a->answer_json, JSON_UNESCAPED_UNICODE)))->implode("\n\n");
+            $content = $answers->map(fn ($a) => self::knowledgeText($a))->implode("\n\n");
             $source = KnowledgeSource::create(['public_id' => (string) Str::ulid(), 'business_id' => $session->business_id, 'branch_id' => $session->branch_id, 'source_type' => 'training', 'title' => 'Published training v'.$session->version, 'checksum' => hash('sha256', $content), 'status' => 'approved', 'version' => $session->version, 'uploaded_by' => $user->id, 'processed_at' => now(), 'metadata' => ['training_session' => $session->public_id]]);
-            $document = KnowledgeDocument::create(['knowledge_source_id' => $source->id, 'business_id' => $session->business_id, 'branch_id' => $session->branch_id, 'title' => $source->title, 'content' => $content, 'normalized_content' => $content, 'language_code' => 'auto', 'approval_status' => 'approved', 'approved_by' => $user->id, 'approved_at' => now(), 'version' => $session->version]);
+            $document = KnowledgeDocument::create(['knowledge_source_id' => $source->id, 'business_id' => $session->business_id, 'branch_id' => $session->branch_id, 'title' => $source->title, 'content' => $content, 'normalized_content' => $content, 'language_code' => 'auto', 'approval_status' => 'approved', 'approved_by' => $session->approved_by, 'approved_at' => $session->approved_at, 'version' => $session->version]);
             foreach ($this->chunks($content) as $index => $chunk) {
                 KnowledgeChunk::create(['public_id' => (string) Str::ulid(), 'knowledge_document_id' => $document->id, 'business_id' => $session->business_id, 'branch_id' => $session->branch_id, 'chunk_index' => $index, 'content' => $chunk, 'token_count' => (int) ceil(mb_strlen($chunk) / 4), 'embedding_model_id' => $settings->embedding_model_id, 'metadata' => ['source' => 'training']]);
             }$session->update(['status' => 'published', 'completion_percentage' => 100, 'completed_at' => now(), 'published_at' => now()]);
@@ -114,6 +178,27 @@ class TrainingService
         });
 
         return $session->fresh();
+    }
+
+    /** A reviewer approves imported knowledge (for example a website page), which then becomes searchable for the AI. */
+    public function approveSource(KnowledgeSource $source, User $reviewer): void
+    {
+        $embeddingId = BusinessAiSetting::where('business_id', $source->business_id)->where(fn ($q) => $q->where('branch_id', $source->branch_id)->orWhereNull('branch_id'))
+            ->orderByRaw('branch_id IS NULL')->value('embedding_model_id') ?: AiModel::where('model_type', 'embedding')->where('is_active', true)->value('id');
+        if (! $embeddingId) {
+            throw ValidationException::withMessages(['source' => ['No active embedding model is set up. Please contact support.']]);
+        }
+        DB::transaction(function () use ($source, $reviewer, $embeddingId) {
+            foreach ($source->documents as $document) {
+                $document->update(['approval_status' => 'approved', 'approved_by' => $reviewer->id, 'approved_at' => now()]);
+                $document->chunks()->delete();
+                foreach ($this->chunks($document->normalized_content ?: $document->content) as $index => $chunk) {
+                    KnowledgeChunk::create(['public_id' => (string) Str::ulid(), 'knowledge_document_id' => $document->id, 'business_id' => $source->business_id, 'branch_id' => $source->branch_id,
+                        'chunk_index' => $index, 'content' => $chunk, 'token_count' => (int) ceil(mb_strlen($chunk) / 4), 'embedding_model_id' => $embeddingId, 'metadata' => ['source_public_id' => $source->public_id]]);
+                }
+            }
+            $source->update(['status' => 'approved', 'processed_at' => now()]);
+        });
     }
 
     private function topicsForQuestion(string $question, ?string $topic): array

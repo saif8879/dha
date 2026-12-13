@@ -1,39 +1,22 @@
 @extends('layouts.admin')
 
 @section('content')
-<x-page-header 
-    title="Customer Feedback Response Details" 
-    subtitle="Detailed view of customer survey submission, star rating, and verbatim comment feedback"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Feedback' => '/admin/feedback-re-engagement/feedback-forms', 'Response' => '#']"
->
-    <x-slot:actions>
-        <a href="/admin/feedback-re-engagement/feedback-requests" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to Dispatches</a>
-    </x-slot:actions>
-</x-page-header>
+<x-page-header
+    title="Customer Feedback"
+    :subtitle="$response->form_name ?: 'Answer from a customer'"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Feedback requests' => '/admin/feedback-re-engagement/feedback-requests', 'Answer' => '#']"
+/>
 
-<div class="row justify-content-center">
-    <div class="col-md-8">
-        <div class="card border-0 shadow-sm rounded-3">
-            <div class="card-body p-4 text-center">
-                <div class="avatar bg-success text-white rounded-circle mx-auto mb-3 d-flex align-items-center justify-content-center" style="width: 56px; height: 56px; font-size: 24px;">
-                    <i class="bi bi-star-fill"></i>
-                </div>
-                <h5 class="fw-bold text-navy mb-1">Rahul Sharma</h5>
-                <span class="badge bg-light text-dark mb-3">+91 9876543210</span>
-
-                <div class="py-3 border-top border-bottom my-3">
-                    <div class="text-warning fs-3 mb-2">
-                        <i class="bi bi-star-fill"></i>
-                        <i class="bi bi-star-fill"></i>
-                        <i class="bi bi-star-fill"></i>
-                        <i class="bi bi-star-fill"></i>
-                        <i class="bi bi-star-fill"></i>
-                    </div>
-                    <h6 class="fw-bold text-navy">Score: 5 / 5 Stars (Promoter)</h6>
-                    <p class="text-secondary bg-light p-3 rounded-3 border mt-3 mb-0">"Excellent service! The WhatsApp AI bot handles our customer inquiries seamlessly. Very impressed with the onboarding support."</p>
-                </div>
-            </div>
-        </div>
-    </div>
+<div class="card card-custom p-4">
+    <h2 class="h5 fw-bold text-navy mb-1"><a href="{{ route('admin.customers.customer-details', $response->customer_id) }}">{{ $response->customer }}</a></h2>
+    <p class="text-muted mb-4">{{ trim($response->mobile_country_code.' '.$response->mobile) }}</p>
+    <dl class="row mb-0">
+        @foreach(['Received' => $response->submitted_at, 'Rating' => $response->rating === null ? null : (float) $response->rating, 'Would recommend (0 to 10)' => $response->nps_score, 'Mood' => $response->sentiment, 'Comment' => $response->comment] as $label => $value)
+            <dt class="col-sm-4">{{ $label }}</dt><dd class="col-sm-8">{{ filled($value) ? $value : 'Not given' }}</dd>
+        @endforeach
+        @foreach($response->answers as $question => $answer)
+            <dt class="col-sm-4">{{ is_int($question) ? 'Answer '.($question + 1) : $question }}</dt><dd class="col-sm-8">{{ is_bool($answer) ? 'Yes' : $answer }}</dd>
+        @endforeach
+    </dl>
 </div>
 @endsection

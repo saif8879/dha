@@ -1322,7 +1322,7 @@ $cards = [
     [
         'id' => 'ai_cost',
         'title' => 'AI provider cost',
-        'count' => '$' . number_format($metrics['ai_cost_minor'] / 100, 2),
+        'count' => '₹' . number_format($metrics['ai_cost_minor'] / 100, 2),
         'sub' => 'tokens: ' . number_format($metrics['ai_tokens']),
         'route' => route('platform-admin.ai'),
         'class' => 'kpi-theme-rose',
@@ -1338,6 +1338,16 @@ $cards = [
         'class' => 'kpi-theme-teal',
         'tooltip' => 'Explore leads conversion in table view',
         'icon' => '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline>',
+    ],
+    [
+        'id' => 'support',
+        'title' => 'Support Tickets',
+        'count' => number_format($metrics['support']['open'] ?? 0),
+        'sub' => 'need an answer • ' . number_format($metrics['support']['waiting'] ?? 0) . ' waiting for customer',
+        'route' => route('super-admin.operations-support.support-ticket-queue'),
+        'class' => 'kpi-theme-rose',
+        'tooltip' => 'Read and answer support tickets',
+        'icon' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>',
     ],
     [
         'id' => 'orders',
@@ -1554,7 +1564,7 @@ $cards = [
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                         <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
                     </svg>
-                    <span>{{ number_format($leadSourcesTotal) }} leads ({{ $leadOverallConvRate }}% conv.)</span>
+                    <span>{{ number_format($leadSourcesTotal) }} {{ Str::plural('lead', $leadSourcesTotal) }} ({{ $leadOverallConvRate }}% conv.)</span>
                 </div>
 
                 <!-- Growth Legend -->
@@ -1906,7 +1916,7 @@ $cards = [
                 <span class="summary-stat-val" style="color:#059669; font-size:14px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; max-width:140px;" title="{{ $topLeadSource->source_name ?? 'N/A' }}">
                     {{ $topLeadSource->source_name ?? 'N/A' }}
                 </span>
-                <span class="summary-stat-sub">{{ $topLeadSource->total_leads ?? 0 }} leads ({{ $topLeadSource->share_pct ?? 0 }}%)</span>
+                <span class="summary-stat-sub">{{ $topLeadSource->total_leads ?? 0 }} {{ Str::plural('lead', $topLeadSource->total_leads ?? 0) }} ({{ $topLeadSource->share_pct ?? 0 }}%)</span>
             </div>
             <div class="summary-stat-cell">
                 <span class="summary-stat-label">Active Pipeline</span>
@@ -2085,7 +2095,7 @@ $cards = [
                         <span>{{ $source->source_name }}</span>
                     </span>
                     <div class="source-bar-stat">
-                        <span style="font-size:13px; font-weight:800; color:var(--navy);">{{ number_format($source->total_leads) }} leads</span>
+                        <span style="font-size:13px; font-weight:800; color:var(--navy);">{{ number_format($source->total_leads) }} {{ Str::plural('lead', (int) $source->total_leads) }}</span>
                         <span style="font-size:11px; font-weight:700; color:{{ $source->color }}; background:{{ $source->bg_light }}; border:1px solid {{ $source->border }}; padding:2px 7px; border-radius:10px;">
                             {{ $source->share_pct }}%
                         </span>

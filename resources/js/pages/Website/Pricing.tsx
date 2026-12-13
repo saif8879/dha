@@ -1,65 +1,18 @@
 import { Head, Link } from '@inertiajs/react';
 import { ArrowRight, Check, HelpCircle, Info, Zap } from 'lucide-react';
-import { useState } from 'react';
 import WebsiteLayout from '@/layouts/website-layout';
+import type { WebsitePricing } from '@/types/website-pricing';
 
-const plans = [
-    {
-        name: 'Starter',
-        monthly: '₹2,499',
-        annual: '₹1,999',
-        body: 'For one small business ready for its first AI-powered WhatsApp.',
-        cta: 'Book Starter Demo',
-        featured: false,
-        features: [
-            '1 workspace',
-            '1,000 AI replies / month',
-            'WhatsApp setup guidance',
-            'PDF and DOC knowledge upload',
-            'Lead capture basics',
-        ],
-    },
-    {
-        name: 'Growth',
-        monthly: '₹6,999',
-        annual: '₹5,599',
-        body: 'For teams where slow follow-up is already costing them real money.',
-        cta: 'Book Growth Demo',
-        featured: true,
-        features: [
-            '5 team workflows',
-            '10,000 AI replies / month',
-            'WhatsApp automation + campaigns',
-            'Excel and CSV knowledge',
-            'Hot lead notifications',
-            'Human handover rules',
-        ],
-    },
-    {
-        name: 'Agency',
-        monthly: 'Custom',
-        annual: 'Custom',
-        body: 'For agencies and franchises running many businesses on one panel.',
-        cta: 'Contact Sales',
-        featured: false,
-        features: [
-            'Multi-business admin panel',
-            'Custom message volume',
-            'Dedicated onboarding',
-            'Advanced permissions',
-            'Priority support',
-        ],
-    },
-];
-
-const faqs = [
+const buildFaqs = (trialDays: number) => [
     [
         'Can I change my plan later?',
         'Yes. You can upgrade or downgrade as your message volume, contacts, and workflows grow.',
     ],
     [
         'Is there a free trial?',
-        'Yes. You can book a free demo and test the product flow before committing to a paid plan.',
+        trialDays > 0
+            ? `Yes. Every new business can try Dhanode free for ${trialDays} days. You can also book a free demo.`
+            : 'You can book a free demo and test the product flow before you choose a paid plan.',
     ],
     [
         'Can you set up WhatsApp for me?',
@@ -71,8 +24,9 @@ const faqs = [
     ],
 ];
 
-export default function Pricing() {
-    const [annual, setAnnual] = useState(true);
+export default function Pricing({ pricing }: { pricing: WebsitePricing }) {
+    const { plans, comparison, trialDays } = pricing;
+    const faqs = buildFaqs(trialDays);
 
     return (
         <WebsiteLayout>
@@ -97,30 +51,6 @@ export default function Pricing() {
                     <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-slate-600">
                         Start with one workspace today — add volume, workflows, handover and multi-business control only when you need them.
                     </p>
-
-                    {/* Annual Billing Toggle */}
-                    <div className="mx-auto mt-10 inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white p-1.5 shadow-sm backdrop-blur-xl">
-                        <button
-                            type="button"
-                            onClick={() => setAnnual(false)}
-                            className={`rounded-full px-6 py-2.5 text-xs font-black transition-all ${!annual
-                                ? 'bg-[#0082fb] text-white shadow-md'
-                                : 'text-slate-600 hover:text-slate-900'
-                                }`}
-                        >
-                            Monthly Billing
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setAnnual(true)}
-                            className={`rounded-full px-6 py-2.5 text-xs font-black transition-all ${annual
-                                ? 'bg-[#0082fb] text-white shadow-md'
-                                : 'text-slate-600 hover:text-slate-900'
-                                }`}
-                        >
-                            Annual Billing (Save 20%)
-                        </button>
-                    </div>
                 </div>
             </section>
 
@@ -129,7 +59,7 @@ export default function Pricing() {
                 <div className="relative mx-auto grid max-w-[1240px] gap-8 grid-cols-1 md:grid-cols-3 md:items-stretch">
                     {plans.map((plan) => (
                         <article
-                            key={plan.name}
+                            key={plan.code}
                             className={`group relative flex flex-col justify-between rounded-[32px] p-8 transition-all duration-300 ${plan.featured
                                 ? 'border-2 border-[#0082fb] bg-gradient-to-b from-white via-blue-50/40 to-white shadow-[0_24px_70px_rgba(0,130,251,0.18)] md:-translate-y-3'
                                 : 'border border-slate-200 bg-white shadow-sm hover:-translate-y-2 hover:border-blue-200 hover:shadow-xl'
@@ -147,17 +77,15 @@ export default function Pricing() {
                                     {plan.name}
                                 </h2>
                                 <p className="mt-3 text-sm leading-relaxed text-slate-600 min-h-[44px]">
-                                    {plan.body}
+                                    {plan.description}
                                 </p>
                                 <div className="mt-8 flex items-baseline gap-2 border-b border-slate-100 pb-8">
                                     <span className="text-[clamp(40px,4vw,56px)] leading-none font-black tracking-tighter text-slate-900">
-                                        {annual ? plan.annual : plan.monthly}
+                                        {plan.price}
                                     </span>
-                                    {plan.monthly !== 'Custom' && (
-                                        <span className="text-xs font-extrabold text-slate-400">
-                                            /month
-                                        </span>
-                                    )}
+                                    <span className="text-xs font-extrabold text-slate-400">
+                                        /{plan.interval}
+                                    </span>
                                 </div>
 
                                 <div className="mt-8">
@@ -182,17 +110,13 @@ export default function Pricing() {
 
                             <div className="mt-10">
                                 <Link
-                                    href={
-                                        plan.name === 'Agency'
-                                            ? '/website/contact'
-                                            : '/website/demo'
-                                    }
+                                    href="/website/demo"
                                     className={`group/btn flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-sm font-black transition-all ${plan.featured
                                         ? 'bg-[#0082fb] text-white shadow-[0_12px_28px_rgba(0,130,251,0.25)] hover:bg-[#006fd6] hover:shadow-[0_16px_36px_rgba(0,130,251,0.35)]'
                                         : 'bg-slate-50 border border-slate-200 text-slate-800 hover:border-[#0082fb] hover:bg-white hover:text-[#0082fb]'
                                         }`}
                                 >
-                                    {plan.cta}
+                                    Book {plan.name} demo
                                     <ArrowRight className="h-4 w-4 transition-transform group-hover/btn:translate-x-1" />
                                 </Link>
                             </div>
@@ -213,16 +137,11 @@ export default function Pricing() {
                         </h2>
                     </div>
 
-                    <div className="mt-12 overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-[0_20px_60px_rgba(15,23,42,0.04)]">
+                    <div className="mt-12 overflow-x-auto rounded-[24px] border border-slate-200 bg-white shadow-[0_20px_60px_rgba(15,23,42,0.04)]">
                         <table className="w-full min-w-[760px] text-left text-sm">
                             <thead className="bg-slate-50 border-b border-slate-200">
                                 <tr>
-                                    {[
-                                        'Feature',
-                                        'Starter',
-                                        'Growth',
-                                        'Agency',
-                                    ].map((header) => (
+                                    {['Feature', ...plans.map((plan) => plan.name)].map((header) => (
                                         <th
                                             key={header}
                                             className="px-6 py-5 font-black text-slate-900 uppercase tracking-wide text-xs"
@@ -233,40 +152,14 @@ export default function Pricing() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {[
-                                    [
-                                        'Workspaces / workflows',
-                                        '1',
-                                        '5',
-                                        'Custom',
-                                    ],
-                                    [
-                                        'Monthly replies',
-                                        '1,000',
-                                        '10,000',
-                                        'Custom',
-                                    ],
-                                    ['WhatsApp setup', 'Yes', 'Yes', 'Yes'],
-                                    [
-                                        'Social post workflows',
-                                        'Basic',
-                                        'Yes',
-                                        'Custom',
-                                    ],
-                                    [
-                                        'Human handover',
-                                        'Basic',
-                                        'Advanced',
-                                        'Custom',
-                                    ],
-                                ].map((row) => (
+                                {comparison.map(({ name, values }) => [name, ...values]).map((row) => (
                                     <tr
                                         key={row[0]}
                                         className="border-b border-slate-100 last:border-0 hover:bg-slate-50/50 transition"
                                     >
                                         {row.map((cell, index) => (
                                             <td
-                                                key={cell}
+                                                key={`${row[0]}-${index}`}
                                                 className={`px-6 py-5 ${index === 0
                                                     ? 'font-black text-slate-900'
                                                     : 'font-semibold text-slate-600'

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web\BusinessAdmin;
 
 use App\Http\Controllers\Controller;
 use App\Services\Crm\FollowupService;
+use App\Services\Crm\LeadLifecycleService;
 use Illuminate\Http\Request;
 
 class FollowupController extends Controller
@@ -24,6 +25,7 @@ class FollowupController extends Controller
         $lead = $r->filled('lead') ? $this->service->lead($r, $b, (string) $r->input('lead')) : null;
 
         return view('admin.leads.followup-workspace', $this->service->listing($r, $b, $lead) + ['lead' => $lead,
+            'lead_closed' => $lead && app(LeadLifecycleService::class)->closed($lead),
             'employees' => $lead ? $this->service->employees($lead) : []]);
     }
 
@@ -39,6 +41,10 @@ class FollowupController extends Controller
     {
         $this->service->change($r, $this->business($r), $followup);
 
-        return back()->with('success', $r->input('action') === 'done' ? 'Follow-up completed and result saved.' : 'Follow-up rescheduled. Previous record preserved in history.');
+        return back()->with('success', match ($r->input('action')) {
+            'done' => 'Follow-up completed and result saved.',
+            'cancel' => 'Follow-up cancelled. The reason is saved in history.',
+            default => 'Follow-up rescheduled. Previous record preserved in history.',
+        });
     }
 }

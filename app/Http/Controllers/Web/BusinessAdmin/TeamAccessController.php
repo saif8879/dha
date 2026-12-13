@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Web\BusinessAdmin;
 
 use App\Actions\Tenant\InviteEmployeeAction;
 use App\Actions\Tenant\SaveRoleAction;
+use App\Services\Auth\RbacService;
 use App\Services\Auth\WebTenantAccessService;
+use App\Services\WebParity\BusinessRecordsService;
 use App\Services\WebParity\WorkspaceReportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +27,7 @@ class TeamAccessController
     public function invite(Request $r)
     {
         $c = $this->access->authorize($r->user(), 'employees.manage');
-        $roles = DB::table('roles')->where('is_active', true)->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $c->business_id))->whereNotIn('code', ['business_owner', 'owner', 'super_admin'])->orderBy('name')->get();
+        $roles = RbacService::tenantRoles($c->business_id)->where('is_active', true)->whereNotIn('code', ['business_owner', 'owner'])->orderBy('name')->get();
         $branches = DB::table('branches')->where('business_id', $c->business_id)->whereNull('deleted_at')->orderBy('name')->get();
         $departments = DB::table('departments')->where('business_id', $c->business_id)->get();
 
@@ -56,7 +58,7 @@ class TeamAccessController
         $c = $this->access->authorize($r->user(), 'employees.manage');
         $employee = $this->member($c->business_id, $id);
         $profile = DB::table('employee_profiles')->where(['business_id' => $c->business_id, 'user_id' => $id])->first();
-        $roles = DB::table('roles')->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $c->business_id))->where('is_active', true)->whereNotIn('code', ['business_owner', 'owner', 'super_admin'])->orderBy('name')->get();
+        $roles = RbacService::tenantRoles($c->business_id)->where('is_active', true)->whereNotIn('code', ['business_owner', 'owner'])->orderBy('name')->get();
 
         return view('admin.team-access.edit-employee', compact('employee', 'profile', 'roles'));
     }
@@ -87,7 +89,7 @@ class TeamAccessController
                     : 'Only the owner or an admin can change a member\'s email or mobile.']);
             }
         }
-        $assignedRole = DB::table('roles')->where('id', $d['role_id'])->where('is_active', true)->whereNotIn('code', ['business_owner', 'owner', 'super_admin'])->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $c->business_id))->first();
+        $assignedRole = RbacService::tenantRoles($c->business_id)->where('id', $d['role_id'])->where('is_active', true)->whereNotIn('code', ['business_owner', 'owner'])->first();
         abort_unless($assignedRole, 422, 'Selected role is unavailable.');
         app(\App\Services\Auth\RbacService::class)->assertAssignableRole($assignedRole, (int) $c->business_id, (int) $r->user()->id);
         DB::transaction(function () use ($c, $id, $d, $emailChanged, $mobileChanged) {
@@ -119,7 +121,7 @@ class TeamAccessController
     public function roles(Request $r)
     {
         $c = $this->access->authorize($r->user(), 'roles.view');
-        $roles = DB::table('roles')->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $c->business_id))->get();
+        $roles = RbacService::tenantRoles($c->business_id)->orderByDesc('is_system')->orderBy('name')->get();
 
         return view('admin.team-access.roles', compact('roles'));
     }
@@ -127,7 +129,7 @@ class TeamAccessController
     public function createRole(Request $r)
     {
         $this->access->authorize($r->user(), 'roles.manage');
-        $permissions = DB::table('permissions')->orderBy('module')->orderBy('name')->get()->groupBy('module');
+        $permissions = RbacService::tenantPermissions()->get()->groupBy('module');
 
         return view('admin.team-access.role-permissions', ['role' => null, 'permissions' => $permissions]);
     }
@@ -144,10 +146,13 @@ class TeamAccessController
     public function rolePermissions(Request $r, int $roleId)
     {
         $c = $this->access->authorize($r->user(), 'roles.view');
-        $role = DB::table('roles')->where('id', $roleId)->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $c->business_id))->first();
+        $role = RbacService::tenantRoles($c->business_id)->where('id', $roleId)->first();
         abort_unless($role, 404);
-        $permissions = DB::table('permissions')->orderBy('module')->orderBy('name')->get()->groupBy('module');
-        $selected = DB::table('permission_role')->where('role_id', $roleId)->pluck('permission_id')->all();
+        $permissions = RbacService::tenantPermissions()->get()->groupBy('module');
+        // The owner and the admin can do everything. Their access does not come from single permission rows.
+        $selected = $role->is_system && in_array($role->code, ['business_owner', 'owner', 'business_admin', 'admin'], true)
+            ? $permissions->flatten()->pluck('id')->all()
+            : DB::table('permission_role')->where('role_id', $roleId)->pluck('permission_id')->all();
 
         return view('admin.team-access.role-permissions', compact('role', 'permissions', 'selected'));
     }
@@ -166,7 +171,7 @@ class TeamAccessController
     {
         $c = $this->access->authorize($r->user(), 'roles.manage');
         $this->member($c->business_id, $userId);
-        $permissions = DB::table('permissions')->orderBy('module')->orderBy('name')->get();
+        $permissions = RbacService::tenantPermissions()->get();
         $overrides = DB::table('user_permission_overrides')->where(['business_id' => $c->business_id, 'user_id' => $userId])->get()->keyBy(fn ($o) => $o->permission_id.'-'.($o->branch_id ?? 0));
         $branches = DB::table('branches')->where('business_id', $c->business_id)->get();
 
@@ -204,14 +209,13 @@ class TeamAccessController
     public function schedules(Request $r)
     {
         $c = $this->access->authorize($r->user(), 'employees.view');
-        $schedules = DB::table('employee_schedules')->where('business_id', $c->business_id)->get();
 
-        return view('admin.team-access.employee-schedules', compact('schedules'));
+        return app(BusinessRecordsService::class)->schedules((int) $c->business_id);
     }
 
     public function performance(Request $r)
     {
-        return app(WorkspaceReportService::class)->show('performance');
+        return app(ReportsController::class)->performanceReview($r);
     }
 
     public function ratings(Request $r)

@@ -311,7 +311,7 @@
             <div class="kpi-num" style="font-size:20px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap;" title="{{ $topVolumeSource->source_name ?? 'N/A' }}">
                 {{ $topVolumeSource->source_name ?? 'N/A' }}
             </div>
-            <div class="kpi-sub">{{ $topVolumeSource->total_leads ?? 0 }} leads recorded</div>
+            <div class="kpi-sub">{{ $topVolumeSource->total_leads ?? 0 }} {{ Str::plural('lead', $topVolumeSource->total_leads ?? 0) }} recorded</div>
         </div>
     </div>
 
@@ -367,7 +367,7 @@
         </a>
 
         <!-- Card 2: Pipeline & Status Funnel Report -->
-        <div class="report-catalog-card card-funnel card-coming-soon">
+        <a href="{{ route('platform-admin.reports.pipeline-status') }}" class="report-catalog-card card-funnel">
             <div>
                 <div class="card-head-area">
                     <div class="card-icon-wrap" style="background:#faf5ff; color:#7c3aed; border:1px solid #e9d5ff;">
@@ -400,15 +400,15 @@
 
             <div class="card-cta-footer">
                 <span style="font-size:12px; color:#64748b; font-weight:600;">Stage Drop-off Analysis</span>
-                <span class="coming-soon-badge">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-                    <span>Coming Soon</span>
+                <span class="card-cta-btn">
+                    <span>Open Report</span>
+                    <span>&rarr;</span>
                 </span>
             </div>
-        </div>
+        </a>
 
         <!-- Card 3: Organization & Business Breakdown -->
-        <div class="report-catalog-card card-tenant card-coming-soon">
+        <a href="{{ route('platform-admin.reports.business-breakdown') }}" class="report-catalog-card card-tenant">
             <div>
                 <div class="card-head-area">
                     <div class="card-icon-wrap" style="background:#eff6ff; color:#1677ff; border:1px solid #bfdbfe;">
@@ -440,15 +440,15 @@
 
             <div class="card-cta-footer">
                 <span style="font-size:12px; color:#64748b; font-weight:600;">Tenant Partitioning</span>
-                <span class="coming-soon-badge">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-                    <span>Coming Soon</span>
+                <span class="card-cta-btn">
+                    <span>Open Report</span>
+                    <span>&rarr;</span>
                 </span>
             </div>
-        </div>
+        </a>
 
         <!-- Card 4: Lead Acquisition & Growth Trends -->
-        <div class="report-catalog-card card-trends card-coming-soon">
+        <a href="{{ route('platform-admin.reports.acquisition-trends') }}" class="report-catalog-card card-trends">
             <div>
                 <div class="card-head-area">
                     <div class="card-icon-wrap" style="background:#fffbeb; color:#d97706; border:1px solid #fde68a;">
@@ -480,15 +480,15 @@
 
             <div class="card-cta-footer">
                 <span style="font-size:12px; color:#64748b; font-weight:600;">Daily Trajectory Table</span>
-                <span class="coming-soon-badge">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-                    <span>Coming Soon</span>
+                <span class="card-cta-btn">
+                    <span>Open Report</span>
+                    <span>&rarr;</span>
                 </span>
             </div>
-        </div>
+        </a>
 
         <!-- Card 5: AI Temperature & Quality Intelligence -->
-        <div class="report-catalog-card card-quality card-coming-soon">
+        <a href="{{ route('platform-admin.reports.lead-quality') }}" class="report-catalog-card card-quality">
             <div>
                 <div class="card-head-area">
                     <div class="card-icon-wrap" style="background:#fff1f2; color:#e11d48; border:1px solid #fecdd3;">
@@ -518,12 +518,12 @@
 
             <div class="card-cta-footer">
                 <span style="font-size:12px; color:#64748b; font-weight:600;">High-Intent Attribution</span>
-                <span class="coming-soon-badge">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-                    <span>Coming Soon</span>
+                <span class="card-cta-btn">
+                    <span>Open Report</span>
+                    <span>&rarr;</span>
                 </span>
             </div>
-        </div>
+        </a>
     </div>
 </div>
 @endsection

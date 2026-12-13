@@ -9,7 +9,9 @@ use App\Models\WhatsappAccount;
 use App\Models\WhatsappContact;
 use App\Models\WhatsappConversation;
 use App\Models\WhatsappMessage;
+use App\Services\Crm\CustomerLinkService;
 use Carbon\Carbon;
+use App\Services\Notifications\MemberNotifier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -96,6 +98,8 @@ class EvolutionMessageImporter
                     ]
                 );
 
+                app(CustomerLinkService::class)->linkContact((int) $contact->id);
+
                 $message = WhatsappMessage::firstOrCreate(
                     ['whatsapp_account_id' => $account->id, 'provider_message_id' => $providerId],
                     [
@@ -131,6 +135,10 @@ class EvolutionMessageImporter
             if ($message->wasRecentlyCreated) {
                 $created++;
                 event(new WhatsAppMessageCreated($message));
+                // $allowAutoReply is true only for messages arriving now, not for imported chat history.
+                if ($allowAutoReply && ! $fromMe) {
+                    rescue(fn () => MemberNotifier::customerReplied((int) $conversation->id, $text));
+                }
                 if ($allowAutoReply && ! $fromMe && in_array($type, ['text', 'image', 'document'], true)) {
                     DB::afterCommit(fn () => $this->conversations->autoReply($conversation->fresh()));
                 }

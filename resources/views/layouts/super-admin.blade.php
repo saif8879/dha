@@ -154,7 +154,7 @@
             <a href="/super-admin/ai-platform/ai-providers" class="nav-link {{ request()->is('super-admin/ai-platform*') ? 'active' : '' }}">
                 <i class="bi bi-cpu"></i> AI Platform Ops
             </a>
-            <a href="/super-admin/whatsapp-meta-ops/whatsapp-accounts-monitor" class="nav-link {{ request()->is('super-admin/whatsapp-meta-ops*') ? 'active' : '' }}">
+            <a href="/super-admin/whatsapp-meta-ops/provider-health" class="nav-link {{ request()->is('super-admin/whatsapp-meta-ops*') ? 'active' : '' }}">
                 <i class="bi bi-whatsapp"></i> WhatsApp & Meta Ops
             </a>
             <a href="/super-admin/operations-support/support-ticket-queue" class="nav-link {{ request()->is('super-admin/operations-support*') ? 'active' : '' }}">

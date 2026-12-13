@@ -176,6 +176,12 @@
             vertical-align: middle
         }
 
+        /* Very long names wrap instead of pushing the other columns out of view. */
+        td:not([colspan]) {
+            max-width: 340px;
+            overflow-wrap: break-word
+        }
+
         .badge {
             display: inline-block;
             padding: 4px 9px;
@@ -541,7 +547,8 @@
                 {{-- <a class="{{ request()->routeIs('platform-admin.mobile-navigation.*') ? 'active' : '' }}" href="{{ route('platform-admin.mobile-navigation.index') }}">Mobile Navigation</a> --}}
                 <a
                 class="{{ request()->routeIs('platform-admin.training-demo.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.training-demo.index') }}">Product Training Slots</a>
+                href="{{ route('platform-admin.training-demo.index') }}">Product Training Slots</a><a
+                href="{{ route('super-admin.operations-support.support-ticket-queue') }}">Support Tickets</a>
                 {{-- <a
                 class="{{ request()->routeIs('platform-admin.authentication-security.*') ? 'active' : '' }}"
                 href="{{ route('platform-admin.authentication-security.index') }}">Authentication Security</a>

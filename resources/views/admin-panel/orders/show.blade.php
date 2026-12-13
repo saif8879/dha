@@ -191,7 +191,7 @@
                 {{ ucwords(str_replace('_', ' ', $order->order_type ?: 'Order')) }}
             </span>
             @php $st = strtolower($order->status ?? 'pending'); @endphp
-            <span class="badge {{ $st === 'paid' ? 'active' : ($st === 'failed' || $st === 'cancelled' ? 'failed' : '') }}" style="font-size:11px; padding:3px 10px;">
+            <span class="badge {{ $st === 'paid' ? 'active' : (in_array($st, ['failed', 'cancelled', 'expired'], true) ? 'failed' : '') }}" style="font-size:11px; padding:3px 10px;">
                 {{ strtoupper($order->status) }}
             </span>
         </div>
@@ -249,6 +249,21 @@
         </span>
     </div>
 </div>
+
+@if($payments->where('status', 'paid')->isEmpty() && $order->total_minor > 0)
+<form class="cool-card" id="record-payment" method="post" action="{{ route('platform-admin.orders.payments.store', $order->public_id) }}">
+    @csrf
+    <h3 class="section-title">Record a received payment</h3>
+    <p class="subtitle">{{ $st === 'paid' ? 'This order is marked paid but has no settled payment. Recording it creates the payment and the invoice. Credits or plan are not added again.' : 'Use this only after the money has arrived. The order becomes paid, the credits or plan are added, and the invoice is created.' }}</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:14px 0">
+        <label>Method<select class="input" style="width:100%" name="method">@foreach(['bank_transfer' => 'Bank transfer', 'upi' => 'UPI', 'card' => 'Card', 'cash' => 'Cash', 'cheque' => 'Cheque'] as $value => $label)<option value="{{ $value }}" @selected(old('method') === $value)>{{ $label }}</option>@endforeach</select></label>
+        <label>Payment reference<input class="input" style="width:100%" name="reference" minlength="3" maxlength="100" value="{{ old('reference') }}" required></label>
+        <label>Paid on<input class="input" style="width:100%" type="date" name="paid_on" max="{{ now()->toDateString() }}" value="{{ old('paid_on', now()->toDateString()) }}" required></label>
+        <label>Reason<input class="input" style="width:100%" name="reason" minlength="10" maxlength="500" value="{{ old('reason') }}" placeholder="At least 10 characters" required></label>
+    </div>
+    <button class="btn">Record payment</button>
+</form>
+@endif
 
 <!-- Order Overview Grid -->
 <div class="order-show-grid">
@@ -319,7 +334,7 @@
             <tr>
                 <th>Order Status:</th>
                 <td>
-                    <span class="badge {{ $st === 'paid' ? 'active' : ($st === 'failed' || $st === 'cancelled' ? 'failed' : '') }}">
+                    <span class="badge {{ $st === 'paid' ? 'active' : (in_array($st, ['failed', 'cancelled', 'expired'], true) ? 'failed' : '') }}">
                         {{ strtoupper($order->status) }}
                     </span>
                 </td>

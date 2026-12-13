@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Services\Billing\PlanCatalogService;
 use App\Services\TrainingDemoBookingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,6 +16,16 @@ use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class PublicWebsiteController extends Controller
 {
+    public function home(PlanCatalogService $catalog): Response
+    {
+        return Inertia::render('Website/Home', ['pricing' => $catalog->forWebsite()]);
+    }
+
+    public function pricing(PlanCatalogService $catalog): Response
+    {
+        return Inertia::render('Website/Pricing', ['pricing' => $catalog->forWebsite()]);
+    }
+
     public function demo(TrainingDemoBookingService $booking): Response
     {
         $start = now(TrainingDemoBookingService::TIMEZONE);

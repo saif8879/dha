@@ -27,6 +27,10 @@ class BusinessTrainingSession extends Model
         'published_at',
         'version',
         'conversation_language',
+        'tested_by',
+        'last_tested_at',
+        'approved_by',
+        'approved_at',
     ];
 
     protected function casts(): array
@@ -40,6 +44,8 @@ class BusinessTrainingSession extends Model
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
             'published_at' => 'datetime',
+            'last_tested_at' => 'datetime',
+            'approved_at' => 'datetime',
             'version' => 'integer',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
@@ -64,6 +70,16 @@ class BusinessTrainingSession extends Model
     public function selectedModel(): BelongsTo
     {
         return $this->belongsTo(AiModel::class, 'selected_model_id');
+    }
+
+    public function testedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'tested_by');
+    }
+
+    public function approvedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
     }
 
     public function startedBy(): BelongsTo

@@ -21,7 +21,14 @@ class RegistrationMasterSeeder extends Seeder
             'Travel',
             'Consulting',
             'Manufacturing',
-            'Other',
+        ], [
+            'software_it' => 'Software & IT Services',
+            'marketing_advertising' => 'Marketing & Advertising',
+            'food_restaurant' => 'Food & Restaurant',
+            'beauty_wellness' => 'Beauty & Wellness',
+            'construction_interiors' => 'Construction & Interiors',
+            'logistics' => 'Logistics & Transport',
+            'other' => 'Other',
         ]);
         $this->seedSimple('customer_sources', ['Email', 'WhatsApp', 'Facebook', 'Instagram', 'Excel', 'Website', 'Online', 'Offline', 'Referral', 'IndiaMART', 'Justdial', 'Other']);
         $this->seedSimple('company_roles', ['Founder', 'Owner', 'Director', 'CEO', 'Manager', 'Sales Manager', 'Marketing Manager', 'Sales Executive', 'Support Executive', 'Freelancer', 'Other']);
@@ -36,14 +43,15 @@ class RegistrationMasterSeeder extends Seeder
         DB::table('dhanode_tools')->upsert($rows, ['code'], ['name', 'description', 'is_active', 'sort_order', 'updated_at']);
     }
 
-    private function seedBusinessCategories(array $names): void
+    private function seedBusinessCategories(array $names, array $withCode = []): void
     {
+        $names = array_merge(array_combine(array_map(fn (string $name) => Str::slug($name, '_'), $names), $names), $withCode);
         $now = now();
-        $rows = array_map(fn (string $name, int $index) => [
-            'public_id' => (string) Str::ulid(), 'code' => Str::slug($name, '_'), 'name' => $name,
+        $rows = array_map(fn (string $code, string $name, int $index) => [
+            'public_id' => (string) Str::ulid(), 'code' => $code, 'name' => $name,
             'description' => null, 'icon' => null, 'default_training_schema' => null,
             'is_active' => true, 'sort_order' => $index + 1, 'created_at' => $now, 'updated_at' => $now,
-        ], $names, array_keys($names));
+        ], array_keys($names), $names, range(0, count($names) - 1));
         DB::table('business_categories')->upsert($rows, ['code'], ['name', 'description', 'icon', 'default_training_schema', 'is_active', 'sort_order', 'updated_at']);
     }
 

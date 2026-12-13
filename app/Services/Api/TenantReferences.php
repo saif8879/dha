@@ -41,7 +41,7 @@ final class TenantReferences
         'business_social_links' => ['business_id' => 'businesses'],
         'business_training_answer_audits' => ['business_training_answer_id' => 'business_training_answers'],
         'business_training_answers' => ['answered_by' => 'users', 'approved_by' => 'users', 'question_id' => 'training_questions', 'training_session_id' => 'business_training_sessions'],
-        'business_training_sessions' => ['branch_id' => 'branches', 'business_id' => 'businesses', 'selected_model_id' => 'ai_models', 'started_by' => 'users'],
+        'business_training_sessions' => ['approved_by' => 'users', 'tested_by' => 'users', 'branch_id' => 'branches', 'business_id' => 'businesses', 'selected_model_id' => 'ai_models', 'started_by' => 'users'],
         'business_user' => ['business_id' => 'businesses', 'created_by' => 'users', 'role_id' => 'roles', 'user_id' => 'users'],
         'business_working_hours' => ['business_id' => 'businesses'],
         'businesses' => ['category_id' => 'business_categories', 'created_by' => 'users', 'default_language_id' => 'languages', 'owner_user_id' => 'users'],

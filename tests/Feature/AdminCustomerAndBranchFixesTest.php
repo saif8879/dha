@@ -136,7 +136,12 @@ class AdminCustomerAndBranchFixesTest extends TestCase
         [$owner, $business, $customer] = $this->setupTenantAndCustomer();
         $session = ['active_business_id' => $business];
 
-        // 1. Visit service history page (seeds demo records if none exist)
+        // 1. Opening an empty history must never save sample services.
+        $this->actingAs($owner)->withSession($session)
+            ->get('/admin/customers/customer-services-history/' . $customer->id)
+            ->assertOk()->assertSee('No purchased services found');
+        $this->assertSame(0, DB::table('customer_services')->count());
+        DB::table('customer_services')->insert(['business_id' => $business, 'customer_id' => $customer->id, 'service_name' => 'AC repair', 'amount_minor' => 118000, 'currency' => 'INR', 'status' => 'completed', 'created_at' => now(), 'updated_at' => now()]);
         $this->actingAs($owner)->withSession($session)
             ->get('/admin/customers/customer-services-history/' . $customer->id)
             ->assertOk()

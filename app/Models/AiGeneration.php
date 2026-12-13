@@ -63,6 +63,21 @@ class AiGeneration extends Model
         ];
     }
 
+    /**
+     * Totals for every platform page. The audit log cannot give these: it started later than the requests
+     * and old entries are removed by the retention rules.
+     *
+     * @return array{requests: int, completed: int, failed: int, tokens: int, cost_minor: int, credits: int}
+     */
+    public static function platformTotals(): array
+    {
+        $row = self::query()->toBase()->selectRaw("COUNT(*) as requests, SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
+            SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed, SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)) as tokens,
+            SUM(COALESCE(provider_cost_minor, 0)) as cost_minor, SUM(COALESCE(credits_charged, 0)) as credits")->first();
+
+        return array_map('intval', (array) $row);
+    }
+
     protected static function booted(): void
     {
         static::created(function (AiGeneration $generation): void {
@@ -111,7 +126,8 @@ class AiGeneration extends Model
                 'credits_charged' => (int) ($generation->credits_charged ?? 0),
                 'credit_value_inr_minor' => (int) ($generation->credits_charged ?? 0) * 1000,
                 'responded_at' => $respondedAt,
-                'duration_ms' => $duration,
+                // The measured difference has decimals, but the column is a whole number (PostgreSQL rejects decimals).
+                'duration_ms' => $duration === null ? null : (int) round($duration),
                 'error_message' => $generation->status === 'failed'
                     ? data_get($generation->response_metadata, 'message')
                     : null,

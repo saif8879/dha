@@ -63,6 +63,25 @@ class WebAuthenticationService
         return ['id' => $id, 'debug_otp' => $this->testOtpAllowed() ? $otp : null];
     }
 
+    /**
+     * Login for a contact without an active account. It takes the same limits and gives the same messages as a
+     * real request, so nobody can find out which contacts have an account.
+     */
+    public function pretendOtp(string $login, Request $request): void
+    {
+        $login = Str::lower(trim($login));
+        $hash = hash('sha256', $login.'|login|'.$request->ip());
+        if (RateLimiter::tooManyAttempts('web-otp:'.$hash, (int) config('auth_otp.max_requests', 5))) {
+            throw new RuntimeException('Too many OTP requests. Please try again later.');
+        }
+        if (RateLimiter::tooManyAttempts('web-otp-wait:'.$hash, 1)) {
+            throw new RuntimeException('Please wait before requesting another OTP.');
+        }
+        RateLimiter::hit('web-otp:'.$hash, 900);
+        RateLimiter::hit('web-otp-wait:'.$hash, max(1, (int) config('auth_otp.resend_after_seconds', 60)));
+        Hash::make((string) random_int(100000, 999999));
+    }
+
     private function testCode(User $user, string $purpose): ?string
     {
         $code = config('auth_otp.business_login_code');

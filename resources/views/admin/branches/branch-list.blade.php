@@ -11,13 +11,13 @@
     </x-slot:actions>
 </x-page-header>
 
-<x-data-table :headers="['Public ID', 'Branch Name', 'Code', 'Email', 'Employees', 'Status', 'Actions']" :rows="$branches" :paginator="$branches">
+<x-data-table :headers="['Public ID', 'Branch Name', 'Code', 'Manager', 'Employees', 'Status', 'Actions']" :rows="$branches" :paginator="$branches">
     @foreach($branches as $b)
         <tr>
             <td><span class="badge bg-light text-dark font-monospace">{{ $b->public_id ?? 'BRN-00' . $b->id }}</span></td>
             <td><a href="/admin/branches/branch-details/{{ $b->id }}" class="fw-semibold text-navy text-decoration-none" title="View details of {{ $b->name }}">{{ $b->name }}</a></td>
             <td><code>{{ $b->code }}</code></td>
-            <td>{{ $b->email ?? 'N/A' }}</td>
+            <td>{{ $b->manager_name ?? 'Not set' }}</td>
             <td>
                 <a href="/admin/branches/branch-team/{{ $b->id }}" class="badge bg-info-subtle text-info text-decoration-none fw-semibold" title="Click to view employees of {{ $b->name }}">
                     <i class="bi bi-people me-1"></i> {{ $b->employee_count ?? 0 }} Staff &rarr;

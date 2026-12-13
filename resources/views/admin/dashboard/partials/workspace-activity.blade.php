@@ -17,7 +17,7 @@
         <div class="crm-card-head"><h2 class="crm-card-title">Recent Activity</h2></div>
         <div class="crm-body">
             @forelse($recentActivity as $activity)
-                <div class="d-flex gap-3 py-3 border-bottom"><i class="bi bi-clock-history text-primary fs-5"></i><div><strong>{{ \Illuminate\Support\Str::headline(str_replace('.', ' ', $activity->event ?: 'Workspace activity')) }}</strong><div class="small text-muted">{{ $activity->created_at ? \Illuminate\Support\Carbon::parse($activity->created_at)->timezone('Asia/Kolkata')->format('d M Y, h:i A').' IST' : 'Time unavailable' }}</div></div></div>
+                <div class="d-flex gap-3 py-3 border-bottom"><i class="bi bi-clock-history text-primary fs-5"></i><div><strong>@if($activity->url)<a class="text-reset text-decoration-none" href="{{ $activity->url }}">{{ $activity->title }}</a>@else{{ $activity->title }}@endif</strong><div class="small text-muted">{{ $activity->actor ? $activity->actor.' · ' : '' }}{{ $activity->created_at ? \Illuminate\Support\Carbon::parse($activity->created_at)->timezone('Asia/Kolkata')->format('d M Y, h:i A').' IST' : 'Time unavailable' }}</div></div></div>
             @empty
                 <div class="text-center py-4 text-muted"><i class="bi bi-activity fs-3 d-block mb-2"></i>No recorded activity in this scope.</div>
             @endforelse

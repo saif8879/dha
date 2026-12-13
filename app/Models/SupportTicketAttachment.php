@@ -11,8 +11,6 @@ class SupportTicketAttachment extends Model
 
     protected $table = 'support_ticket_attachments';
 
-    public $timestamps = false;
-
     protected $fillable = [
         'ticket_message_id',
         'file_path',

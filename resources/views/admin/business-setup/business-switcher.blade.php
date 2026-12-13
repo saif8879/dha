@@ -31,5 +31,14 @@
             </div>
         </div>
     @endforeach
+    @if($webIsBusinessOwner ?? false)
+        <div class="col-md-6 col-lg-4">
+            <a href="{{ route('admin.business-setup.create-business') }}" class="card card-custom p-4 h-100 text-decoration-none d-flex align-items-center justify-content-center text-center" style="border-style:dashed;min-height:180px">
+                <i class="bi bi-plus-circle fs-2 text-navy" aria-hidden="true"></i>
+                <b class="text-navy mt-2">Register another business</b>
+                <span class="small text-muted">It gets its own leads, team, training and credits.</span>
+            </a>
+        </div>
+    @endif
 </div>
 @endsection

@@ -103,7 +103,12 @@ class AccountErasureTest extends TestCase
             ->assertStatus(404)->assertJsonPath('error.code', 'ACCOUNT_UNAVAILABLE');
         $this->postJson('/api/v1/auth/login/request-otp', ['channel' => 'mobile', 'country_code' => '+91', 'mobile' => '9876500011'])
             ->assertStatus(404);
-        $this->post('/admin/authentication/login-email-or-mobile', ['login' => $email])->assertSessionHasErrors('login');
+        // The web form gives the same answer for every contact, but no code is created and no code can work.
+        $codes = DB::table('otp_requests')->count();
+        $this->post('/admin/authentication/login-email-or-mobile', ['login' => $email])->assertRedirect('/admin/authentication/otp-verification');
+        $this->assertSame($codes, DB::table('otp_requests')->count());
+        $this->post('/admin/authentication/otp-verification', ['otp' => '123456'])->assertSessionHasErrors('otp');
+        $this->assertGuest();
         $this->withToken($plainToken)->getJson('/api/v1/me/privacy')->assertUnauthorized();
 
         // The same email and mobile can sign up again as a brand-new account.
