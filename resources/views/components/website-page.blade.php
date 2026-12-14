@@ -33,7 +33,7 @@
 </head>
 <body>
     <header class="bar"><div>
-        <a class="brand" href="/"><img src="/assets/images/logo-mark.png" alt="" width="28" height="28">DHANODE</a>
+        <a class="brand" href="/"><img src="/assets/images/logo-mark.png" alt="" width="30" height="30"><img src="/assets/images/logo-wordmark.png" alt="Dhanode" width="105" height="20"></a>
         <a href="/">Back to website</a>
     </div></header>
     <main>
