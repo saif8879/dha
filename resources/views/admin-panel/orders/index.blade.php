@@ -228,7 +228,7 @@
             </div>
         </div>
         <div class="card-number" style="color:#059669;">₹{{ number_format($stats['total_revenue_minor'] / 100, 2) }}</div>
-        <div class="card-subtext">{{ $stats['paid_orders'] }} paid {{ \Illuminate\Support\Str::plural('order', $stats['paid_orders']) }}</div>
+        <div class="card-subtext">{{ $stats['settled_orders'] }} {{ \Illuminate\Support\Str::plural('order', $stats['settled_orders']) }} with a settled payment</div>
     </a>
 
     <a href="{{ route('platform-admin.orders.index', ['tab' => 'orders', 'status' => 'pending']) }}" class="kpi-ord-card">
@@ -266,7 +266,17 @@
 </div>
 
 @if($stats['unreconciled_orders'] > 0)
-<div class="card" role="status" style="margin-bottom:16px;border-left:4px solid #d97706;background:#fffbeb">{{ $stats['unreconciled_orders'] }} paid {{ \Illuminate\Support\Str::plural('order', $stats['unreconciled_orders']) }} (₹{{ number_format($stats['unreconciled_minor'] / 100, 2) }}) without a settled payment and invoice. <a href="{{ route('platform-admin.orders.index', ['tab' => 'orders', 'status' => 'unreconciled']) }}">Show them and record the payments</a></div>
+<div class="card" role="status" style="margin-bottom:16px;border-left:4px solid #d97706;background:#fffbeb">{{ $stats['unreconciled_orders'] }} paid {{ \Illuminate\Support\Str::plural('order', $stats['unreconciled_orders']) }} (₹{{ number_format($stats['unreconciled_minor'] / 100, 2) }}) without a settled payment and invoice. They are not counted as revenue. <a href="{{ route('platform-admin.orders.index', ['tab' => 'orders', 'status' => 'unreconciled']) }}">Show them and record the payments</a></div>
+@endif
+
+@if($open['overdue'] + $open['invoices'] + $open['subscriptions'] > 0)
+<div class="card" role="status" style="margin-bottom:16px;border-left:4px solid #1677ff;display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+    <div>
+        <b>Can be fixed automatically:</b> {{ $open['overdue'] }} unpaid past the time limit · {{ $open['invoices'] }} settled without an invoice · {{ $open['subscriptions'] }} settled plan {{ \Illuminate\Support\Str::plural('order', $open['subscriptions']) }} without a subscription.
+        @unless($schedulerRunning)<div style="color:#b45309;margin-top:4px">The server has not run its scheduled tasks in the last 5 minutes, so overdue orders do not close by themselves. Check the cron entry for <code>php artisan schedule:run</code>.</div>@endunless
+    </div>
+    <form method="post" action="{{ route('platform-admin.orders.reconcile') }}">@csrf<button class="btn">Fix now</button></form>
+</div>
 @endif
 
 <!-- Capsule Tabs -->

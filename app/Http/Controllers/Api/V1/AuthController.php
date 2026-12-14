@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Rules\MobileNumber;
 use App\Services\Api\ApiEndpointService;
 use App\Services\Auth\OtpCodeService;
 use App\Services\Auth\OtpDeliveryService;
@@ -524,7 +525,7 @@ class AuthController extends Controller
             'name' => ['sometimes', 'string', 'min:2', 'max:30', 'regex:/^[\pL\pM\s.\'-]+$/u'],
             'email' => ['sometimes', 'nullable', 'email', 'max:40'],
             'mobile_country_code' => ['sometimes', 'required_with:mobile', 'regex:/^\+[1-9]\d{0,3}$/'],
-            'mobile' => ['sometimes', 'nullable', 'digits_between:7,15'],
+            'mobile' => ['sometimes', 'nullable', new MobileNumber($r->input('mobile_country_code', $r->user()->mobile_country_code), $r->user()->mobile)],
             'preferred_language_id' => ['sometimes', 'integer'],
             'timezone' => ['sometimes', 'timezone'],
         ]);

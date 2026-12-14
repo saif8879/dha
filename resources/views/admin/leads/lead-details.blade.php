@@ -15,6 +15,13 @@
 </div>
 </div>
 @endif
+@if($possibleCustomer)
+<div class="alert alert-warning mb-4">
+<h5 class="mb-1">Is this an existing customer?</h5>
+<p class="mb-3"><a class="fw-semibold" href="{{ route('admin.customers.customer-details',$possibleCustomer->id) }}">{{ trim($possibleCustomer->first_name.' '.$possibleCustomer->last_name) }}</a> has {{ strcasecmp((string) $possibleCustomer->email,(string) $lead->email)===0 ? 'the same email but a different mobile number' : 'a different mobile number' }}, ending in {{ substr($possibleCustomer->mobile,-4) }}.</p>
+<div class="d-flex flex-wrap gap-2">@foreach(['existing'=>['Yes, same customer','btn-navy'],'new'=>['No, create a new customer','btn-outline-navy']] as $choice=>[$label,$style])<form method="POST" action="{{ route('admin.leads.customer',$lead->id) }}">@csrf<input type="hidden" name="choice" value="{{ $choice }}"><button class="btn btn-sm {{ $style }}">{{ $label }}</button></form>@endforeach</div>
+</div>
+@endif
 <div class="row g-4"><div class="col-xl-4"><div class="card card-custom p-4 mb-4">
 <div class="d-flex align-items-center gap-3"><div class="rounded-circle bg-navy text-white d-flex align-items-center justify-content-center fs-4 fw-bold" style="width:58px;height:58px">{{ strtoupper(substr($name,0,1)) }}</div><div><h4 class="mb-0 text-navy">{{ $name }}</h4><div class="text-muted">{{ $lead->company_name ?: 'Individual lead' }}</div></div></div>
 <div class="d-flex gap-2 mt-3"><span class="badge bg-light text-dark">{{ $lead->status_name ?: 'New' }}</span><span class="badge {{ $lead->ai_temperature==='hot'?'bg-danger':'bg-primary' }}">{{ ucfirst($lead->ai_temperature ?: 'unscored') }} · {{ round($lead->ai_score ?: $lead->final_score) }}</span></div>

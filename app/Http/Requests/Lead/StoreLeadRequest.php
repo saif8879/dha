@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Lead;
 
+use App\Rules\MobileNumber;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 
@@ -41,7 +42,7 @@ class StoreLeadRequest extends FormRequest
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['nullable', 'string', 'max:100'],
             'mobile_country_code' => ['nullable', 'string', 'max:8'],
-            'mobile' => ['required', 'regex:/^[0-9]{7,15}$/'],
+            'mobile' => ['required', new MobileNumber($this->input('mobile_country_code'))],
             'email' => ['nullable', 'email', 'max:190'],
             'company_name' => ['nullable', 'string', 'max:190'],
             'requirement' => ['required', 'string', 'max:5000'],

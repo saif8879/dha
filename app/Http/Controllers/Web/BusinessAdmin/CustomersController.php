@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web\BusinessAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Rules\MobileNumber;
 use App\Services\WebParity\WorkspaceReportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -385,14 +386,19 @@ class CustomersController extends Controller
             $row = array_pad($row, count($headers), null);
             $item = array_combine($headers, array_slice($row, 0, count($headers)));
             $mobile = preg_replace('/\D+/', '', (string) ($item['mobile'] ?? ''));
-            if (! preg_match('/^[0-9]{7,15}$/', $mobile) || blank($item['first_name'] ?? null)) {
+            $countryCode = trim((string) ($item['mobile_country_code'] ?? '+91')) ?: '+91';
+            // Spreadsheets often hold Indian numbers as 919876543210.
+            if (in_array($countryCode, ['+91', '91'], true) && strlen($mobile) === 12 && str_starts_with($mobile, '91')) {
+                $mobile = substr($mobile, 2);
+            }
+            if (! MobileNumber::valid($countryCode, $mobile) || blank($item['first_name'] ?? null)) {
                 $skipped++;
 
                 continue;
             }
             $values = ['first_name' => trim((string) $item['first_name']),
                 'last_name' => trim((string) ($item['last_name'] ?? '')) ?: null, 'email' => trim((string) ($item['email'] ?? '')) ?: null,
-                'mobile_country_code' => trim((string) ($item['mobile_country_code'] ?? '+91')) ?: '+91',
+                'mobile_country_code' => $countryCode,
                 'lifecycle_status' => in_array(($item['lifecycle_status'] ?? 'active'), ['active', 'inactive', 'at_risk', 'blocked'], true) ? $item['lifecycle_status'] ?? 'active' : 'active',
                 'address' => trim((string) ($item['address'] ?? '')) ?: null, 'engagement_score' => 0, 'reengagement_probability' => 0,
                 'deleted_at' => null, 'updated_at' => now()];
@@ -447,13 +453,14 @@ class CustomersController extends Controller
     private function validated(Request $request, ?int $ignoreId = null): array
     {
         $businessId = $this->businessId();
+        $saved = $ignoreId ? DB::table('customers')->where('business_id', $businessId)->where('id', $ignoreId)->value('mobile') : null;
 
         return $request->validate([
             'first_name' => ['required', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'],
             'last_name' => ['nullable', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'],
             'email' => ['nullable', 'email', 'max:190', Rule::unique('customers', 'email')->where('business_id', $businessId)->ignore($ignoreId)],
             'mobile_country_code' => ['nullable', 'regex:/^\+[1-9][0-9]{0,3}$/'],
-            'mobile' => ['required', 'regex:/^[0-9]{7,15}$/', Rule::unique('customers', 'mobile')->where('business_id', $businessId)->ignore($ignoreId)],
+            'mobile' => ['required', new MobileNumber($request->input('mobile_country_code'), $saved), Rule::unique('customers', 'mobile')->where('business_id', $businessId)->ignore($ignoreId)],
             'lifecycle_status' => ['required', 'in:active,inactive,at_risk,blocked'],
             'address' => ['nullable', 'string', 'max:2000'],
             'whatsapp_opt_in' => ['nullable', 'boolean'],

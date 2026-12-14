@@ -1148,6 +1148,14 @@
         "methods": [
             "POST"
         ],
+        "uri": "api/v1/businesses/{business}/leads/{lead}/call-summaries",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadActivityController@createBusinessesLeadsCallSummaries"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
         "uri": "api/v1/businesses/{business}/leads/{lead}/convert",
         "name": "api.v1.081",
         "action": "App\\Http\\Controllers\\Api\\V1\\LeadConversionController@createBusinessesLeadsConvert"

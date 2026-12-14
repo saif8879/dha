@@ -558,19 +558,19 @@
         </div>
     </div>
 
-    <!-- Lifetime Purchased -->
+    <!-- Credits bought with a settled payment -->
     <div class="kpi-cw-card card-purchased">
         <div class="card-head">
-            <span class="card-label">Lifetime Purchased</span>
+            <span class="card-label">Bought by Customers</span>
             <div class="icon-box">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
             </div>
         </div>
-        <div class="kpi-val">{{ number_format($summary['total_purchased']) }}</div>
+        <div class="kpi-val">{{ number_format($summary['bought']) }}</div>
         <div>
             <span class="kpi-sub">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/></svg>
-                ₹{{ number_format($summary['total_purchased'] * 10) }} Gross Top-ups
+                ₹{{ number_format($summary['bought_minor'] / 100) }} received · {{ number_format($summary['granted']) }} added without payment
             </span>
         </div>
     </div>
@@ -650,9 +650,10 @@
                         @php
                             $bizName = $w->business_name ?? $w->name ?? 'Business #' . $w->business_id;
                             $bizInitial = strtoupper(substr($bizName, 0, 1));
-                            $purchased = (int)($w->lifetime_purchased ?? 0);
                             $consumed = (int)($w->lifetime_consumed ?? 0);
-                            $ratio = $purchased > 0 ? min(100, round(($consumed / $purchased) * 100)) : 0;
+                            // The same rule as the owner's wallet page: used credits out of all credits the business ever had.
+                            $everHad = $consumed + max(0, (int)$w->balance);
+                            $ratio = $everHad > 0 ? min(100, round(($consumed / $everHad) * 100)) : 0;
                             $cashVal = (int)$w->balance * 10;
                         @endphp
                         <tr>
@@ -704,9 +705,10 @@
                                 <div class="usage-wrap">
                                     <div class="usage-meta">
                                         <span>Burned: <b>{{ number_format($consumed) }}</b></span>
-                                        <span>Bought: <b>{{ number_format($purchased) }}</b></span>
+                                        <span>Bought: <b>{{ number_format($w->bought) }}</b></span>
                                     </div>
-                                    <div class="progress-bar-bg" title="{{ $ratio }}% of purchased credits consumed">
+                                    <div style="font-size:11px;color:#64748b;margin-bottom:4px;">Added without payment: <b>{{ number_format($w->granted) }}</b></div>
+                                    <div class="progress-bar-bg" title="{{ $ratio }}% of all credits used">
                                         <div class="progress-bar-fill" style="width: {{ $ratio }}%;"></div>
                                     </div>
                                     <div style="font-size:10px;color:#94a3b8;margin-top:3px;text-align:right;">

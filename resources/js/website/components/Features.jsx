@@ -61,7 +61,7 @@ function Stages({ active }) {
 
 const WAVE = [0.4, 0.7, 1, 0.6, 0.85, 0.5, 0.95, 0.65, 0.8, 0.45, 0.9, 0.55, 0.75, 1, 0.6, 0.4, 0.8, 0.5, 0.9, 0.35];
 
-export default function Features() {
+export default function Features({ ready }) {
   return (
     <section className="band" id="features">
       <div className="wrap">
@@ -95,7 +95,7 @@ export default function Features() {
           {SMALL_FEATURES.map((f, i) => (
             <Tile key={f.h} delay={stagger(i)}>
               <span className="ti"><Icon name={f.icon} /></span>
-              <h3>{f.h}</h3>
+              <h3>{f.needs && !ready[f.needs] ? f.without : f.h}</h3>
               <p>{f.p}</p>
             </Tile>
           ))}
@@ -125,7 +125,7 @@ export default function Features() {
             </div>
           </Tile>
           <Tile wide>
-            <span className="soon">Coming soon</span>
+            {!ready.voice && <span className="soon">Coming soon</span>}
             <span className="ti"><Icon name="phone" /></span>
             <h3>AI voice calling</h3>
             <p>Instant calls to new leads, reconnecting missed leads and confirming appointments, in a natural voice.</p>

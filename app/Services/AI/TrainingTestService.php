@@ -6,6 +6,8 @@ use App\AI\AiProviderManager;
 use App\AI\Data\ChatRequest;
 use App\Models\AiGeneration;
 use App\Models\AiModel;
+use App\Models\Branch;
+use App\Models\Business;
 use App\Models\BusinessAiSetting;
 use App\Models\BusinessTrainingAnswer;
 use App\Models\BusinessTrainingSession;
@@ -34,25 +36,52 @@ class TrainingTestService
     public function ask(BusinessTrainingSession $session, User $user, string $message): array
     {
         $session->loadMissing(['business', 'branch']);
-        $settings = BusinessAiSetting::where('business_id', $session->business_id)
-            ->where(fn ($q) => $q->where('branch_id', $session->branch_id)->orWhereNull('branch_id'))
+        $chunks = $this->draftAnswers($session, $message)
+            ->concat($this->knowledge->search($session->business_id, $session->branch_id, $message)
+                ->reject(fn ($chunk) => data_get($chunk->metadata, 'source') === 'training'))
+            ->sortByDesc('relevance_score')->take(6)->values();
+        $answer = $this->answer($session->business, $session->branch, $user, $this->settings($session->business_id, $session->branch_id), $chunks, $message, 'training_test', ['training_session_id' => $session->public_id]);
+        $session->update(['tested_by' => $user->id, 'last_tested_at' => now()]);
+
+        return $answer;
+    }
+
+    /**
+     * Prompt Studio: how the assistant would answer with these instructions and the live knowledge.
+     * The instructions are not saved.
+     *
+     * @return array{reply: string, sources: list<string>}
+     */
+    public function askWithInstructions(Business $business, ?Branch $branch, User $user, string $instructions, string $message): array
+    {
+        $settings = $this->settings($business->id, $branch?->id)->replicate();
+        $settings->system_instructions = $instructions;
+
+        return $this->answer($business, $branch, $user, $settings, $this->knowledge->search($business->id, $branch?->id, $message), $message, 'prompt_test', []);
+    }
+
+    private function settings(int $businessId, ?int $branchId): BusinessAiSetting
+    {
+        return BusinessAiSetting::where('business_id', $businessId)
+            ->where(fn ($q) => $q->where('branch_id', $branchId)->orWhereNull('branch_id'))
             ->orderByRaw('branch_id IS NULL')->first()
-            ?: new BusinessAiSetting(['business_id' => $session->business_id, 'temperature' => 0.3, 'max_output_tokens' => 1000]);
+            ?: new BusinessAiSetting(['business_id' => $businessId, 'temperature' => 0.3, 'max_output_tokens' => 1000]);
+    }
+
+    /** @return array{reply: string, sources: list<string>} */
+    private function answer(Business $business, ?Branch $branch, User $user, BusinessAiSetting $settings, Collection $chunks, string $message, string $type, array $metadata): array
+    {
         $model = $settings->chat_model_id ? $settings->chatModel()->with('provider')->first() : null;
         $model ??= AiModel::with('provider')->where('model_type', 'chat')->where('is_active', true)
             ->whereHas('provider', fn ($q) => $q->where('code', 'gemini'))->first()
             ?: AiModel::with('provider')->where('model_type', 'chat')->where('is_active', true)->firstOrFail();
 
-        $chunks = $this->draftAnswers($session, $message)
-            ->concat($this->knowledge->search($session->business_id, $session->branch_id, $message)
-                ->reject(fn ($chunk) => data_get($chunk->metadata, 'source') === 'training'))
-            ->sortByDesc('relevance_score')->take(6)->values();
-        $prompt = $this->prompts->build($session->business, $session->branch, $settings, $chunks, $message);
+        $prompt = $this->prompts->build($business, $branch, $settings, $chunks, $message);
         $messages = [['role' => 'user', 'content' => $message]];
-        $generation = AiGeneration::create(['public_id' => (string) Str::ulid(), 'business_id' => $session->business_id,
-            'branch_id' => $session->branch_id, 'user_id' => $user->id, 'provider_id' => $model->provider_id, 'model_id' => $model->id,
-            'generation_type' => 'training_test', 'prompt_hash' => hash('sha256', $prompt.$message), 'status' => 'processing',
-            'currency' => 'INR', 'request_metadata' => ['training_session_id' => $session->public_id, 'prompt' => $prompt, 'messages' => $messages]]);
+        $generation = AiGeneration::create(['public_id' => (string) Str::ulid(), 'business_id' => $business->id,
+            'branch_id' => $branch?->id, 'user_id' => $user->id, 'provider_id' => $model->provider_id, 'model_id' => $model->id,
+            'generation_type' => $type, 'prompt_hash' => hash('sha256', $prompt.$message), 'status' => 'processing',
+            'currency' => 'INR', 'request_metadata' => $metadata + ['prompt' => $prompt, 'messages' => $messages]]);
         try {
             if (! $this->providers->configured($model->provider->code)) {
                 throw new RuntimeException("AI provider {$model->provider->name} is not configured.");
@@ -67,7 +96,6 @@ class TrainingTestService
         $generation->update(['input_tokens' => $result->inputTokens, 'output_tokens' => $result->outputTokens,
             'provider_cost_minor' => (int) ceil(($result->inputTokens * (int) $model->input_cost_units + $result->outputTokens * (int) $model->output_cost_units) / 1000000),
             'credits_charged' => 0, 'status' => 'completed', 'latency_ms' => $result->latencyMs, 'response_metadata' => $result->metadata]);
-        $session->update(['tested_by' => $user->id, 'last_tested_at' => now()]);
 
         return ['reply' => $this->safety->safeWhatsAppReply($result->text, $message), 'sources' => $chunks->pluck('source_label')->filter()->unique()->values()->all()];
     }

@@ -21,7 +21,7 @@
     <div class="crm-head d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div>
             <h1 class="crm-title">CRM Dashboard</h1>
-            <div class="crm-subtitle">{{ $branchId ? 'Selected branch performance' : 'Complete business performance' }} · Updated {{ now()->format('d M, h:i A') }}</div>
+            <div class="crm-subtitle">{{ $branchId ? 'Selected branch performance' : 'Complete business performance' }} · Updated {{ \App\Support\IndiaTime::show(now(), format: 'd M, h:i A') }}</div>
         </div>
         <a href="{{ route('admin.leads.create-lead') }}" class="btn btn-sm btn-emerald px-3"><i class="bi bi-plus-lg me-1"></i> Add Lead</a>
     </div>
@@ -86,7 +86,7 @@
     <div class="row g-3 mb-3">
         <div class="col-xl-8"><div class="crm-card">
             <div class="crm-card-head"><div><h2 class="crm-card-title">Image Generation Schedule</h2><div class="crm-subtitle">{{ $scheduledImageSummary['upcoming'] }} upcoming · {{ $scheduledImageSummary['processing'] }} processing · {{ $scheduledImageSummary['completed_today'] }} completed today</div></div><a href="{{ route('admin.ai-content.image-generation') }}" class="small text-decoration-none accent">Open image studio</a></div>
-            <div class="crm-body pt-2"><div class="table-responsive"><table class="table lead-table align-middle mb-0"><thead><tr><th>Scheduled time</th><th>Creative brief</th><th>Status</th></tr></thead><tbody>@forelse($scheduledImages as $job)<tr><td>{{ $job->scheduled_at ? \Illuminate\Support\Carbon::parse($job->scheduled_at)->timezone(config('app.timezone'))->format('d M, h:i A') : 'Not set' }}</td><td><div class="schedule-prompt">{{ $job->prompt }}</div></td><td><x-status-badge :status="$job->status ?: 'pending'" /></td></tr>@empty<tr><td colspan="3" class="text-center text-muted py-4">No scheduled image generations yet.</td></tr>@endforelse</tbody></table></div></div>
+            <div class="crm-body pt-2"><div class="table-responsive"><table class="table lead-table align-middle mb-0"><thead><tr><th>Scheduled time</th><th>Creative brief</th><th>Status</th></tr></thead><tbody>@forelse($scheduledImages as $job)<tr><td>{{ \App\Support\IndiaTime::show($job->scheduled_at, 'Not set', 'd M, h:i A') }}</td><td><div class="schedule-prompt">{{ $job->prompt }}</div></td><td><x-status-badge :status="$job->status ?: 'pending'" /></td></tr>@empty<tr><td colspan="3" class="text-center text-muted py-4">No scheduled image generations yet.</td></tr>@endforelse</tbody></table></div></div>
         </div></div>
         <div class="col-xl-4"><div class="crm-card">
             <div class="crm-card-head"><h2 class="crm-card-title">Lead Sources</h2><a href="{{ route('admin.leads.lead-list') }}" class="small text-decoration-none accent">View leads</a></div>

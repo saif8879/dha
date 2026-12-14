@@ -283,6 +283,13 @@ class _PersonalDetailsScreenState extends ConsumerState<PersonalDetailsScreen> {
                         validator: (value) {
                           final mobile = value?.trim() ?? '';
                           if (mobile.isEmpty) return null;
+                          // An old number may stay, so other details can still be saved.
+                          if (mobile == (user?.mobile ?? '')) return null;
+                          final india = const ['', '+91']
+                              .contains(_countryCode.text.trim());
+                          if (india && mobile.length != 10) {
+                            return 'Enter a 10-digit mobile number';
+                          }
                           if (mobile.length < 7 || mobile.length > 15) {
                             return 'Enter a valid mobile number';
                           }

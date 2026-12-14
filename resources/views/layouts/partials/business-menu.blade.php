@@ -1,5 +1,6 @@
 {{-- The desktop sidebar and the mobile menu both use this list, so they always show the same items. --}}
 @php($menuAllows = fn (string $permission) => app(\App\Services\Auth\RbacService::class)->allows($webPermissionCodes ?? [], $permission))
+@inject('featureReady', 'App\Services\Platform\FeatureReadiness')
 <div class="nav-section">Main</div>
 <a href="/admin/dashboard/owner-dashboard"
     class="nav-link {{ request()->is('admin/dashboard*') ? 'active' : '' }}">
@@ -41,8 +42,8 @@
 <a href="/admin/ai-content/product-catalog" class="nav-link {{ request()->is('admin/ai-content/product-catalog') ? 'active' : '' }}"><i class="bi bi-box-seam"></i> Product Catalog</a>
 <a href="/admin/ai-content/brand-ambassadors" class="nav-link {{ request()->is('admin/ai-content/brand-ambassadors') ? 'active' : '' }}"><i class="bi bi-person-bounding-box"></i> Brand Ambassadors</a>
 <a href="/admin/ai-content/image-generation" class="nav-link {{ request()->is('admin/ai-content/image-generation') ? 'active' : '' }}"><i class="bi bi-image"></i> AI Image Generator</a>
-<a href="/admin/ai-content/video-generation" class="nav-link {{ request()->is('admin/ai-content/video-generation') ? 'active' : '' }}"><i class="bi bi-camera-video"></i> AI Video Generator</a>
-<a href="/admin/ai-content/motion-studio" class="nav-link {{ request()->is('admin/ai-content/motion-studio') ? 'active' : '' }}"><i class="bi bi-film"></i> AI Motion Studio</a>
+<a href="/admin/ai-content/video-generation" class="nav-link {{ request()->is('admin/ai-content/video-generation') ? 'active' : '' }}"><i class="bi bi-camera-video"></i> AI Video Generator @unless($featureReady->video())<span class="badge bg-secondary ms-auto">Coming soon</span>@endunless</a>
+<a href="/admin/ai-content/motion-studio" class="nav-link {{ request()->is('admin/ai-content/motion-studio') ? 'active' : '' }}"><i class="bi bi-film"></i> AI Motion Studio @unless($featureReady->video())<span class="badge bg-secondary ms-auto">Coming soon</span>@endunless</a>
 <a href="/admin/ai-content/generated-assets" class="nav-link {{ request()->is('admin/ai-content/generated-assets') ? 'active' : '' }}"><i class="bi bi-collection"></i> AI Library</a>
 <a href="/admin/ai-content/content-projects" class="nav-link {{ request()->is('admin/ai-content/content-projects') ? 'active' : '' }}"><i class="bi bi-magic"></i> AI Content Studio</a>
 <a href="/admin/meta-ads/campaign-list"
@@ -52,7 +53,7 @@
 
 <div class="nav-section">Management</div>
 @if($menuAllows('voice.view'))
-    <a href="{{ route('admin.voice-calling') }}" class="nav-link {{ request()->routeIs('admin.voice-calling') ? 'active' : '' }}"><i class="bi bi-telephone-outbound"></i> Voice Calling</a>
+    <a href="{{ route('admin.voice-calling') }}" class="nav-link {{ request()->routeIs('admin.voice-calling') ? 'active' : '' }}"><i class="bi bi-telephone-outbound"></i> Voice Calling @unless($featureReady->voice())<span class="badge bg-secondary ms-auto">Coming soon</span>@endunless</a>
 @endif
 <a href="/admin/business-setup/business-profile"
     class="nav-link {{ request()->is('admin/business-setup*') ? 'active' : '' }}">

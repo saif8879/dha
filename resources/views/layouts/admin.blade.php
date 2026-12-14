@@ -275,8 +275,8 @@
         <header class="topbar">
             <div class="d-flex align-items-center gap-3">
                 <button class="btn btn-sm btn-outline-secondary d-xl-none" type="button" data-bs-toggle="offcanvas"
-                    data-bs-target="#mobileSidebar">
-                    <i class="bi bi-list fs-5"></i>
+                    data-bs-target="#mobileSidebar" aria-controls="mobileSidebar" aria-label="Open menu">
+                    <i class="bi bi-list fs-5" aria-hidden="true"></i>
                 </button>
                 <div class="d-none d-md-flex align-items-center gap-2">
                     <span class="badge bg-navy text-white px-2.5 py-1.5 rounded-pill"><i
@@ -370,7 +370,7 @@
                     <img src="{{ asset('admin/assets/images/logo.png') }}" alt="Dhanode AI"
                         style="max-height: 38px; width: auto; max-width: 180px; object-fit: contain;">
                 </a>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas"></button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close menu"></button>
             </div>
             <div class="offcanvas-body p-0 sidebar-menu">
                 <div class="py-2">

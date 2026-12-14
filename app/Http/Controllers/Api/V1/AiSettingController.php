@@ -56,7 +56,7 @@ class AiSettingController extends Controller
             'branch_id' => $branchPublicId,
             'training_ready' => (bool) $training,
             'training_session_id' => $training?->public_id,
-            'completion_percentage' => (float) ($training?->completion_percentage ?? 0),
+            'completion_percentage' => $training ? app(\App\Services\AI\TrainingService::class)->completion($training) : 0.0,
             'settings_configured' => (bool) $settings,
             'auto_reply_enabled' => (bool) ($settings?->auto_reply_enabled ?? false),
             'can_enable' => (bool) $training,

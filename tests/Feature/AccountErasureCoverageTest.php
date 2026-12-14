@@ -142,7 +142,8 @@ class AccountErasureCoverageTest extends TestCase
             $errors = [];
             foreach ($pending as $index => $table) {
                 try {
-                    $this->created[$table] = $this->insertRow($table, $map[$table], $businessId, $actor);
+                    // PostgreSQL refuses every later query after a failed insert, so each try gets its own savepoint.
+                    $this->created[$table] = DB::transaction(fn () => $this->insertRow($table, $map[$table], $businessId, $actor));
                     unset($pending[$index]);
                 } catch (\Throwable $e) {
                     $errors[$table] = Str::limit($e->getMessage(), 200);
@@ -221,6 +222,7 @@ class AccountErasureCoverageTest extends TestCase
 
         return match (true) {
             str_contains($type, 'json') => '{}',
+            $type === 'uuid' => (string) Str::uuid(),
             str_contains($type, 'int'), str_contains($type, 'bool') => 1,
             str_contains($type, 'decimal'), str_contains($type, 'numeric'), str_contains($type, 'float'), str_contains($type, 'double') => 1,
             $type === 'date' => now()->toDateString(),

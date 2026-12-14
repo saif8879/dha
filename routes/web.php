@@ -84,6 +84,11 @@ Route::prefix('website')->name('website.')->group(function (): void {
 Route::redirect('/login', '/admin/authentication/login-email-or-mobile')
     ->name('login');
 
+Route::view('/privacy-policy', 'website.privacy-policy')->name('website.privacy');
+Route::view('/terms', 'website.terms')->name('website.terms');
+Route::view('/contact', 'website.contact')->name('website.contact-us');
+Route::redirect('/privacy', '/privacy-policy');
+
 Route::redirect('/account-deletion-request', '/admin/integrations-system/account-deletion-request')
     ->name('website.account-deletion-request');
 
@@ -190,6 +195,7 @@ Route::prefix('admin')->name('platform-admin.')->group(function (): void {
         Route::delete('creative-collections/{id}', [PlatformAdminCreativeCollectionController::class, 'destroy'])->name('creative-collections.destroy');
         Route::get('credits', [PlatformAdminOperationsController::class, 'credits'])->name('credits');
         Route::get('orders', [PlatformAdminOrderController::class, 'index'])->name('orders.index');
+        Route::post('orders/reconcile', [PlatformAdminOrderController::class, 'reconcile'])->middleware('throttle:6,1,platform-reconcile')->name('orders.reconcile');
         Route::get('orders/{order}', [PlatformAdminOrderController::class, 'show'])->name('orders.show');
         Route::post('orders/{order}/payments', [PlatformAdminOrderController::class, 'recordPayment'])->name('orders.payments.store');
         Route::get('invoices', [PlatformAdminInvoiceController::class, 'index'])->name('invoices.index');
@@ -313,6 +319,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('leads/edit-lead/{id}', [LeadsController::class, 'edit'])->name('leads.edit-lead');
         Route::post('leads/edit-lead/{id}', [LeadsController::class, 'update']);
         Route::post('leads/lead-details/{id}/merge', [LeadsController::class, 'merge'])->name('leads.merge');
+        Route::post('leads/lead-details/{id}/customer', [LeadsController::class, 'chooseCustomer'])->name('leads.customer');
         Route::post('leads/lead-details/{id}/assign', [LeadsController::class, 'assign'])->name('leads.assign');
         Route::post('leads/lead-details/{id}/remarks', [LeadsController::class, 'addRemark'])->name('leads.remarks.store');
         Route::post('leads/lead-details/{id}/activities', [LeadsController::class, 'addActivity'])->name('leads.activities.store');
@@ -480,6 +487,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('ai-content/content-projects', [AiContentController::class, 'projects'])->name('ai-content.content-projects');
         Route::get('ai-content/create-content-project', [AiContentController::class, 'createProject'])->name('ai-content.create-content-project');
         Route::get('ai-content/prompt-studio', [AiContentController::class, 'promptStudio'])->name('ai-content.prompt-studio');
+        Route::post('ai-content/prompt-studio/test', [AiContentController::class, 'testPrompt'])->middleware('throttle:20,1,prompt-studio-test')->name('ai-content.prompt-studio.test');
         Route::get('ai-content/generated-assets', [AiContentController::class, 'assets'])->name('ai-content.generated-assets');
         Route::get('ai-content/asset-preview-download/{id}', [AiContentController::class, 'previewAsset'])->name('ai-content.asset-preview-download');
         Route::get('ai-content/brand-kits', [AiContentController::class, 'brandKits'])->name('ai-content.brand-kits');

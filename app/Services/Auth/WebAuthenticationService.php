@@ -198,6 +198,22 @@ class WebAuthenticationService
         return true;
     }
 
+    /**
+     * Where a person who is already signed in goes instead of the sign-in page.
+     * Null when they have no working business to open, so they can still sign in with another account.
+     */
+    public function signedInHome(?User $user): ?string
+    {
+        if (! $user || $user->status !== 'active') {
+            return null;
+        }
+        $hasBusiness = DB::table('business_user')->join('businesses', 'businesses.id', '=', 'business_user.business_id')
+            ->where('business_user.user_id', $user->id)->where('business_user.employment_status', 'active')
+            ->where('businesses.status', '!=', 'suspended')->whereNull('businesses.deleted_at')->exists();
+
+        return $hasBusiness ? route('admin.dashboard.owner-dashboard') : null;
+    }
+
     public function recordWebSession(User $user, Request $request): string
     {
         $token = hash('sha256', $request->session()->getId());

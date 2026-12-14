@@ -24,6 +24,20 @@ class TrainingService
         return BusinessTrainingSession::create(['public_id' => (string) Str::ulid(), 'business_id' => $business->id, 'branch_id' => $branchId, 'selected_model_id' => $modelId, 'started_by' => $user->id, 'status' => 'draft', 'completion_percentage' => 0, 'started_at' => now(), 'version' => (int) BusinessTrainingSession::where('business_id', $business->id)->max('version') + 1]);
     }
 
+    /** The training in use for exactly this business or branch. Every page, the app and the media rule use this one. */
+    public function latestSession(int $businessId, ?int $branchId): ?BusinessTrainingSession
+    {
+        return BusinessTrainingSession::where('business_id', $businessId)->where('branch_id', $branchId)->whereIn('status', ['draft', 'in_progress', 'published'])->latest('id')->first();
+    }
+
+    /** Progress counted from the saved answers. The saved percentage can be older than the current rules. */
+    public function progress(int $businessId, ?int $branchId): float
+    {
+        $session = $this->latestSession($businessId, $branchId);
+
+        return $session ? $this->completion($session) : 0.0;
+    }
+
     public function saveAnswers(BusinessTrainingSession $session, User $user, array $answers): BusinessTrainingSession
     {
         DB::transaction(function () use ($session, $user, $answers) {

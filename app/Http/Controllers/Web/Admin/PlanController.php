@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\Billing\BillingReconciliationService;
 use App\Services\Platform\PlatformAuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,7 +15,7 @@ use Illuminate\View\View;
 
 class PlanController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, BillingReconciliationService $billing): View
     {
         $tab = $request->query('tab', 'plans');
         $q = trim((string) $request->query('q', ''));
@@ -36,6 +37,8 @@ class PlanController extends Controller
             'featured_plans' => $featuredPlans,
             'total_features' => $totalFeatures,
             'total_subscriptions' => $totalSubscriptions,
+            'orders_without_subscription' => $billing->planOrdersWithoutSubscription()->distinct()->count('orders.business_id'),
+            'paid_without_payment' => $billing->unreconciledOrders()->whereNotNull('orders.plan_id')->count(),
         ];
 
         $plans = null;
@@ -48,6 +51,7 @@ class PlanController extends Controller
                     DB::raw('(SELECT COUNT(*) FROM plan_features WHERE plan_features.plan_id = plans.id) as features_count'),
                     DB::raw("(SELECT COUNT(*) FROM subscriptions WHERE subscriptions.plan_id = plans.id AND subscriptions.status IN ('active', 'trialing')) as active_subscribers_count"),
                     DB::raw('(SELECT COUNT(*) FROM orders WHERE orders.plan_id = plans.id) as orders_count'),
+                    DB::raw("(SELECT COUNT(*) FROM orders WHERE orders.plan_id = plans.id AND orders.status = 'paid') as paid_orders_count"),
                 ]);
 
             if ($q !== '') {

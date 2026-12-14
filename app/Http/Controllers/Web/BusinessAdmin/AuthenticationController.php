@@ -33,8 +33,12 @@ class AuthenticationController extends Controller
 
     public function __construct(private readonly WebAuthenticationService $auth) {}
 
-    public function showLoginForm(): View
+    public function showLoginForm(): View|RedirectResponse
     {
+        if ($home = $this->auth->signedInHome(Auth::user())) {
+            return redirect($home);
+        }
+
         return view('admin.authentication.login-email-or-mobile');
     }
 

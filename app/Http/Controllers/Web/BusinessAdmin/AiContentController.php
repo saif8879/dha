@@ -3,7 +3,11 @@
 namespace App\Http\Controllers\Web\BusinessAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Branch;
+use App\Models\Business;
 use App\Services\AI\BrandKitService;
+use App\Services\AI\MediaTrainingGateService;
+use App\Services\AI\TrainingTestService;
 use App\Services\WebParity\BusinessRecordsService;
 use App\Services\WebParity\WorkspaceReportService;
 use Illuminate\Http\Request;
@@ -11,22 +15,44 @@ use Illuminate\Support\Facades\DB;
 
 class AiContentController extends Controller
 {
+    /** Starting texts for Prompt Studio. */
+    private const PERSONAS = [
+        'WhatsApp Sales Assistant' => 'Help the customer choose a product or service. Ask one short question at a time about need, budget and timing. Share prices only when they are in the approved knowledge. End with a clear next step.',
+        'Customer Support Agent' => 'Solve the customer\'s problem politely. First confirm what went wrong, then give the steps from the approved knowledge. Offer a person from the team when the answer is not known.',
+        'Lead Qualifier' => 'Find out what the customer needs, their location, budget and when they want to buy. Ask one question at a time. Thank them and say that the team will contact them.',
+    ];
+
     // 114: Content Projects
     public function projects()
     {
         return app(WorkspaceReportService::class)->show('projects');
     }
 
-    // 115: Create Content Project
+    // 115: Create Content Project. A project is created by making an image, so old links open that page.
     public function createProject()
     {
-        return view('admin.ai-content.create-content-project');
+        return redirect()->route('admin.ai-content.image-generation');
     }
 
     // 116: Prompt Studio
     public function promptStudio()
     {
-        return view('admin.ai-content.prompt-studio');
+        return view('admin.ai-content.prompt-studio', $this->apiContext() + ['personas' => self::PERSONAS]);
+    }
+
+    public function testPrompt(Request $request, TrainingTestService $assistant)
+    {
+        $data = $request->validate([
+            'instructions' => ['required', 'string', 'min:10', 'max:4000'],
+            'message' => ['required', 'string', 'max:2000'],
+        ], [
+            'instructions.required' => 'Please write the instructions for the AI.', 'instructions.min' => 'Please write at least 10 characters of instructions.',
+            'message.required' => 'Please type a customer message to test.',
+        ]);
+        $business = Business::whereKey($this->businessId())->whereNull('deleted_at')->firstOrFail();
+        $branch = session('active_branch_id') ? Branch::where('business_id', $business->id)->whereKey(session('active_branch_id'))->first() : null;
+
+        return response()->json($assistant->askWithInstructions($business, $branch, $request->user(), $data['instructions'], $data['message']));
     }
 
     // 117: Generated Assets
@@ -41,10 +67,10 @@ class AiContentController extends Controller
         // SECURITY FIX: only an asset of the active business can be opened (it used to open any business's asset by number).
         $businessId = (int) session('active_business_id');
         abort_unless($businessId, 403, 'Select a business first.');
-        $asset = DB::table('generated_assets')->where('id', $id)->where('business_id', $businessId)->first();
-        abort_unless($asset, 404);
+        abort_unless(DB::table('generated_assets')->where('id', $id)->where('business_id', $businessId)->exists(), 404);
 
-        return view('admin.ai-content.asset-preview-download', compact('asset'));
+        // The Library shows the real file with its preview and download buttons.
+        return redirect()->route('admin.ai-content.generated-assets');
     }
 
     // 119: Brand Kits
@@ -89,18 +115,18 @@ class AiContentController extends Controller
     // 121: Image Generation
     public function imageGen()
     {
-        return view('admin.ai-content.image-generation', $this->apiContext());
+        return view('admin.ai-content.image-generation', $this->studioContext());
     }
 
     // 122: Video Generation
     public function videoGen()
     {
-        return view('admin.ai-content.video-generation', $this->apiContext());
+        return view('admin.ai-content.video-generation', $this->studioContext());
     }
 
     public function motionStudio()
     {
-        return view('admin.ai-content.motion-studio', $this->apiContext());
+        return view('admin.ai-content.motion-studio', $this->studioContext());
     }
 
     public function productCatalog()
@@ -118,15 +144,23 @@ class AiContentController extends Controller
         $business = DB::table('businesses')->where('id', session('active_business_id'))->whereNull('deleted_at')->first(['id', 'public_id', 'name']);
         abort_unless($business, 404, 'Select a business first.');
         $branch = session('active_branch_id')
-            ? DB::table('branches')->where('business_id', $business->id)->where('id', session('active_branch_id'))->whereNull('deleted_at')->first(['public_id', 'name'])
+            ? DB::table('branches')->where('business_id', $business->id)->where('id', session('active_branch_id'))->whereNull('deleted_at')->first(['id', 'public_id', 'name'])
             : null;
 
         return ['apiBusiness' => $business, 'apiBranch' => $branch];
     }
 
-    // 123: Generation Job Status
+    /** The image and video pages also show the training progress that decides whether they may generate. */
+    private function studioContext(): array
+    {
+        $context = $this->apiContext();
+
+        return $context + ['trainingGate' => app(MediaTrainingGateService::class)->status($context['apiBusiness']->id, $context['apiBranch']?->id)];
+    }
+
+    // 123: Generation Job Status. Content Studio shows the real status of every job.
     public function jobStatus()
     {
-        return view('admin.ai-content.generation-job-status');
+        return redirect()->route('admin.ai-content.content-projects');
     }
 }

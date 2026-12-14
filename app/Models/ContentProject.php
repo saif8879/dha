@@ -12,8 +12,6 @@ class ContentProject extends Model
 
     protected $table = 'content_projects';
 
-    public $timestamps = false;
-
     protected $fillable = [
         'public_id',
         'business_id',
