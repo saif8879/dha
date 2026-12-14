@@ -34,7 +34,7 @@ class WebLeadsCrmPhaseFourTest extends TestCase
             ->get('/admin/leads/lead-list?branch_id='.$branchA.'&search=Asha')
             ->assertOk()->assertSee('Asha')->assertDontSee('Bina');
         $this->actingAs($owner)->withSession(['active_business_id' => $business, 'active_branch_id' => $branchA])
-            ->get('/admin/dashboard/owner-dashboard')->assertOk()->assertSee('Hot Leads')->assertSee('Asha')
+            ->get('/admin/dashboard/owner-dashboard')->assertOk()->assertSee('Hot leads')->assertSee('Asha')
             ->assertSee('Sales Analytics')->assertSee('Conversations')->assertSee('Open conversation inbox');
     }
 

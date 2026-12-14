@@ -304,6 +304,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         // Dashboards (021 - 024)
         Route::get('dashboard/owner-dashboard', [DashboardController::class, 'showOwnerDashboard'])->name('dashboard.owner-dashboard');
+        Route::get('dashboard/owner-dashboard/metrics', [DashboardController::class, 'ownerMetrics'])->middleware('throttle:120,1')->name('dashboard.owner-metrics');
         Route::get('dashboard/branch-manager-dashboard', [DashboardController::class, 'showBranchManagerDashboard'])->name('dashboard.branch-manager-dashboard');
         Route::get('dashboard/employee-dashboard', [DashboardController::class, 'showEmployeeDashboard'])->name('dashboard.employee-dashboard');
         Route::get('dashboard/analytics-drill-down', [DashboardController::class, 'showAnalyticsDrilldown'])->name('dashboard.analytics-drill-down');
@@ -381,6 +382,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('whatsapp/whatsapp-inbox', [WhatsappController::class, 'inbox'])->name('whatsapp.whatsapp-inbox');
         Route::post('whatsapp/ai-reply', [WhatsappController::class, 'updateAiReply'])->name('whatsapp.ai-reply');
         Route::get('whatsapp/unread-count', [WhatsappController::class, 'unreadCount'])->name('whatsapp.unread-count');
+        Route::get('whatsapp/conversations', [WhatsappController::class, 'conversationList'])->name('whatsapp.conversations');
         Route::get('whatsapp/conversations/{conversation}/messages', [WhatsappController::class, 'messages'])->name('whatsapp.messages');
         Route::post('whatsapp/conversations/{conversation}/messages', [WhatsappController::class, 'sendMessage'])->name('whatsapp.messages.send');
         Route::post('whatsapp/conversations/{conversation}/read', [WhatsappController::class, 'markRead'])->name('whatsapp.read');
