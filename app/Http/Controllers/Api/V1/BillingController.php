@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Services\Api\ApiEndpointService;
+use App\Services\Billing\CheckoutService;
+use App\Services\Payments\RazorpayWebhook;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -35,7 +37,7 @@ class BillingController extends Controller
         return $this->endpoints->execute($request, 177);
     }
 
-    public function createBusinessesSubscriptionChange(Request $request): Response
+    public function createBusinessesSubscriptionChange(Request $request, CheckoutService $checkout): Response
     {
         // SECURITY FIX: this endpoint used to switch the business to ANY paid plan for free
         // ("gateway_bypassed"). Now only a free plan (price 0) is activated directly; a paid plan
@@ -48,6 +50,19 @@ class BillingController extends Controller
             $key = (string) ($request->header('Idempotency-Key') ?: ($data['idempotency_key'] ?? ''));
             abort_if($key === '', 422, 'Idempotency-Key header is required.');
             $orderNumber = 'SUB-'.Str::upper(substr(hash('sha256', $business->id.'|'.$key), 0, 20));
+            if ($checkout->provider() === 'razorpay') {
+                [$order, $payment] = $checkout->open((int) $business->id, (int) $request->user()->id, $key, [
+                    'plan_id' => $plan->id, 'order_number' => $orderNumber, 'order_type' => 'subscription_change',
+                    'subtotal_minor' => $plan->price_minor, 'discount_minor' => 0, 'total_minor' => $plan->price_minor,
+                    'currency' => $plan->currency,
+                ], ['plan_code' => $plan->code]);
+
+                return ApiResponse::success([
+                    'order_public_id' => $order->public_id, 'status' => $order->status, 'plan' => $plan->code,
+                    'gateway_required' => true, 'provider' => $payment->provider,
+                    'checkout_url' => $checkout->url($order, $payment, $request->user(), 'Dhanode '.$plan->name.' plan'),
+                ], 'Your plan changes after verified payment.', 202);
+            }
             $order = DB::transaction(function () use ($request, $business, $plan, $orderNumber) {
                 $existing = DB::table('orders')->where('order_number', $orderNumber)->lockForUpdate()->first();
                 if ($existing) {
@@ -113,18 +128,46 @@ class BillingController extends Controller
         return ApiResponse::success(DB::table('credit_packs')->where('is_active', true)->orderBy('sort_order')->get()->map(fn ($p) => collect((array) $p)->except('id')->all())->values(), 'Credit packs loaded');
     }
 
-    public function createBusinessesOrdersPaymentSession(Request $request): Response
+    public function createBusinessesOrdersPaymentSession(Request $request, CheckoutService $checkout): Response
     {
+        $order = $this->requestedOrder($request);
+        $payment = DB::table('payments')->where('order_id', $order->id)->where('provider', 'razorpay')->first();
+        if ($payment) {
+            abort_unless((int) $order->user_id === (int) $request->user()->id, 403);
+
+            return ApiResponse::success(['order_id' => $order->public_id, 'provider' => $payment->provider,
+                'checkout_url' => $checkout->url($order, $payment, $request->user(), 'Dhanode '.$order->order_number),
+            ], 'Proceed to secure payment');
+        }
+
         return $this->endpoints->execute($request, 183);
+    }
+
+    private function requestedOrder(Request $request): object
+    {
+        return DB::table('orders')->where('business_id', $request->attributes->get('business')->id)
+            ->where('public_id', $request->route('order'))->firstOrFail();
     }
 
     public function getBusinessesOrders(Request $request): Response
     {
-        return $this->endpoints->execute($request, 184);
+        $order = $this->requestedOrder($request);
+        $payment = DB::table('payments')->where('order_id', $order->id)->latest('id')->first();
+
+        return ApiResponse::success(['order_id' => $order->public_id, 'order_status' => $order->status,
+            'payment_status' => $payment?->status, 'provider' => $payment?->provider,
+            'completed' => $order->status === 'paid', 'failed' => in_array($order->status, ['failed', 'cancelled', 'expired'], true),
+        ], 'Payment status loaded');
     }
 
-    public function createWebhooksPayments(Request $request): Response
+    public function createWebhooksPayments(Request $request, RazorpayWebhook $razorpay): Response
     {
+        if ($request->route('provider') === 'razorpay') {
+            $razorpay->handle($request->getContent(), (string) $request->header('X-Razorpay-Signature'));
+
+            return ApiResponse::success(null, 'Webhook processed');
+        }
+
         return $this->endpoints->execute($request, 185);
     }
 

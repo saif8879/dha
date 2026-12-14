@@ -77,7 +77,8 @@ class PlansRevenueController extends Controller
 
         return $this->platformPage($title, $subtitle, $rows,
             ['created_at' => 'Date', 'business_name' => 'Business', 'order_number' => 'Order', 'amount' => 'Amount', 'provider' => 'Paid through', 'status' => 'Status'] + ($onlyFailed ? ['failure_reason' => 'Reason'] : []),
-            ['Orders' => route('platform-admin.orders.index')] + ($onlyFailed ? ['All payments' => route('super-admin.plans-revenue.payments')] : ['Failed payments' => route('super-admin.plans-revenue.failed-payment-monitor')]),
+            ['Orders' => route('platform-admin.orders.index'), 'Payment gateways' => route('super-admin.plans-revenue.payment-gateway-health')]
+                + ($onlyFailed ? ['All payments' => route('super-admin.plans-revenue.payments')] : ['Failed payments' => route('super-admin.plans-revenue.failed-payment-monitor')]),
             null, [], ['name' => 'platform-admin.orders.show', 'key' => 'order_public_id', 'label' => 'Open order']);
     }
 
