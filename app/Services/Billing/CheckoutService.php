@@ -4,29 +4,57 @@ namespace App\Services\Billing;
 
 use App\Models\User;
 use App\Services\Payments\InstamojoGateway;
+use App\Services\Payments\RazorpayGateway;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** Starts an online payment for an order. Shared by the app and the website so both give the same checkout. */
 final class CheckoutService
 {
-    public function __construct(private readonly InstamojoGateway $gateway) {}
+    public function __construct(
+        private readonly InstamojoGateway $gateway,
+        private readonly RazorpayGateway $razorpay,
+    ) {}
+
+    public function provider(): ?string
+    {
+        $selected = config('services.payment_gateway', 'auto');
+        if (in_array($selected, ['auto', 'razorpay'], true) && $this->razorpay->configured()) {
+            return 'razorpay';
+        }
+
+        return in_array($selected, ['auto', 'instamojo'], true) && config('services.instamojo.enabled') ? 'instamojo' : null;
+    }
 
     public function available(): bool
     {
-        return (bool) config('services.instamojo.enabled');
+        return $this->provider() !== null;
     }
 
     /** @param array<string, mixed> $order @param array<string, mixed> $meta @return array{0: object, 1: object} */
     public function open(int $businessId, int $userId, string $key, array $order, array $meta): array
     {
         return DB::transaction(function () use ($businessId, $userId, $key, $order, $meta): array {
+            $provider = $this->provider();
+            abort_unless($provider, 503, 'Online payments are temporarily unavailable.');
+            abort_if($provider === 'razorpay' && $order['currency'] !== 'INR', 422, 'Razorpay checkout requires INR.');
+            DB::table('businesses')->where('id', $businessId)->lockForUpdate()->first(['id']);
             $existing = DB::table('payments')->where('business_id', $businessId)->where('provider_payload->idempotency_key', $key)->first();
             if ($existing) {
-                return [DB::table('orders')->where('id', $existing->order_id)->first(), $existing];
+                $original = DB::table('orders')->where('id', $existing->order_id)->first();
+                $stored = json_decode($existing->provider_payload, true);
+                abort_unless((int) $original->user_id === $userId && $original->order_type === $order['order_type']
+                    && (int) $original->total_minor === (int) $order['total_minor'] && $original->currency === $order['currency']
+                    && (int) $original->plan_id === (int) ($order['plan_id'] ?? 0)
+                    && (int) $original->coupon_id === (int) ($order['coupon_id'] ?? 0)
+                    && ($stored['credit_pack_code'] ?? null) === ($meta['credit_pack_code'] ?? null),
+                    409, 'This idempotency key belongs to another purchase.');
+
+                return [$original, $existing];
             }
             $orderId = DB::table('orders')->insertGetId($order + ['public_id' => (string) Str::ulid(), 'business_id' => $businessId, 'user_id' => $userId, 'tax_minor' => 0, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
-            $paymentId = DB::table('payments')->insertGetId(['public_id' => (string) Str::ulid(), 'business_id' => $businessId, 'order_id' => $orderId, 'provider' => 'instamojo', 'amount_minor' => $order['total_minor'], 'currency' => $order['currency'], 'status' => 'initiated', 'provider_payload' => json_encode($meta + ['idempotency_key' => $key]), 'created_at' => now(), 'updated_at' => now()]);
+            $paymentId = DB::table('payments')->insertGetId(['public_id' => (string) Str::ulid(), 'business_id' => $businessId, 'order_id' => $orderId, 'provider' => $provider, 'amount_minor' => $order['total_minor'], 'currency' => $order['currency'], 'status' => 'initiated', 'provider_payload' => json_encode($meta + ['idempotency_key' => $key]), 'created_at' => now(), 'updated_at' => now()]);
 
             return [DB::table('orders')->where('id', $orderId)->first(), DB::table('payments')->where('id', $paymentId)->first()];
         });
@@ -35,6 +63,26 @@ final class CheckoutService
     /** The address of the secure payment page. It is created once for each payment. */
     public function url(object $order, object $payment, User $user, string $purpose): string
     {
+        abort_unless($order->status === 'pending' && $payment->status === 'initiated', 409, 'This checkout is closed.');
+        if ($payment->provider === 'razorpay') {
+            return Cache::lock('razorpay:link:'.$payment->public_id, 30)->block(5, function () use ($payment, $purpose) {
+                $current = DB::table('payments')->find($payment->id);
+                abort_unless($current->status === 'initiated', 409, 'This checkout is closed.');
+                $meta = json_decode($current->provider_payload, true);
+                if (! empty($meta['checkout_url'])) {
+                    return $meta['checkout_url'];
+                }
+                $link = $this->razorpay->createLink($current, $purpose);
+                $meta['checkout_url'] = $link['short_url'];
+                $updated = DB::table('payments')->where('id', $current->id)->where('status', 'initiated')
+                    ->whereNull('provider_order_id')->update(['provider_order_id' => $link['id'],
+                        'provider_payload' => json_encode($meta), 'updated_at' => now()]);
+                abort_unless($updated, 409, 'This checkout is closed.');
+
+                return $link['short_url'];
+            });
+        }
+        abort_unless($payment->provider === 'instamojo', 409, 'Unsupported checkout provider.');
         $meta = json_decode((string) $payment->provider_payload, true) ?: [];
         if (empty($meta['checkout_url'])) {
             $remote = $this->gateway->createPaymentRequest(['amount' => number_format($order->total_minor / 100, 2, '.', ''), 'purpose' => $purpose, 'buyer_name' => $user->name, 'email' => $user->email, 'phone' => $user->mobile, 'redirect_url' => config('services.instamojo.redirect_url').'?order='.$order->public_id, 'webhook' => config('services.instamojo.webhook_url'), 'send_email' => false, 'send_sms' => false, 'allow_repeated_payments' => false]);

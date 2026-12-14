@@ -55,6 +55,13 @@ return [
         'webhook_secret' => env('META_WEBHOOK_SECRET'),
     ],
     'payment' => ['enabled' => (bool) env('PAYMENT_PROVIDER_KEY'), 'key' => env('PAYMENT_PROVIDER_KEY'), 'secret' => env('PAYMENT_PROVIDER_SECRET'), 'webhook_secret' => env('PAYMENT_WEBHOOK_SECRET')],
+    'payment_gateway' => env('PAYMENT_GATEWAY', 'auto'),
+    'razorpay' => [
+        'key_id' => env('RAZORPAY_KEY_ID'),
+        'key_secret' => env('RAZORPAY_KEY_SECRET'),
+        'webhook_secret' => env('RAZORPAY_WEBHOOK_SECRET'),
+        'base_url' => env('RAZORPAY_BASE_URL', 'https://api.razorpay.com'),
+    ],
     'instamojo' => [
         'enabled' => (bool) ((env('INSTAMOJO_CLIENT_ID') && env('INSTAMOJO_CLIENT_SECRET')) || (env('INSTAMOJO_API_KEY') && env('INSTAMOJO_AUTH_TOKEN'))),
         'api_version' => env('INSTAMOJO_API_VERSION', 'auto'),

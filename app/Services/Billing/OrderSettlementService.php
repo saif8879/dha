@@ -27,10 +27,18 @@ final class OrderSettlementService
                 return false;
             }
             $order = DB::table('orders')->where('id', $payment->order_id)->lockForUpdate()->first();
-            abort_unless((int) round(((float) ($payload['amount'] ?? 0)) * 100) === (int) $order->total_minor, 422, 'Payment amount mismatch.');
+            if ($payment->provider === 'razorpay') {
+                abort_unless(($payload['amount_minor'] ?? null) === (int) $order->total_minor
+                    && ($payload['currency'] ?? null) === $order->currency
+                    && $payload['link_id'] === $payment->provider_order_id
+                    && $payment->business_id === $order->business_id, 422, 'Razorpay order mismatch.');
+                abort_if($order->status === 'paid', 409, 'Order already settled by another payment.');
+            } else {
+                abort_unless((int) round(((float) ($payload['amount'] ?? 0)) * 100) === (int) $order->total_minor, 422, 'Payment amount mismatch.');
+            }
             $meta = json_decode((string) $payment->provider_payload, true) ?: [];
             if ($order->status !== 'paid') {
-                $this->deliver($order, $meta, (string) ($payload['payment_id'] ?? $payment->id));
+                $this->deliver($order, $meta, (string) ($payload['payment_id'] ?? $payment->id), $payment->provider);
             }
             DB::table('payments')->where('id', $payment->id)->update([
                 'provider_payment_id' => $payload['payment_id'] ?? null, 'status' => 'paid', 'paid_at' => now(), 'failed_at' => null, 'failure_reason' => null,
@@ -66,7 +74,7 @@ final class OrderSettlementService
             $meta = json_decode((string) ($latest->provider_payload ?? ''), true) ?: [];
             $deliver = $order->status !== 'paid';
             if ($deliver) {
-                $this->deliver($order, $meta, 'offline:'.$order->public_id);
+                $this->deliver($order, $meta, $order->public_id, 'offline');
             } elseif ($order->plan_id) {
                 $restored = $this->restoreSubscription($order, $paidOn);
             }
@@ -178,13 +186,13 @@ final class OrderSettlementService
         };
     }
 
-    private function deliver(object $order, array $meta, string $key): void
+    private function deliver(object $order, array $meta, string $key, string $provider): void
     {
         if ($order->plan_id) {
             $plan = DB::table('plans')->where('id', $order->plan_id)->first();
             $this->activatePlan((int) $order->business_id, $plan, (int) $order->user_id, 'paid_order');
         } else {
-            $this->addCredits($order, $this->credits($order, $meta), $meta, $key);
+            $this->addCredits($order, $this->credits($order, $meta), $meta, $key, $provider);
         }
         if ($order->coupon_id) {
             DB::table('coupon_uses')->insert(['coupon_id' => $order->coupon_id, 'business_id' => $order->business_id, 'order_id' => $order->id, 'discount_minor' => $order->discount_minor, 'used_at' => now()]);
@@ -210,7 +218,7 @@ final class OrderSettlementService
         return $credits;
     }
 
-    private function addCredits(object $order, int $credits, array $meta, string $key): void
+    private function addCredits(object $order, int $credits, array $meta, string $key, string $provider): void
     {
         $wallet = DB::table('credit_wallets')->where('business_id', $order->business_id)->lockForUpdate()->first();
         if (! $wallet) {
@@ -222,7 +230,7 @@ final class OrderSettlementService
         DB::table('credit_transactions')->insert([
             'public_id' => (string) Str::ulid(), 'business_id' => $order->business_id, 'wallet_id' => $wallet->id, 'transaction_type' => 'purchase', 'direction' => 'credit',
             'credits' => $credits, 'balance_before' => $wallet->balance, 'balance_after' => $after, 'reference_type' => 'order', 'reference_id' => $order->public_id,
-            'idempotency_key' => 'instamojo:'.$key, 'description' => str_starts_with($key, 'offline:') ? 'Credit purchase (offline payment)' : 'Instamojo credit purchase',
+            'idempotency_key' => $provider.':'.$key, 'description' => $provider === 'offline' ? 'Credit purchase (offline payment)' : ucfirst($provider).' credit purchase',
             'created_by' => $order->user_id, 'metadata' => json_encode($meta), 'created_at' => now(),
         ]);
     }

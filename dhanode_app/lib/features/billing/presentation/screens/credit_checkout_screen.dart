@@ -18,7 +18,7 @@ class _CreditCheckoutScreenState extends State<CreditCheckoutScreen>
     with WidgetsBindingObserver {
   final api = ApiClient(), coupon = TextEditingController();
   Map<String, dynamic>? preview;
-  String? order;
+  String? order, purchaseKey;
   bool loading = false, opened = false;
   Timer? timer;
   @override
@@ -64,21 +64,23 @@ class _CreditCheckoutScreenState extends State<CreditCheckoutScreen>
     setState(() => loading = true);
     try {
       final r = await api.post<Map<String, dynamic>>(
-          '/businesses/${widget.businessId}/instamojo/credit-orders',
+          '/businesses/${widget.businessId}/credit-orders',
           data: {
             'credit_pack_id': widget.pack['public_id'],
             'coupon_code':
                 coupon.text.trim().isEmpty ? null : coupon.text.trim()
           },
-          idempotencyKey: const Uuid().v4(),
+          idempotencyKey: purchaseKey ??= const Uuid().v4(),
           fromJson: (j) => Map<String, dynamic>.from(j as Map));
       final d = r.data!;
       order = '${d['order_id']}';
-      if (!await launchUrl(Uri.parse('${d['checkout_url']}'),
+      if (!await launchUrl(Uri.parse(d['checkout_url'] as String),
           mode: LaunchMode.externalApplication)) {
         throw Exception('Unable to open secure payment page.');
       }
-      if (mounted) setState(() => opened = true);
+      if (!mounted) return;
+      setState(() => opened = true);
+      timer?.cancel();
       timer = Timer.periodic(const Duration(seconds: 4), (_) => check());
     } catch (e) {
       message('$e');
@@ -91,7 +93,7 @@ class _CreditCheckoutScreenState extends State<CreditCheckoutScreen>
     if (order == null) return;
     try {
       final r = await api.get<Map<String, dynamic>>(
-          '/businesses/${widget.businessId}/instamojo/credit-orders/$order',
+          '/businesses/${widget.businessId}/orders/$order',
           fromJson: (j) => Map<String, dynamic>.from(j as Map));
       final d = r.data!;
       if (d['completed'] == true) {
@@ -115,7 +117,12 @@ class _CreditCheckoutScreenState extends State<CreditCheckoutScreen>
         }
       } else if (d['failed'] == true) {
         timer?.cancel();
-        if (mounted) setState(() => opened = false);
+        if (mounted) {
+          setState(() {
+            opened = false;
+            order = purchaseKey = null;
+          });
+        }
         message(
             'Payment was cancelled or unsuccessful. No credits were added.');
       }
@@ -127,7 +134,10 @@ class _CreditCheckoutScreenState extends State<CreditCheckoutScreen>
       try {
         await api.post(
             '/businesses/${widget.businessId}/instamojo/credit-orders/$order/cancel');
-      } catch (_) {}
+      } catch (_) {
+        message('Could not confirm cancellation. Check your payment status.');
+        return;
+      }
     }
     if (mounted) {
       Navigator.pop(context, false);
@@ -176,6 +186,8 @@ class _CreditCheckoutScreenState extends State<CreditCheckoutScreen>
                                 fontWeight: FontWeight.bold)),
                         const SizedBox(height: 18),
                         TextField(
+                            enabled: !loading && order == null,
+                            onChanged: (_) => purchaseKey = null,
                             controller: coupon,
                             textCapitalization: TextCapitalization.characters,
                             decoration: InputDecoration(
@@ -211,14 +223,14 @@ class _CreditCheckoutScreenState extends State<CreditCheckoutScreen>
                 child: Padding(
                     padding: EdgeInsets.all(14),
                     child: Text(
-                        'Complete payment on Instamojo, then return here. Status updates automatically.'))),
+                        'Complete payment on the secure checkout page, then return here. Status updates automatically.'))),
           const SizedBox(height: 12),
           FilledButton.icon(
               onPressed: loading || p == null ? null : pay,
               icon: const Icon(Icons.lock),
               label: Text(opened
                   ? 'Open payment page again'
-                  : 'Pay securely with Instamojo'),
+                  : 'Pay securely'),
               style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(52))),
           if (order != null)

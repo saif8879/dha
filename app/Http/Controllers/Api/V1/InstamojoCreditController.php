@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\Billing\CheckoutService;
 use App\Services\Billing\OrderSettlementService;
 use App\Services\Payments\InstamojoGateway;
+use App\Services\Payments\RazorpayGateway;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +26,7 @@ final class InstamojoCreditController extends Controller
 
     public function create(Request $request): Response
     {
-        abort_unless(config('services.instamojo.enabled'), 503, 'Online payments are temporarily unavailable.');
+        abort_unless($this->checkout->available(), 503, 'Online payments are temporarily unavailable.');
         $business = $request->attributes->get('business');
         $data = $request->validate(['credit_pack_id' => 'required|string', 'coupon_code' => 'nullable|string|max:255']);
         [$pack, $coupon, $discount] = $this->price($business->id, $data['credit_pack_id'], $data['coupon_code'] ?? null);
@@ -38,7 +39,7 @@ final class InstamojoCreditController extends Controller
             'discount_minor' => $discount, 'total_minor' => $total, 'currency' => $pack->currency, 'coupon_id' => $coupon?->id,
         ], ['credit_pack_code' => $pack->code, 'credits' => (int) $pack->credits]);
         $checkoutUrl = $this->checkout->url($order, $payment, $request->user(), 'Dhanode AI Credits '.$order->order_number);
-        return ApiResponse::success(['order_id'=>$order->public_id,'checkout_url'=>$checkoutUrl], 'Proceed to secure payment', 201);
+        return ApiResponse::success(['order_id'=>$order->public_id,'checkout_url'=>$checkoutUrl,'provider'=>$payment->provider], 'Proceed to secure payment', 201);
     }
 
     public function status(Request $request, string $business, string $order): Response
@@ -56,11 +57,21 @@ final class InstamojoCreditController extends Controller
         return ApiResponse::success(null,'Webhook processed');
     }
 
-    public function cancel(Request $request, string $business, string $order): Response
+    public function cancel(Request $request, string $business, string $order, RazorpayGateway $razorpay): Response
     {
         $row=DB::table('orders')->where('business_id',$request->attributes->get('business')->id)->where('user_id',$request->user()->id)->where('public_id',$order)->first();
         abort_unless($row,404,'Order not found.'); abort_if($row->status==='paid',409,'Completed payment cannot be cancelled.');
-        DB::transaction(function()use($row){DB::table('orders')->where('id',$row->id)->update(['status'=>'cancelled','updated_at'=>now()]);DB::table('payments')->where('order_id',$row->id)->where('status','!=','paid')->update(['status'=>'cancelled','failed_at'=>now(),'failure_reason'=>'Cancelled by user','updated_at'=>now()]);});
+        $link = DB::table('payments')->where('order_id', $row->id)->where('provider', 'razorpay')
+            ->where('status', 'initiated')->value('provider_order_id');
+        if ($link) {
+            $razorpay->cancelLink($link);
+        }
+        DB::transaction(function () use ($row) {
+            DB::table('payments')->where('order_id', $row->id)->where('status', '!=', 'paid')
+                ->update(['status' => 'cancelled', 'failed_at' => now(), 'failure_reason' => 'Cancelled by user', 'updated_at' => now()]);
+            abort_unless(DB::table('orders')->where('id', $row->id)->where('status', '!=', 'paid')
+                ->update(['status' => 'cancelled', 'updated_at' => now()]), 409, 'Completed payment cannot be cancelled.');
+        });
         return ApiResponse::success(['order_id'=>$row->public_id,'order_status'=>'cancelled'],'Payment cancelled');
     }
 

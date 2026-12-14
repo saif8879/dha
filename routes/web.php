@@ -63,6 +63,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/payments/instamojo/callback', 'payments.instamojo-return')->name('payments.instamojo.callback');
+Route::view('/payments/razorpay/callback', 'payments.razorpay-return')->name('payments.razorpay.callback');
 
 Route::get('/', [PublicWebsiteController::class, 'home'])->name('home');
 Route::prefix('website')->name('website.')->group(function (): void {
@@ -663,6 +664,7 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['super-admin', '
     Route::get('plans-revenue/subscription-changes', [PlansRevenueController::class, 'subscriptionChanges'])->name('plans-revenue.subscription-changes');
     Route::get('plans-revenue/orders', fn () => redirect()->route('platform-admin.orders.index'))->name('plans-revenue.orders');
     Route::get('plans-revenue/payments', [PlansRevenueController::class, 'payments'])->name('plans-revenue.payments');
+    Route::view('plans-revenue/payment-gateway-health', 'super-admin.plans-revenue.payment-gateway-health')->name('plans-revenue.payment-gateway-health');
     Route::get('plans-revenue/invoices', fn () => redirect()->route('platform-admin.invoices.index'))->name('plans-revenue.invoices');
     Route::get('plans-revenue/coupons', [PlansRevenueController::class, 'coupons'])->name('plans-revenue.coupons');
     Route::post('plans-revenue/coupons', [PlansRevenueController::class, 'storeCoupon'])->name('plans-revenue.coupons.store');
