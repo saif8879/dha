@@ -1,11 +1,13 @@
 .prog { position: fixed; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, #0b6cff, #38bdf8); transform-origin: 0 50%; transform: scaleX(0); z-index: 60; }
 .nav { position: fixed; top: 0; left: 0; right: 0; z-index: 50; transition: transform 0.35s var(--ease), background-color 0.3s, box-shadow 0.3s; }
-.nav.scrolled { background: rgba(255, 255, 255, 0.96); box-shadow: 0 1px 0 var(--line), 0 10px 24px -18px rgba(11, 27, 51, 0.3); }
+.nav.scrolled { background: #fff; box-shadow: 0 1px 0 var(--line), 0 10px 24px -18px rgba(11, 27, 51, 0.3); }
 .nav.hide { transform: translateY(-100%); }
-.nav .wrap { display: flex; align-items: center; gap: 20px; height: 72px; }
-.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 800 20px/1 'Inter Tight', Inter, sans-serif; letter-spacing: 0.01em; color: var(--ink); }
-.brand img { width: 34px; height: 34px; }
-.brand .word { width: 115px; height: 22px; }
+.nav .wrap { display: flex; align-items: center; gap: 20px; height: var(--nav-top); transition: height 0.3s var(--ease); }
+.nav.scrolled .wrap { height: var(--nav); }
+/* The whole logo: large at the top of the page, smaller once the bar follows the reader. */
+.brand { display: block; flex: none; }
+.brand img { display: block; width: auto; height: calc(var(--nav-top) - 20px); transition: height 0.3s var(--ease); }
+.nav.scrolled .brand img { height: calc(var(--nav) - 14px); }
 .links { display: none; gap: 2px; margin-left: auto; }
 .links a { padding: 10px 14px; border-radius: 999px; text-decoration: none; font-weight: 500; color: #33415c; transition: background-color 0.2s, color 0.2s; }
 .links a:hover { background: var(--tint); color: var(--blue-d); }
@@ -14,7 +16,7 @@
 .login { display: none !important; }
 .lg { display: none; }
 .burger { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: #fff; display: grid; place-items: center; cursor: pointer; color: var(--ink); }
-.mnav { position: fixed; top: 72px; left: 0; right: 0; background: #fff; border-bottom: 1px solid var(--line); box-shadow: 0 24px 40px -24px rgba(11, 27, 51, 0.35); padding: 8px 20px 24px; display: grid; transform: translateY(-10px); opacity: 0; visibility: hidden; transition: transform 0.3s var(--ease), opacity 0.3s, visibility 0.3s; z-index: 49; }
+.mnav { position: fixed; top: var(--nav); left: 0; right: 0; background: #fff; border-bottom: 1px solid var(--line); box-shadow: 0 24px 40px -24px rgba(11, 27, 51, 0.35); padding: 8px 20px 24px; display: grid; transform: translateY(-10px); opacity: 0; visibility: hidden; transition: transform 0.3s var(--ease), opacity 0.3s, visibility 0.3s; z-index: 49; }
 .mnav.open { transform: none; opacity: 1; visibility: visible; }
 .mnav a { padding: 15px 4px; font: 600 19px/1.2 'Inter Tight', Inter, sans-serif; text-decoration: none; border-bottom: 1px solid var(--line); }
 .mnav .btn { margin-top: 18px; }
