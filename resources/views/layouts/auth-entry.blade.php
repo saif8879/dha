@@ -8,14 +8,14 @@
     <link rel="icon" type="image/png" href="{{ asset('admin/assets/images/fav.png') }}">
     <link rel="stylesheet" href="{{ asset('admin/assets/vendor/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('admin/assets/vendor/bootstrap-icons.min.css') }}">
-    <link rel="stylesheet" href="{{ asset('admin/assets/css/auth-entry.css') }}?v=1">
+    <link rel="stylesheet" href="{{ asset('admin/assets/css/auth-entry.css') }}?v=2">
 </head>
 <body class="auth-entry">
 <main class="entry-stage">
     <section class="entry-card @yield('card-class')" aria-labelledby="entry-title">
         <a class="entry-brand" href="{{ url('/') }}" aria-label="Dhanode home">
-            <span class="entry-brand-mark"><img src="{{ asset('admin/assets/images/fav.png') }}" alt="" width="30" height="30"></span>
-            <span>Dhanode</span>
+            <span class="entry-brand-mark"><img src="{{ asset('admin/assets/images/fav.png') }}" alt="" width="38" height="38"></span>
+            <img class="entry-brand-word" src="{{ asset('assets/images/logo-wordmark.png') }}" alt="" width="157" height="30">
         </a>
         @yield('content')
     </section>

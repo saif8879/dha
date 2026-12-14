@@ -8,7 +8,7 @@
     <link rel="icon" type="image/png" href="{{ asset('admin/assets/images/fav.png') }}">
     <link href="{{ asset('admin/assets/vendor/bootstrap.min.css') }}" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('admin/assets/vendor/bootstrap-icons.min.css') }}">
-    <link rel="stylesheet" href="{{ asset('admin/assets/css/auth-premium.css') }}">
+    <link rel="stylesheet" href="{{ asset('admin/assets/css/auth-premium.css') }}?v=2">
     @stack('styles')
     <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v=1">
 </head>
@@ -20,7 +20,7 @@
         <aside class="auth-story">
             <a class="auth-brand" href="{{ url('/') }}" aria-label="Dhanode home">
                 <span class="auth-brand-mark"><img src="{{ asset('admin/assets/images/fav.png') }}" alt=""></span>
-                <span><strong>Dhanode</strong><small>Click. Connect. Continue.</small></span>
+                <span><img class="auth-brand-word" src="{{ asset('assets/images/logo-wordmark.png') }}" alt="" width="110" height="21"><small>Click. Connect. Continue.</small></span>
             </a>
             <div class="auth-story-copy">
                 <span class="eyebrow"><i class="bi bi-stars"></i> AI-powered business workspace</span>

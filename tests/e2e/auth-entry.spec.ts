@@ -17,7 +17,7 @@ for (const [name, path, heading] of [
         const card = await page.locator('.entry-card').boundingBox();
         expect(card).not.toBeNull();
         expect(Math.abs(card!.x + card!.width / 2 - page.viewportSize()!.width / 2)).toBeLessThan(2);
-        expect(await page.locator('.entry-brand img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+        expect(await page.locator('.entry-brand-mark img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
         await page.screenshot({ path: `outputs/auth-${name}-${info.project.name}.png`, fullPage: true });
         // Invalid empty form must not submit an OTP request or leave the button disabled.
         await page.getByRole('button', { name: 'Send OTP' }).click();

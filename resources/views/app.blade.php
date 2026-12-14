@@ -42,7 +42,7 @@
         </style>
 
         <link rel="icon" href="/assets/images/logo-mark.png" type="image/png">
-        <link rel="apple-touch-icon" href="/assets/images/logo-mark.png">
+        <link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
 
         @if (str_starts_with($page['component'], 'Website/'))
             <meta name="description" content="Dhanode catches every enquiry from WhatsApp, Instagram and Meta ads, replies with trained AI in seconds and keeps following up until the deal closes.">

@@ -1,5 +1,6 @@
 import { CONTACT, FOOTER_COMPANY, FOOTER_LEGAL, NAV_LINKS } from '../data/content.js';
 import logo from '../assets/logo.webp';
+import wordmark from '../assets/logo-wordmark.webp';
 import './Footer.css';
 
 export default function Footer() {
@@ -11,7 +12,7 @@ export default function Footer() {
           <div className="fbr">
             <a className="brand" href="#top">
               <span className="lt"><img src={logo} alt="" width="28" height="28" /></span>
-              DHANODE
+              <img className="word" src={wordmark} alt="Dhanode" width="115" height="22" />
             </a>
             <p>Click. Connect. Continue.</p>
             <p>{CONTACT.company}<br />{CONTACT.address}</p>

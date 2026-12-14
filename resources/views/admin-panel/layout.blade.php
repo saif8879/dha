@@ -492,13 +492,13 @@
             }
         }
     </style>
-    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v=60">
+    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v=61">
     <script defer src="{{ asset('admin/assets/js/dhanode-workspace.js') }}?v=60"></script>
 </head>
 
 <body class="dn-workspace dn-platform">
     <aside class="sidebar">
-        <div class="brand">Dhanode <span style="color:#38bdf8">AI</span><small>SUPER ADMIN</small></div>
+        <div class="brand"><img src="{{ asset('assets/images/logo-mark.png') }}" alt="" width="32" height="32"><img src="{{ asset('assets/images/logo-wordmark.png') }}" alt="Dhanode" width="110" height="21"><small>SUPER ADMIN</small></div>
         <div class="nav">
             <div class="nav-label">Overview</div><a
                 class="{{ request()->routeIs('platform-admin.dashboard') ? 'active' : '' }}"
