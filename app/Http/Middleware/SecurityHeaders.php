@@ -17,7 +17,14 @@ class SecurityHeaders
         $response->headers->set('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb=()');
         // A stricter policy set by a controller (for example on served media files) is kept.
         if (! $response->headers->has('Content-Security-Policy')) {
-            $response->headers->set('Content-Security-Policy', (string) config('launch.security_headers.csp'));
+            $policy = (string) config('launch.security_headers.csp');
+            if ($request->routeIs('admin.whatsapp.whatsapp-inbox') && ! $request->isSecure()
+                && in_array($request->getHost(), ['localhost', '127.0.0.1'], true)
+                && config('broadcasting.default') === 'reverb') {
+                $port = (int) config('broadcasting.connections.reverb.options.port');
+                $policy = str_replace('connect-src ', "connect-src ws://127.0.0.1:{$port} ", $policy);
+            }
+            $response->headers->set('Content-Security-Policy', $policy);
         }
         if ($request->isSecure() && config('launch.security_headers.hsts')) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');

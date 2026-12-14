@@ -52,6 +52,11 @@
             "Composer\\Config::disableProcessTimeout",
             "@php artisan dev"
         ],
+        "reverb:local": [
+            "Composer\\Config::disableProcessTimeout",
+            "@putenv CACHE_STORE=file",
+            "@php artisan reverb:start --host=127.0.0.1"
+        ],
         "test": [
             "@php artisan config:clear --ansi @no_additional_args",
             "@php artisan test"

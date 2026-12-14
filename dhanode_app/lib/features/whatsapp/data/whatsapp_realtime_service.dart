@@ -6,7 +6,10 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../../../core/network/api_client.dart';
 
 class WhatsAppRealtimeService {
-  static const _appKey = 'dhanode-realtime';
+  static const _appKey = String.fromEnvironment('DHANODE_REVERB_APP_KEY',
+      defaultValue: 'dhanode-realtime');
+  static const _endpoint = String.fromEnvironment('DHANODE_REVERB_URL',
+      defaultValue: 'wss://dhanode.com');
   final _api = ApiClient();
   final _messages = StreamController<Map<String, dynamic>>.broadcast();
   WebSocketChannel? _socket;
@@ -30,7 +33,7 @@ class WhatsAppRealtimeService {
     await _subscription?.cancel();
     await _socket?.sink.close();
     final socket = WebSocketChannel.connect(Uri.parse(
-        'wss://replica.dhanode.com/app/$_appKey?protocol=7&client=dhanode-flutter&version=1.0&flash=false'));
+        '$_endpoint/app/$_appKey?protocol=7&client=dhanode-flutter&version=1.0&flash=false'));
     _socket = socket;
     _subscription = socket.stream.listen(_handle,
         onDone: _reconnect, onError: (_) => _reconnect(), cancelOnError: true);
