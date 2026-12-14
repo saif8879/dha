@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/widgets/dhanode_logo.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -143,18 +144,13 @@ class _SplashScreenState extends State<SplashScreen>
                       fit: BoxFit.contain,
                     ),
                     const SizedBox(height: 8),
-                    const Text(
-                      'Dhanode',
-                      style: TextStyle(
-                        fontSize: 40,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF0A1435),
-                        letterSpacing: -0.8,
-                      ),
+                    const DhanodeWordmark(
+                      height: 30,
+                      color: Color(0xFF0A1435),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 10),
                     const Text(
-                      'Click \u2022 Connect \u2022 Continue',
+                      'Click. Connect. Continue.',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,

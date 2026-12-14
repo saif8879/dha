@@ -41,7 +41,7 @@
             }
         </style>
 
-        <link rel="icon" href="/assets/images/logo-mark.png" type="image/png">
+        <link rel="icon" href="/assets/images/logo-mark.png?v=2" type="image/png">
         <link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
 
         @if (str_starts_with($page['component'], 'Website/'))

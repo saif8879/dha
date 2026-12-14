@@ -414,14 +414,12 @@
             <div>
                 @php
                     $logoSrc = file_exists(public_path('assets/images/logo-mark.png')) 
-                        ? asset('assets/images/logo-mark.png') 
+                        ? asset('assets/images/logo-mark.png').'?v=2' 
                         : asset('assets/images/logo.png');
                 @endphp
                 <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
                     <img src="{{ $logoSrc }}" alt="Dhanode" style="height: 46px; width: auto; display: block;">
-                    <div style="font-size: 28px; font-weight: 900; color: #0f172a; letter-spacing: -0.5px; line-height: 1;">
-                        Dhanode
-                    </div>
+                    <img src="{{ asset('assets/images/logo-wordmark.png') }}" alt="Dhanode" width="126" height="24" style="display: block;">
                 </div>
                 <div style="font-size:11px; color:#64748b; line-height:1.45;">
                     <strong style="color: #334155;">Dhanode Technologies Llp</strong><br>

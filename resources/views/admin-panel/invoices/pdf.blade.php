@@ -248,6 +248,8 @@
             $logoPath = public_path('assets/images/logo.png');
         }
         $logoBase64 = file_exists($logoPath) ? 'data:image/png;base64,' . base64_encode(file_get_contents($logoPath)) : null;
+        $wordmarkPath = public_path('assets/images/logo-wordmark.png');
+        $wordmarkBase64 = file_exists($wordmarkPath) ? 'data:image/png;base64,' . base64_encode(file_get_contents($wordmarkPath)) : null;
     @endphp
 
     <!-- Header Section -->
@@ -263,9 +265,11 @@
                         </td>
                         @endif
                         <td style="vertical-align: middle;">
-                            <div style="font-size: 26px; font-weight: 900; color: #0f172a; letter-spacing: -0.5px; line-height: 1;">
-                                Dhanode
-                            </div>
+                            @if($wordmarkBase64)
+                            <img src="{{ $wordmarkBase64 }}" alt="Dhanode" style="height: 23px; width: auto; display: block;">
+                            @else
+                            <div style="font-size: 26px; font-weight: 900; color: #0f172a; letter-spacing: -0.5px; line-height: 1;">Dhanode</div>
+                            @endif
                         </td>
                     </tr>
                 </table>

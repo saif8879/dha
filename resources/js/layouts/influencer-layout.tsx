@@ -38,7 +38,7 @@ export default function InfluencerLayout({
                         className="flex items-center gap-3 font-bold text-indigo-700"
                     >
                         <img
-                            src="/assets/images/logo-mark.png"
+                            src="/assets/images/logo-mark.png?v=2"
                             alt="Dhanode"
                             className="h-11 w-11 rounded-xl object-contain"
                         />
