@@ -10,6 +10,7 @@ use Database\Seeders\LeadConfigurationSeeder;
 use Database\Seeders\RegistrationMasterSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Mockery;
 use Tests\TestCase;
@@ -21,6 +22,12 @@ class PublicWebsiteTest extends TestCase
     private const PHONE = ['cc' => '91', 'phone' => '9876543210'];
 
     private ?string $code = null;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['services.website.leads_business_id' => null, 'mail.website_enquiry_address' => null]);
+    }
 
     public function test_home_page_shows_the_paid_plans_from_the_plans_table(): void
     {
@@ -54,6 +61,7 @@ class PublicWebsiteTest extends TestCase
         $this->assertSame('Website demo form', DB::table('lead_sources')->where('id', $lead->source_id)->value('name'));
         $this->assertSame('new', DB::table('lead_statuses')->where('id', $lead->status_id)->value('code'));
         $this->assertDatabaseHas('lead_activities', ['lead_id' => $lead->id, 'activity_type' => 'lead_created']);
+        $this->assertDatabaseCount('website_demo_requests', 0);
         $this->assertDatabaseMissing('otp_requests', ['otp_hash' => $this->code]);
 
         // The same verification cannot be used for a second request.
@@ -99,12 +107,78 @@ class PublicWebsiteTest extends TestCase
         $this->postJson('/website/demo/send-otp', ['cc' => '91', 'phone' => '9876543214'])->assertTooManyRequests()->assertHeader('Retry-After');
     }
 
-    public function test_no_sms_is_sent_for_a_wrong_number_or_when_requests_have_nowhere_to_go(): void
+    public function test_no_sms_is_sent_for_a_wrong_number(): void
     {
         $this->expectCode(0);
         $this->postJson('/website/demo/send-otp', ['cc' => '91', 'phone' => '12345'])->assertJsonValidationErrors('phone');
         $this->postJson('/website/demo/send-otp', ['cc' => '1', 'phone' => '9876543210'])->assertJsonValidationErrors('cc');
-        $this->postJson('/website/demo/send-otp', self::PHONE)->assertStatus(503);
+    }
+
+    public function test_without_crm_or_email_verified_requests_reach_only_the_platform_inbox(): void
+    {
+        $this->expectCode();
+        $this->postJson('/website/demo/send-otp', self::PHONE)->assertOk();
+        $this->postJson('/website/demo/request', $this->details())->assertUnprocessable();
+        $this->assertDatabaseCount('website_demo_requests', 0);
+        $this->postJson('/website/demo/verify-otp', self::PHONE + ['code' => $this->code])->assertOk();
+        $this->postJson('/website/demo/request', $this->details())->assertOk()->assertJson(['ok' => true]);
+        $this->postJson('/website/demo/request', $this->details())->assertUnprocessable();
+        $this->assertDatabaseCount('website_demo_requests', 1);
+        $this->assertDatabaseCount('leads', 0);
+
+        $inbox = '/super-admin/operations-support/demo-requests';
+        $this->get($inbox)->assertRedirect('/admin/login');
+        $user = User::create(['public_id' => (string) Str::ulid(), 'name' => 'Viewer', 'email' => 'viewer@example.test', 'status' => 'active']);
+        $this->actingAs($user)->get($inbox)->assertForbidden();
+        $user->update(['platform_role' => 'super_admin']);
+        $this->actingAs($user)->get($inbox)->assertOk()->assertSee('Priya  Sharma Rao')
+            ->assertSee('+919876543210')->assertSee('Asha Homes')->assertSee('Real estate');
+    }
+
+    public function test_invalid_crm_and_failed_email_still_save_the_verified_number(): void
+    {
+        config(['services.website.leads_business_id' => (string) Str::ulid(),
+            'mail.default' => 'smtp', 'mail.website_enquiry_address' => 'sales@example.test']);
+        Mail::shouldReceive('raw')->once()->andThrow(new \RuntimeException('SMTP unavailable'));
+        $this->expectCode();
+        $phone = ['cc' => '971', 'phone' => '501234567'];
+        $this->postJson('/website/demo/send-otp', $phone)->assertOk();
+        $this->postJson('/website/demo/verify-otp', $phone + ['code' => $this->code])->assertOk();
+        $this->postJson('/website/demo/request', $phone + ['business' => null] + $this->details())->assertOk();
+        $this->assertDatabaseHas('website_demo_requests', ['mobile' => '+971501234567', 'business' => null]);
+    }
+
+    public function test_a_failed_crm_transaction_rolls_back_and_uses_the_inbox(): void
+    {
+        $this->leadsBusiness();
+        $this->expectCode();
+        $this->postJson('/website/demo/send-otp', self::PHONE)->assertOk();
+        $this->postJson('/website/demo/verify-otp', self::PHONE + ['code' => $this->code])->assertOk();
+        DB::connection()->beforeExecuting(function (string $query) {
+            if (str_contains($query, 'lead_activities')) {
+                throw new \RuntimeException('Activity unavailable');
+            }
+        });
+        $this->postJson('/website/demo/request', $this->details())->assertOk();
+        $this->assertDatabaseCount('leads', 0);
+        $this->assertDatabaseHas('website_demo_requests', ['mobile' => '+919876543210']);
+    }
+
+    public function test_failed_storage_does_not_confirm_a_lost_booking_or_consume_verification(): void
+    {
+        $this->expectCode();
+        $this->postJson('/website/demo/send-otp', self::PHONE)->assertOk();
+        $this->postJson('/website/demo/verify-otp', self::PHONE + ['code' => $this->code])->assertOk();
+        $failOnce = true;
+        DB::connection()->beforeExecuting(function (string $query) use (&$failOnce) {
+            if ($failOnce && str_contains($query, 'website_demo_requests')) {
+                $failOnce = false;
+                throw new \RuntimeException('Inbox unavailable');
+            }
+        });
+        $this->postJson('/website/demo/request', $this->details())->assertStatus(503);
+        $this->postJson('/website/demo/request', $this->details())->assertOk();
+        $this->assertDatabaseCount('website_demo_requests', 1);
     }
 
     private function details(): array

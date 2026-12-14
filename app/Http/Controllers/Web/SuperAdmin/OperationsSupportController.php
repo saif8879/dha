@@ -19,6 +19,15 @@ class OperationsSupportController extends Controller
 {
     use ListsPlatformRecords;
 
+    public function demoRequests(): View
+    {
+        $rows = DB::table('website_demo_requests')->latest('id')->paginate(25)
+            ->through(fn ($row) => $this->dates($row, ['created_at']));
+
+        return $this->platformPage('Demo Requests', 'Verified website requests that did not create a CRM lead. Call the visitor to arrange a demo.', $rows,
+            ['created_at' => 'Received', 'name' => 'Name', 'mobile' => 'Verified mobile', 'business' => 'Business', 'industry' => 'Industry']);
+    }
+
     // 243: Support Ticket Queue
     public function ticketQueue(): View
     {
