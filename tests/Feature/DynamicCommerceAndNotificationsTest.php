@@ -1205,10 +1205,14 @@ class DynamicCommerceAndNotificationsTest extends TestCase
         ])->assertUnprocessable()->assertJsonPath('error.fields.ai_training.0', 'Complete at least 50% AI Training for the selected business before generating images or videos. Current progress: 0%.');
         $this->assertDatabaseCount('scheduled_jobs', 0);
 
-        $this->markMediaTraining($businessId, $user->id, 49.99);
+        $this->markMediaTraining($businessId, $user->id, 3);
         $auth->getJson("/api/v1/businesses/$business/image-generation/configuration")
             ->assertOk()->assertJsonPath('data.training_gate.eligible', false)
-            ->assertJsonPath('data.training_gate.completion_percentage', 49.99);
+            ->assertJsonPath('data.training_gate.completion_percentage', 37.5);
+
+        // The fourth of the eight topics reaches 50%.
+        $this->markMediaTraining($businessId, $user->id);
+        $auth->getJson("/api/v1/businesses/$business/image-generation/configuration")->assertOk()->assertJsonPath('data.training_gate.eligible', true);
     }
 
     public function test_additional_information_is_saved_atomically_on_completion(): void
@@ -1266,13 +1270,23 @@ class DynamicCommerceAndNotificationsTest extends TestCase
         $auth->getJson("/api/v1/businesses/$business/image-jobs/$id")->assertOk()->assertJsonPath('data.result.image_url', '/test.png');
     }
 
-    private function markMediaTraining(int $businessId, int $userId, float $percentage = 50.0, ?int $branchId = null): void
+    /** Answers this many of the eight training topics. Four topics are the 50% that images and videos need. */
+    private function markMediaTraining(int $businessId, int $userId, int $topics = 4): void
     {
-        DB::table('business_training_sessions')->insert([
-            'public_id' => (string) Str::ulid(), 'business_id' => $businessId, 'branch_id' => $branchId,
-            'started_by' => $userId, 'status' => 'in_progress', 'completion_percentage' => $percentage,
-            'started_at' => now(), 'version' => 1, 'created_at' => now(), 'updated_at' => now(),
+        $session = BusinessTrainingSession::create([
+            'public_id' => (string) Str::ulid(), 'business_id' => $businessId,
+            'started_by' => $userId, 'status' => 'in_progress', 'completion_percentage' => 0, 'started_at' => now(), 'version' => 1,
         ]);
+        foreach (array_slice(['business_info', 'offerings', 'pricing_taxes', 'policies'], 0, $topics) as $topic) {
+            $question = TrainingQuestion::create([
+                'business_id' => $businessId, 'training_category_id' => DB::table('training_categories')->value('id'), 'question' => $topic,
+                'answer_type' => 'text', 'is_required' => true, 'sort_order' => 1, 'status' => 'active', 'options' => ['topic' => $topic],
+            ]);
+            BusinessTrainingAnswer::create([
+                'training_session_id' => $session->id, 'question_id' => $question->id,
+                'answer_text' => 'Verified factual business details.', 'answered_by' => $userId, 'approval_status' => 'pending',
+            ]);
+        }
     }
 
     private function lead(int $businessId, int $userId): string

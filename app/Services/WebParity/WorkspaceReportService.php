@@ -3,8 +3,12 @@
 namespace App\Services\WebParity;
 
 use App\Services\Auth\WebTenantAccessService;
+use App\Support\IndiaTime;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /** Read models for legacy report screens that previously displayed demo records. */
 class WorkspaceReportService
@@ -109,8 +113,44 @@ class WorkspaceReportService
         $rowRoute = in_array($key, ['assignment', 'followups', 'lost', 'analysis'], true)
             ? ['name' => 'admin.leads.lead-details', 'key' => in_array($key, ['assignment', 'lost'], true) ? 'id' : 'lead_id', 'label' => 'Open lead'] : null;
 
-        return view('admin.live-records', ['reportRowRoute' => $rowRoute, 'reportTitle' => $title, 'reportColumns' => $columns, 'reportRows' => $query->select(array_unique(['id', ...array_keys($columns)]))->orderByDesc('id')->paginate(20),
+        $rows = $query->select(array_unique(['id', ...array_keys($columns)]))->orderByDesc('id')->paginate(20);
+        if ($key === 'projects') {
+            $this->projectResults($rows->getCollection());
+            $columns = array_slice($columns, 0, 3) + ['result' => 'Result'] + $columns;
+            $metrics = collect($metrics)->mapWithKeys(fn ($total, $label) => [Str::ucfirst(str_replace('_', ' ', $label)) => $total])->all();
+        }
+        foreach ($rows as $row) {
+            foreach (array_keys($columns) as $field) {
+                if (str_ends_with($field, '_at') && filled($row->$field)) {
+                    $row->$field = IndiaTime::show($row->$field);
+                }
+            }
+        }
+
+        return view('admin.live-records', ['reportRowRoute' => $rowRoute, 'reportTitle' => $title, 'reportColumns' => $columns, 'reportRows' => $rows,
             'reportMetrics' => $metrics, 'reportLinks' => $links, 'reportNote' => 'Only saved records are shown. An empty report means no records have been recorded in this scope; no sample data, inferred health score or invented trend is used.']);
+    }
+
+    /** Says what each content project produced, so a finished project without a library file is explained. */
+    private function projectResults(Collection $projects): void
+    {
+        $ids = $projects->pluck('id');
+        $assets = DB::table('generated_assets')->whereIn('content_project_id', $ids)->get(['content_project_id', 'status', 'file_path'])->groupBy('content_project_id');
+        $references = DB::table('content_projects')->whereIn('id', $ids)->whereIn('purpose', ['video_reference_upload', 'video_reference'])->pluck('id')->flip();
+        foreach ($projects as $project) {
+            $files = $assets->get($project->id, collect());
+            $ready = $files->where('status', 'ready');
+            $saved = $ready->filter(fn ($file) => str_starts_with((string) $file->file_path, 'http') || ($file->file_path && Storage::disk('public')->exists($file->file_path)));
+            $project->result = match (true) {
+                $references->has($project->id) => 'Uploaded reference photo for a video. It is not shown in the Library.',
+                $saved->isNotEmpty() => $saved->count().' '.Str::plural('file', $saved->count()).' in the Library',
+                $ready->isNotEmpty() => 'The file is missing on the server. Generate it again.',
+                $files->contains('status', 'processing') => 'Being generated',
+                $files->isNotEmpty() => 'Generation failed. No file was saved.',
+                default => 'Prompt only. No image or video was generated yet.',
+            };
+            $project->status = Str::ucfirst(str_replace('_', ' ', (string) $project->status)) ?: null;
+        }
     }
 
     private function nps()

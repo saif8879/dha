@@ -1,7 +1,7 @@
 @extends('layouts.admin') @section('content')
 <x-page-header title="Invite Team Member" subtitle="Invitation access activates only after acceptance." :breadcrumbs="['Team'=>'/admin/team-access/employee-list','Invite'=>'#']"/>
 <div class="card card-custom p-4"><form method="post" action="{{ route('admin.team-access.invite-employee') }}">@csrf<div class="row g-3">
-<div class="col-md-6"><label>Name</label><input name="name" value="{{ old('name') }}" maxlength="30" pattern="[A-Za-zÀ-ž .'-]+" class="form-control" required></div>
+<div class="col-md-6"><label>Name</label><input name="name" value="{{ old('name') }}" maxlength="30" pattern="[\p{L}\p{M} .'\-]+" class="form-control" required></div>
 <div class="col-md-6"><label>Designation</label><input name="designation" value="{{ old('designation') }}" maxlength="20" class="form-control"></div>
 <div class="col-md-6"><label>Email</label><input name="email" value="{{ old('email') }}" maxlength="40" type="email" class="form-control" required></div>
 <div class="col-md-6"><label>Mobile</label><input name="mobile" value="{{ old('mobile') }}" maxlength="10" inputmode="numeric" pattern="[0-9]{10}" class="form-control"></div>

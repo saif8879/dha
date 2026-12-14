@@ -335,8 +335,8 @@ class _CreateLeadScreenState extends ConsumerState<CreateLeadScreen> {
                       validator: (value) {
                         final digits = value?.trim() ?? '';
                         if (digits.isEmpty) return 'Mobile is required';
-                        if (digits.length < 7) {
-                          return 'Enter a valid mobile number';
+                        if (!RegExp(r'^(91)?[0-9]{10}$').hasMatch(digits)) {
+                          return 'Enter a 10-digit mobile number';
                         }
                         return null;
                       }),

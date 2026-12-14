@@ -29,7 +29,7 @@ class LeadConversionController extends Controller
         abort_unless($status, 422, 'Won lead status is not configured.');
         $stage = DB::table('lead_pipeline_stages')->where('pipeline_id', $lead->pipeline_id)->where('is_won', true)->first();
         $customerId = DB::transaction(function () use ($request, $business, $lead, $data, $status, $stage): int {
-            $customerId = app(CustomerLinkService::class)->linkLead((int) $lead->id);
+            $customerId = app(CustomerLinkService::class)->linkLead((int) $lead->id, true);
             abort_unless($customerId, 422, 'Add a mobile number or email to this lead before marking it as won.');
             DB::table('leads')->where('id', $lead->id)->update([
                 'status_id' => $status->id, 'stage_id' => $stage?->id ?: $lead->stage_id,

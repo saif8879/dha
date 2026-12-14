@@ -157,11 +157,12 @@ class AiTrainingController extends Controller
 
     public function answers(Request $request)
     {
-        [$business,$branchId] = $this->scope($request);
+        [$business,$branchId,$branch] = $this->scope($request, true);
         $session = $this->latestSession($business->id, $branchId);
         $answers = $session ? $this->historyRows($session) : collect();
+        $completion = $session ? $this->training->completion($session) : 0;
 
-        return view('admin.ai-training.training-answers', compact('business', 'session', 'answers'));
+        return view('admin.ai-training.training-answers', compact('business', 'branch', 'session', 'answers', 'completion'));
     }
 
     public function updateAnswer(Request $request, string $answer)
@@ -302,7 +303,11 @@ class AiTrainingController extends Controller
 
         return view('admin.live-records', ['reportTitle' => 'AI Completion Logs & Token Usage',
             'reportMetrics' => ['Queries' => (clone $base)->count(), 'Input tokens' => (clone $base)->sum('g.input_tokens'), 'Output tokens' => (clone $base)->sum('g.output_tokens'), 'Dhanode credits charged' => (clone $base)->sum('g.credits_charged')],
-            'reportRows' => $base->select('g.*', 'm.name as model')->orderByDesc('g.id')->paginate(20),
+            'reportRows' => $base->select('g.*', 'm.name as model')->orderByDesc('g.id')->paginate(20)->through(function ($row) {
+                $row->created_at = \App\Support\IndiaTime::show($row->created_at);
+
+                return $row;
+            }),
             'reportColumns' => ['created_at' => 'Timestamp', 'model' => 'Model', 'status' => 'Status', 'input_tokens' => 'Input tokens', 'output_tokens' => 'Output tokens', 'latency_ms' => 'Latency (ms)', 'provider_cost_minor' => 'Provider cost (minor units)', 'currency' => 'Currency'],
             'reportNote' => 'Recorded usage only. Provider costs retain their original currency; different currencies are not added together.']);
     }
@@ -342,7 +347,7 @@ class AiTrainingController extends Controller
 
     private function latestSession(int $businessId, ?int $branchId): ?BusinessTrainingSession
     {
-        return BusinessTrainingSession::where('business_id', $businessId)->where('branch_id', $branchId)->whereIn('status', ['draft', 'in_progress', 'published'])->latest('id')->first();
+        return $this->training->latestSession($businessId, $branchId);
     }
 
     private function trainingSession(string $publicId): BusinessTrainingSession

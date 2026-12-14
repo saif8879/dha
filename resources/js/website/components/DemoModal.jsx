@@ -217,8 +217,9 @@ export default function DemoModal({ open, onClose }) {
             <p className="sub">We&apos;ll verify your number with a one-time code.</p>
             <form onSubmit={submit} noValidate>
               <label htmlFor="demo-name">Your name</label>
-              <input id="demo-name" ref={nameRef} autoComplete="name" placeholder="Full name" value={form.name} onChange={update('name')} className={bad === 'name' ? 'bad-in' : undefined} />
-              <label htmlFor="demo-business">Business name</label>
+              <input id="demo-name" ref={nameRef} autoComplete="name" placeholder="Full name" value={form.name} onChange={update('name')} className={bad === 'name' ? 'bad-in' : undefined} aria-required="true" aria-invalid={bad === 'name'} aria-describedby={bad === 'name' ? 'demo-name-error' : undefined} />
+              {bad === 'name' && err && <p className="err" id="demo-name-error" role="alert">{err}</p>}
+              <label htmlFor="demo-business">Business name (optional)</label>
               <input id="demo-business" autoComplete="organization" placeholder="Business name" value={form.business} onChange={update('business')} />
               <label htmlFor="demo-phone">Mobile number</label>
               <div className="ph">
@@ -226,13 +227,14 @@ export default function DemoModal({ open, onClose }) {
                   <option value="91">+91 India</option>
                   <option value="971">+971 UAE</option>
                 </select>
-                <input id="demo-phone" ref={phoneRef} type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="98765 43210" value={form.phone} onChange={update('phone')} className={bad === 'phone' ? 'bad-in' : undefined} />
+                <input id="demo-phone" ref={phoneRef} type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="98765 43210" value={form.phone} onChange={update('phone')} className={bad === 'phone' ? 'bad-in' : undefined} aria-required="true" aria-invalid={bad === 'phone'} aria-describedby={bad === 'phone' ? 'demo-phone-error' : undefined} />
               </div>
-              {err && <p className="err" role="alert">{err}</p>}
+              {bad === 'phone' && err && <p className="err" id="demo-phone-error" role="alert">{err}</p>}
               <label htmlFor="demo-industry">Industry</label>
               <select id="demo-industry" value={form.industry} onChange={update('industry')}>
                 {INDUSTRY_OPTIONS.map((o) => <option key={o}>{o}</option>)}
               </select>
+              {!bad && err && <p className="err" role="alert">{err}</p>}
               <button className="btn pri" type="submit" disabled={sending}>
                 {sending ? 'Sending code…' : 'Send OTP'}
                 {!sending && <Icon name="arrow" />}

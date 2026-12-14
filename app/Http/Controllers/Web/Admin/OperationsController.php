@@ -8,7 +8,9 @@ use App\Models\AiGeneration;
 use App\Models\AiModel;
 use App\Services\AI\MarketingImageService;
 use App\Services\AI\Video\VideoProviderManager;
+use App\Services\Billing\CreditSourceReport;
 use App\Services\Platform\PlatformAuditLogger;
+use App\Services\Platform\SchedulerHeartbeat;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -91,7 +93,7 @@ class OperationsController extends Controller
         return view('admin-panel.operations.ai', compact('audits', 'summary', 'q', 'status', 'type'));
     }
 
-    public function credits(Request $r)
+    public function credits(Request $r, CreditSourceReport $sources)
     {
         $q = trim((string) $r->query('q', ''));
 
@@ -119,10 +121,10 @@ class OperationsController extends Controller
         $summary = [
             'total_balance' => (int) DB::table('credit_wallets')->sum('balance'),
             'total_reserved' => (int) DB::table('credit_wallets')->sum('reserved_balance'),
-            'total_purchased' => (int) DB::table('credit_wallets')->sum('lifetime_purchased'),
             'total_consumed' => (int) DB::table('credit_wallets')->sum('lifetime_consumed'),
             'wallets_count' => DB::table('credit_wallets')->count(),
-        ];
+        ] + $sources->totals();
+        $sources->addTo($wallets->getCollection());
 
         return view('admin-panel.operations.credits', compact('wallets', 'summary', 'q'));
     }
@@ -155,7 +157,7 @@ class OperationsController extends Controller
             'total_models' => $models->count(),
             'active_models' => $models->where('is_active', true)->count(),
             'total_jobs' => DB::table('scheduled_jobs')->whereIn('job_type', ['ai_image_generation', 'ai_video_generation'])->count(),
-            'pending_jobs' => DB::table('scheduled_jobs')->whereIn('job_type', ['ai_image_generation', 'ai_video_generation'])->where('status', 'scheduled')->count(),
+            'pending_jobs' => DB::table('scheduled_jobs')->whereIn('job_type', ['ai_image_generation', 'ai_video_generation'])->whereIn('status', ['pending', 'queued'])->count(),
         ];
 
         return view('admin-panel.operations.generation-control', compact('models', 'jobs', 'summary', 'withoutKey'));
@@ -211,7 +213,7 @@ class OperationsController extends Controller
             return Cache::get('platform-health-probe') === 'ok' ? 'healthy' : 'failed';
         }, 'failed');
         $probes['queue'] = ['status' => config('queue.default') === 'sync' ? 'warning' : 'healthy', 'driver' => config('queue.default')];
-        $probes['scheduler'] = ['status' => $this->safe(fn () => Schema::hasTable('scheduled_jobs') ? 'healthy' : 'warning', 'failed'), 'overdue' => $this->safe(fn () => DB::table('scheduled_jobs')->where('status', 'scheduled')->where('scheduled_at', '<', now()->subMinutes(10))->count(), 0)];
+        $probes['scheduler'] = ['status' => $this->safe(fn () => SchedulerHeartbeat::running() ? 'healthy' : 'not running', 'failed'), 'last_run' => $this->safe(fn () => SchedulerHeartbeat::lastRun()?->diffForHumans(), null), 'overdue' => $this->safe(fn () => DB::table('scheduled_jobs')->whereIn('status', ['pending', 'queued'])->where('scheduled_at', '<', now()->subMinutes(10))->count(), 0)];
         $probes['providers'] = $this->safe(fn () => DB::table('ai_providers')->get(['code', 'name', 'is_active'])->map(fn ($p) => ['name' => $p->name, 'status' => ! $p->is_active ? 'disabled' : ($this->providerHasKey($p->code) ? 'configured' : 'no key on this server')])->all(), []);
         $probes['whatsapp'] = $this->safe(fn () => ['status' => 'healthy', 'connected' => DB::table('whatsapp_accounts')->where('connection_status', 'connected')->whereNull('deleted_at')->count(), 'failed_events' => DB::table('whatsapp_webhook_events')->where('processing_status', 'failed')->where('created_at', '>=', now()->subDay())->count()], ['status' => 'warning', 'connected' => 0, 'failed_events' => 0]);
         $probes['meta'] = $this->safe(fn () => ['status' => 'healthy', 'connected' => DB::table('social_accounts')->where('provider', 'meta')->where('status', 'connected')->count(), 'stale' => DB::table('social_accounts')->where('provider', 'meta')->whereNotNull('last_synced_at')->where('last_synced_at', '<', now()->subDay())->count()], ['status' => 'warning', 'connected' => 0, 'stale' => 0]);

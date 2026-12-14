@@ -19,7 +19,7 @@
         <div class="row g-3">
             <div class="col-md-6">
                 <label class="form-label fw-semibold small text-secondary">Full Name</label>
-                <input type="text" name="name" maxlength="30" pattern="[A-Za-zÀ-ž .'-]+" class="form-control" value="{{ old('name', $employee->name ?? '') }}" required>
+                <input type="text" name="name" maxlength="30" pattern="[\p{L}\p{M} .'\-]+" class="form-control" value="{{ old('name', $employee->name ?? '') }}" required>
             </div>
             <div class="col-md-6">
                 <label class="form-label fw-semibold small text-secondary">Email Address</label>

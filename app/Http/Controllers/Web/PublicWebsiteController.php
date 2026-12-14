@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Services\Billing\PlanCatalogService;
+use App\Services\Platform\FeatureReadiness;
 use App\Services\Website\DemoRequestService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,9 +19,12 @@ class PublicWebsiteController extends Controller
 
     private const VERIFIED_MINUTES = 10;
 
-    public function home(PlanCatalogService $catalog): Response
+    public function home(PlanCatalogService $catalog, FeatureReadiness $ready): Response
     {
-        return Inertia::render('Website/Home', ['plans' => $catalog->forWebsite()]);
+        return Inertia::render('Website/Home', [
+            'plans' => $catalog->forWebsite(),
+            'ready' => ['voice' => $ready->voice(), 'video' => $ready->video()],
+        ]);
     }
 
     public function sendDemoCode(Request $request, DemoRequestService $demo): JsonResponse

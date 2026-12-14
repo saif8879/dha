@@ -13,6 +13,7 @@ export const NAV_LINKS = [
 
 export const LOGIN_URL = '/login';
 
+/* The same details are in config/company.php for the privacy, terms and contact pages. */
 export const CONTACT = {
   company: 'Dhanode Technologies LLP',
   address: 'Wakad, Pune, Maharashtra 411057, India',
@@ -97,7 +98,7 @@ export const SMALL_FEATURES = [
   { icon: 'bell', h: 'Follow-up automation', p: 'Reminders and follow-up messages go out on time, every time.' },
   { icon: 'target', h: 'Meta Ads, managed', p: 'Our in-house Dhanode Meta Experts run your ads, and every lead flows into your CRM.' },
   { icon: 'share', h: 'Social publishing', p: 'Post to Instagram, Facebook, YouTube, LinkedIn and X in one go, scheduled up to 30 days ahead.' },
-  { icon: 'image', h: 'AI images and videos', p: 'Write a prompt, or let the AI come up with the idea and make the creative.' },
+  { icon: 'image', h: 'AI images and videos', needs: 'video', without: 'AI images', p: 'Write a prompt, or let the AI come up with the idea and make the creative.' },
   { icon: 'mega', h: 'Bulk WhatsApp campaigns', p: 'Structured, trackable campaigns to your own contacts. Not a spam tool.' },
 ];
 
@@ -149,11 +150,13 @@ export const INDUSTRY_OPTIONS = [
   'Interiors & kitchens', 'Restaurant', 'Agency', 'Other',
 ];
 
-/* Only pages that exist. Add About, Blog, Privacy policy and Terms here once those pages are written. */
+/* Only pages that exist. Add About and Blog here once those pages are written. */
 export const FOOTER_COMPANY = [
   { href: '#faq', label: 'FAQ' },
-  { href: '#contact', label: 'Contact' },
+  { href: '/contact', label: 'Contact' },
 ];
 export const FOOTER_LEGAL = [
+  { href: '/privacy-policy', label: 'Privacy policy' },
+  { href: '/terms', label: 'Terms' },
   { href: '/account-deletion-request', label: 'Account deletion' },
 ];

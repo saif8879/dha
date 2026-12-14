@@ -274,11 +274,7 @@ class AiTrainingController extends Controller
         }
         $applyScope = fn ($query) => $query->where('business_id', $business->id)
             ->when($branchId, fn ($query) => $query->where(fn ($scope) => $scope->whereNull('branch_id')->orWhere('branch_id', $branchId)));
-        $session = BusinessTrainingSession::query()
-            ->where('business_id', $business->id)
-            ->where('branch_id', $branchId)
-            ->latest('id')
-            ->first();
+        $session = $this->training->latestSession($business->id, $branchId);
         $completion = $session ? $this->training->completion($session) : 0;
         $approvedSources = $applyScope(KnowledgeSource::query())->where('status', 'approved')->count();
         $indexedChunks = $applyScope(KnowledgeChunk::query())->count();

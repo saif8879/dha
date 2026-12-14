@@ -2,20 +2,17 @@
 
 namespace App\Services\AI;
 
-use App\Models\BusinessTrainingSession;
 use Illuminate\Validation\ValidationException;
 
 class MediaTrainingGateService
 {
     public const REQUIRED_PERCENTAGE = 50.0;
 
+    public function __construct(private readonly TrainingService $training) {}
+
     public function status(int $businessId, ?int $branchId = null): array
     {
-        $percentage = (float) (BusinessTrainingSession::query()
-            ->where('business_id', $businessId)
-            ->where('branch_id', $branchId)
-            ->latest('id')
-            ->value('completion_percentage') ?? 0);
+        $percentage = $this->training->progress($businessId, $branchId);
 
         return [
             'eligible' => $percentage >= self::REQUIRED_PERCENTAGE,

@@ -16,8 +16,12 @@ class WebRegistrationController extends Controller
 {
     public function __construct(private readonly WebAuthenticationService $auth) {}
 
-    public function show(Request $request): View
+    public function show(Request $request): View|RedirectResponse
     {
+        if ($home = $this->auth->signedInHome($request->user())) {
+            return redirect($home);
+        }
+
         return view('admin.registration-onboarding.registration-start', ['pendingUser' => $this->pendingUser($request)]);
     }
 

@@ -177,7 +177,7 @@ class MarketingImageService
                     ]]),
                 ]);
                 AiGenerationContent::create(['ai_generation_id' => $generation->id, 'content_type' => 'text', 'content' => $enhanced['enhanced_prompt']]);
-                $project = $this->project($business, $user, $input);
+                $project = $this->project($business, $user, $input, 'prompt_ready');
                 $prompt = ContentPrompt::create([
                     'content_project_id' => $project->id,
                     'prompt_type' => 'ai_marketing_image',
@@ -320,7 +320,7 @@ class MarketingImageService
                     'latency_ms' => $latencyMs,
                     'response_metadata' => $metadata,
                 ]);
-                $project = $this->project($business, $user, $input);
+                $project = $this->project($business, $user, $input, 'completed');
                 $prompt = ContentPrompt::create(['content_project_id' => $project->id, 'prompt_type' => 'image_generation', 'prompt' => $input['prompt'], 'negative_prompt' => 'warped product geometry, duplicate objects, illegible or misspelled text, unrelated brands, impossible reflections, floating objects, incoherent shadows', 'parameters' => ['aspect_ratio' => $input['aspect_ratio'], 'original_prompt' => $input['original_prompt'], 'enhanced_prompt' => $input['prompt'], 'submitted_prompt' => $input['submitted_prompt'], 'selected_style' => $input['style'], 'typography_profile' => $input['typography_profile'], 'enhancer_version' => 'image_enhancer_v1'], 'ai_generation_id' => $generation->id, 'created_by' => $user->id]);
                 $transaction = $this->charge($business->id, $input['branch_id'] ?? null, $user->id, $generation, $credits, 'ai_image_generation', 'AI image generation', isset($input['credit_reservation_id']) ? (int) $input['credit_reservation_id'] : null);
                 $asset = GeneratedAsset::create([
@@ -565,7 +565,7 @@ class MarketingImageService
                     'public_id' => (string) Str::ulid(), 'business_id' => $business->id,
                     'branch_id' => $input['branch_id'] ?? null, 'created_by' => $user->id,
                     'title' => Str::limit($enhanced['original_prompt'], 100), 'content_type' => 'video',
-                    'purpose' => 'marketing', 'status' => 'active',
+                    'purpose' => 'marketing', 'status' => 'prompt_ready',
                 ]);
                 $prompt = ContentPrompt::create([
                     'content_project_id' => $project->id, 'prompt_type' => 'ai_marketing_video',
@@ -971,9 +971,9 @@ class MarketingImageService
         return $data;
     }
 
-    private function project($business, $user, array $input): ContentProject
+    private function project($business, $user, array $input, string $status): ContentProject
     {
-        return ContentProject::create(['public_id' => (string) Str::ulid(), 'business_id' => $business->id, 'branch_id' => $input['branch_id'] ?? null, 'created_by' => $user->id, 'title' => Str::limit($input['prompt'], 100), 'content_type' => 'image', 'purpose' => 'marketing', 'status' => 'active']);
+        return ContentProject::create(['public_id' => (string) Str::ulid(), 'business_id' => $business->id, 'branch_id' => $input['branch_id'] ?? null, 'created_by' => $user->id, 'title' => Str::limit($input['prompt'], 100), 'content_type' => 'image', 'purpose' => 'marketing', 'status' => $status]);
     }
 
     private function charge(int $businessId, ?int $branchId, int $userId, AiGeneration $generation, int $credits, string $type, string $description, ?int $reservationId = null): int
