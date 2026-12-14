@@ -35,7 +35,7 @@ class RazorpayCheckoutTest extends TestCase
         $this->business = DB::table('businesses')->where('slug', 'web-parity-north')->first();
         $this->base = '/api/v1/businesses/'.$this->business->public_id;
         config(['app.url' => 'https://shop.example.test', 'services.payment_gateway' => 'auto',
-            'services.razorpay' => ['key_id' => 'test-id', 'key_secret' => 'test-secret',
+            'services.razorpay' => ['key_id' => 'rzp_test_checkout', 'key_secret' => 'test-secret',
                 'webhook_secret' => 'hook-secret', 'base_url' => 'https://api.razorpay.com']]);
     }
 
@@ -87,7 +87,7 @@ class RazorpayCheckoutTest extends TestCase
         $this->purchase()->assertCreated()->assertJsonPath('data.order_id', $order);
         $this->postJson($this->base.'/orders/'.$order.'/payment-session')->assertOk()->assertJsonPath('data.checkout_url', self::LINK);
         Http::assertSentCount(1);
-        Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Basic '.base64_encode('test-id:test-secret'))
+        Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Basic '.base64_encode('rzp_test_checkout:test-secret'))
             && $request['amount'] === 99900 && $request['currency'] === 'INR' && $request['accept_partial'] === false
             && $request['callback_url'] === 'https://shop.example.test/payments/razorpay/callback');
         $this->get('/payments/razorpay/callback?razorpay_payment_link_status=paid')->assertOk()->assertDontSee('Payment received');
@@ -164,6 +164,35 @@ class RazorpayCheckoutTest extends TestCase
             ->assertSee(self::HOOK)->assertDontSee('hook-secret')->assertDontSee('test-secret');
         config(['services.razorpay.key_secret' => null, 'services.instamojo.enabled' => false]);
         $this->get($url)->assertOk()->assertSee('Setup incomplete')->assertDontSee('Selected for checkout');
+    }
+
+    public function test_preflight_distinguishes_test_keys_and_checks_access_without_creating_payments(): void
+    {
+        $this->artisan('billing:razorpay-check --live')
+            ->expectsOutputToContain('FAIL Live key required')->assertFailed();
+        Http::assertNothingSent();
+        Http::fake([self::URL.'*' => Http::sequence()
+            ->push(['payment_links' => []])
+            ->push(['error' => ['description' => 'Access denied']], 400)]);
+        $this->artisan('billing:razorpay-check --verify-api')
+            ->expectsOutputToContain('Payment Links read access verified.')->assertSuccessful();
+        config(['services.razorpay.key_id' => 'rzp_live_fixture', 'services.razorpay.webhook_secret' => '']);
+        $this->artisan('billing:razorpay-check --live --verify-api')
+            ->expectsOutputToContain('FAIL RAZORPAY_WEBHOOK_SECRET')
+            ->expectsOutputToContain('Razorpay denied Payment Links access (HTTP 400)')
+            ->assertFailed();
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($request) => $request->method() !== 'GET');
+    }
+
+    public function test_razorpay_rejects_an_invalid_key_or_a_reused_secret(): void
+    {
+        config(['services.payment_gateway' => 'razorpay', 'services.razorpay.key_id' => 'invalid']);
+        $this->purchase()->assertStatus(503);
+        config(['services.razorpay.key_id' => 'rzp_test_checkout', 'services.razorpay.webhook_secret' => 'test-secret']);
+        $this->purchase()->assertStatus(503);
+        $this->sendEvent(['event' => 'payment.authorized'], 'test-secret')->assertUnauthorized();
+        Http::assertNothingSent();
     }
 
     public function test_missing_secret_and_provider_failure_do_not_confirm_orders(): void
