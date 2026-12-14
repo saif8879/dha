@@ -442,7 +442,7 @@ class ThirdReportGapsTest extends TestCase
         }
         // The stated periods are the ones the product uses.
         config(['privacy.deletion_grace_days' => 45, 'privacy.export_link_days' => 9]);
-        $this->get('/privacy-policy')->assertSee('erased for 45 days')->assertSee('downloaded for 9 days')->assertSee('Meta Pixel');
+        $this->get('/privacy-policy')->assertSee('erased for 45 days')->assertSee('downloaded for 9 days')->assertSee('Meta Pixel')->assertSee('Razorpay or Instamojo');
     }
 
     public function test_voice_and_video_are_shown_the_same_way_on_the_website_and_in_the_menu(): void
