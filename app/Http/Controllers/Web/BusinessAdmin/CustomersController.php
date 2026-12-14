@@ -386,14 +386,19 @@ class CustomersController extends Controller
             $row = array_pad($row, count($headers), null);
             $item = array_combine($headers, array_slice($row, 0, count($headers)));
             $mobile = preg_replace('/\D+/', '', (string) ($item['mobile'] ?? ''));
-            if (! preg_match('/^[0-9]{7,15}$/', $mobile) || blank($item['first_name'] ?? null)) {
+            $countryCode = trim((string) ($item['mobile_country_code'] ?? '+91')) ?: '+91';
+            // Spreadsheets often hold Indian numbers as 919876543210.
+            if (in_array($countryCode, ['+91', '91'], true) && strlen($mobile) === 12 && str_starts_with($mobile, '91')) {
+                $mobile = substr($mobile, 2);
+            }
+            if (! MobileNumber::valid($countryCode, $mobile) || blank($item['first_name'] ?? null)) {
                 $skipped++;
 
                 continue;
             }
             $values = ['first_name' => trim((string) $item['first_name']),
                 'last_name' => trim((string) ($item['last_name'] ?? '')) ?: null, 'email' => trim((string) ($item['email'] ?? '')) ?: null,
-                'mobile_country_code' => trim((string) ($item['mobile_country_code'] ?? '+91')) ?: '+91',
+                'mobile_country_code' => $countryCode,
                 'lifecycle_status' => in_array(($item['lifecycle_status'] ?? 'active'), ['active', 'inactive', 'at_risk', 'blocked'], true) ? $item['lifecycle_status'] ?? 'active' : 'active',
                 'address' => trim((string) ($item['address'] ?? '')) ?: null, 'engagement_score' => 0, 'reengagement_probability' => 0,
                 'deleted_at' => null, 'updated_at' => now()];

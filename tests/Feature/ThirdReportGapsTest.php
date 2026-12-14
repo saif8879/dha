@@ -17,6 +17,7 @@ use App\Services\Platform\SchedulerHeartbeat;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\WebParityStagingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -469,6 +470,19 @@ class ThirdReportGapsTest extends TestCase
         $this->web()->put(route('admin.customers.update', $id), ['first_name' => 'Ravindra', 'mobile' => '9876543'] + $customer)->assertSessionHasNoErrors();
         $this->assertSame('Ravindra', DB::table('customers')->where('id', $id)->value('first_name'));
         $this->web()->put(route('admin.customers.update', $id), $customer + ['mobile' => '9876544'])->assertSessionHasErrors('mobile');
+    }
+
+    public function test_imported_customers_and_profile_changes_follow_the_mobile_rule(): void
+    {
+        $csv = "first_name,mobile,mobile_country_code\nAsha,919876543210,+91\nRavi,9876543,+91\nMei,91234567,+65\nNeha,9876500022,\n";
+        $this->web()->post(route('admin.customers.import'), ['file' => UploadedFile::fake()->createWithContent('customers.csv', $csv)])->assertSessionHas('success', 'Imported 3 customers; skipped 1 invalid rows.');
+        $this->assertSame(['9876543210', '91234567', '9876500022'], DB::table('customers')->where('business_id', $this->business->id)->whereIn('first_name', ['Asha', 'Ravi', 'Mei', 'Neha'])->orderBy('id')->pluck('mobile')->all());
+
+        $this->owner->update(['mobile_country_code' => '+91', 'mobile' => '9876543']);
+        $api = $this->withToken($this->owner->createToken('profile')->plainTextToken);
+        $api->putJson('/api/v1/me/profile', ['mobile_country_code' => '+91', 'mobile' => '98765'])->assertUnprocessable();
+        $api->putJson('/api/v1/me/profile', ['name' => 'Parity Owner', 'mobile_country_code' => '+91', 'mobile' => '9876543'])->assertOk();
+        $api->putJson('/api/v1/me/profile', ['mobile_country_code' => '+91', 'mobile' => '9876500033'])->assertOk();
     }
 
     public function test_old_sample_pages_open_the_real_content_pages(): void

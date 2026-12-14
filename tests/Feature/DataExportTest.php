@@ -523,7 +523,7 @@ class DataExportTest extends TestCase
         DB::table('user_sessions')->insert($stamp + ['user_id' => $user->id, 'token_id' => self::SECRET.'-session-'.Str::random(8), 'device_name' => 'Chrome on Mac', 'ip_address' => '203.0.113.9']);
         DB::table('user_devices')->insert($stamp + ['user_id' => $user->id, 'device_uuid' => (string) Str::uuid(), 'fcm_token' => self::SECRET.'-fcm-'.Str::random(8), 'platform' => 'android', 'notification_enabled' => true]);
         DB::table('otp_requests')->insert($stamp + ['public_id' => (string) Str::ulid(), 'user_id' => $user->id, 'channel' => 'email', 'destination' => $user->email, 'purpose' => 'login', 'otp_hash' => self::SECRET.'-otp']);
-        DB::table('api_idempotency_keys')->insert($stamp + ['user_id' => $user->id, 'key' => self::SECRET.'-idem-'.Str::random(8), 'request_hash' => 'x', 'response_body' => self::SECRET.'-body', 'expires_at' => $now->copy()->addDay()]);
+        DB::table('api_idempotency_keys')->insert($stamp + ['user_id' => $user->id, 'key' => self::SECRET.'-idem-'.Str::random(8), 'request_hash' => 'x', 'response_body' => json_encode(['body' => self::SECRET.'-body']), 'expires_at' => $now->copy()->addDay()]);
         DB::table('registration_profiles')->insert($stamp + ['user_id' => $user->id, 'organization_name' => 'Riya Studio', 'onboarding_step' => 3]);
         DB::table('user_ui_preferences')->insert($stamp + ['user_id' => $user->id, 'layout_density' => 'comfortable', 'sidebar_mode' => 'expanded', 'theme' => 'light']);
         DB::table('notifications')->insert($stamp + ['id' => (string) Str::uuid(), 'type' => 'lead', 'notifiable_type' => User::class, 'notifiable_id' => (string) $user->id, 'data' => json_encode(['title' => 'Hello', 'access_token' => self::SECRET.'-in-json'])]);
