@@ -6,6 +6,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use RuntimeException;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 class OtpDeliveryService
 {
@@ -24,14 +25,18 @@ class OtpDeliveryService
     private function guardSendVolume(string $channel): void
     {
         $limit = (int) config($channel === 'email' ? 'auth_otp.max_email_sends_per_ip_per_hour' : 'auth_otp.max_sms_sends_per_ip_per_hour');
-        $ip = app()->runningInConsole() ? null : request()->ip();
+        // Routed requests also run under CLI-based HTTP servers and feature tests.
+        $ip = app()->runningInConsole() && ! request()->route() ? null : request()->ip();
         if ($limit <= 0 || ! $ip) {
             return;
         }
         $key = 'otp-send:'.($channel === 'email' ? 'email' : 'sms').':'.sha1($ip);
         if (RateLimiter::tooManyAttempts($key, $limit)) {
             logger()->warning('OTP send limit reached for one network', ['channel' => $channel, 'ip' => $ip]);
-            throw new RuntimeException('OTP send limit reached for this network.');
+            $retryAfter = max(1, RateLimiter::availableIn($key));
+            $minutes = (int) ceil($retryAfter / 60);
+            throw new TooManyRequestsHttpException($retryAfter,
+                'Too many codes requested from this network. Try again in '.$minutes.($minutes === 1 ? ' minute.' : ' minutes.'));
         }
         RateLimiter::hit($key, 3600);
     }
@@ -103,6 +108,8 @@ class OtpDeliveryService
                 'whitelist', 'ip address', 'invalid number', 'success',
             ], fn (string $reason) => str_contains($body, $reason)));
             logger()->warning('SMS OTP provider response rejected', [
+                'purpose' => $purpose,
+                'matches_dhanode_sender' => $config['sender'] === 'DHANOD',
                 'http_status' => $response->status(),
                 'response_format' => is_array($payload) ? 'json' : 'text',
                 'error_code' => is_scalar($code) && preg_match('/^[-0-9]{1,8}$/', (string) $code) ? (string) $code : null,

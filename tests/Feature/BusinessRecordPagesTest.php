@@ -215,6 +215,41 @@ class BusinessRecordPagesTest extends TestCase
             'first_name' => $name, 'mobile_country_code' => '+91', 'mobile' => (string) random_int(9000000000, 9999999999), 'currency' => 'INR', 'priority' => 'NORMAL', 'ai_score' => 0, 'final_score' => 0]);
     }
 
+    public function test_reverb_inbox_limits_private_chats_to_authorized_business_and_branch_members(): void
+    {
+        config([
+            'broadcasting.default' => 'reverb',
+            'broadcasting.connections.reverb.app_id' => '100001',
+            'broadcasting.connections.reverb.key' => 'inbox-test-key',
+            'broadcasting.connections.reverb.secret' => 'inbox-test-secret',
+        ]);
+        // PHPUnit boots the application with the null broadcaster.
+        require base_path('routes/channels.php');
+        $chat = $this->conversation($this->business->id, 'Local');
+        $foreign = $this->conversation($this->other->id, 'Other');
+        // The staging owner starts with membership in both businesses.
+        DB::table('business_user')->where('business_id', $this->other->id)
+            ->where('user_id', $this->owner->id)->delete();
+        $payload = fn ($id) => ['socket_id' => '100.200', 'channel_name' => 'private-whatsapp.conversation.'.$id];
+        $auth = '/api/v1/broadcasting/auth';
+        $this->postJson($auth, $payload($chat->public_id))->assertUnauthorized();
+        $this->as($this->owner)->get('/admin/whatsapp/whatsapp-inbox?conversation='.$chat->public_id)
+            ->assertOk()->assertSee('whatsapp-realtime.js')->assertSee('inbox-test-key')
+            ->assertSee('private-whatsapp.conversation.'.$chat->public_id)->assertDontSee('inbox-test-secret');
+        $this->postJson($auth, $payload($chat->public_id))->assertOk()->assertJsonStructure(['auth']);
+        $this->postJson($auth, $payload($foreign->public_id))->assertForbidden();
+        DB::table('business_user')->where('business_id', $this->business->id)
+            ->where('user_id', $this->owner->id)->update(['employment_status' => 'inactive']);
+        $this->postJson($auth, $payload($chat->public_id))->assertForbidden();
+
+        $manager = User::where('email', 'parity.manager@example.test')->firstOrFail();
+        $branch = DB::table('branches')->where('business_id', $this->business->id)->value('id');
+        DB::table('whatsapp_conversations')->where('id', $chat->id)->update(['branch_id' => $branch]);
+        $this->as($manager)->postJson($auth, $payload($chat->public_id))->assertOk();
+        DB::table('branch_user')->where('branch_id', $branch)->where('user_id', $manager->id)->delete();
+        $this->postJson($auth, $payload($chat->public_id))->assertForbidden();
+    }
+
     private function conversation(int $business, string $name): object
     {
         $own = ['business_id' => $business, 'public_id' => (string) Str::ulid(), 'created_at' => now(), 'updated_at' => now()];

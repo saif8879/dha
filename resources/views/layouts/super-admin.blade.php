@@ -157,7 +157,10 @@
             <a href="/super-admin/whatsapp-meta-ops/provider-health" class="nav-link {{ request()->is('super-admin/whatsapp-meta-ops*') ? 'active' : '' }}">
                 <i class="bi bi-whatsapp"></i> WhatsApp & Meta Ops
             </a>
-            <a href="/super-admin/operations-support/support-ticket-queue" class="nav-link {{ request()->is('super-admin/operations-support*') ? 'active' : '' }}">
+            <a href="{{ route('super-admin.operations-support.demo-requests') }}" class="nav-link {{ request()->routeIs('super-admin.operations-support.demo-requests') ? 'active' : '' }}">
+                <i class="bi bi-calendar-check"></i> Demo Requests
+            </a>
+            <a href="/super-admin/operations-support/support-ticket-queue" class="nav-link {{ request()->is('super-admin/operations-support*') && !request()->routeIs('super-admin.operations-support.demo-requests') ? 'active' : '' }}">
                 <i class="bi bi-headset"></i> Support & System
             </a>
         </div>
