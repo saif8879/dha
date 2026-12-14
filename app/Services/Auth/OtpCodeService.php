@@ -3,11 +3,13 @@
 namespace App\Services\Auth;
 
 use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Throwable;
 
 /**
@@ -62,7 +64,15 @@ class OtpCodeService
             RateLimiter::hit($key, 3600);
         } catch (Throwable $exception) {
             DB::table('otp_requests')->where('id', $requestId)->delete();
-            report($exception);
+            if ($exception instanceof TooManyRequestsHttpException) {
+                throw $exception;
+            }
+            if ($exception instanceof ConnectionException) {
+                // The SMS gateway URL in a transport error can contain the API key, number and OTP.
+                logger()->error('OTP provider connection failed', ['channel' => $channel, 'purpose' => $purpose]);
+            } else {
+                report($exception);
+            }
             abort(503, 'Unable to deliver OTP right now. Please try again.');
         }
 

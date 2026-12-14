@@ -10,6 +10,8 @@ use Database\Seeders\LeadConfigurationSeeder;
 use Database\Seeders\RegistrationMasterSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Mockery;
@@ -112,6 +114,65 @@ class PublicWebsiteTest extends TestCase
         $this->expectCode(0);
         $this->postJson('/website/demo/send-otp', ['cc' => '91', 'phone' => '12345'])->assertJsonValidationErrors('phone');
         $this->postJson('/website/demo/send-otp', ['cc' => '1', 'phone' => '9876543210'])->assertJsonValidationErrors('cc');
+    }
+
+    public function test_demo_sms_rejection_allows_an_immediate_retry_and_verification(): void
+    {
+        $this->useSmsGateway();
+        Http::fake(['sms.test/*' => Http::sequence()
+            ->push([['responseCode' => 'Invalid Sender ID']])
+            ->push([['responseCode' => 'Message SuccessFully Submitted'], ['msgid' => 'demo-test']])]);
+
+        $this->postJson('/website/demo/send-otp', self::PHONE)->assertStatus(503)
+            ->assertJsonPath('message', 'Unable to deliver OTP right now. Please try again.');
+        $this->assertDatabaseCount('otp_requests', 0);
+
+        $this->postJson('/website/demo/send-otp', self::PHONE)->assertOk()->assertJsonMissingPath('otp');
+        Http::assertSentCount(2);
+        $sms = Http::recorded()->last()[0];
+        $this->assertSame('DHANOD', $sms['sendername']);
+        $this->assertSame(self::PHONE['phone'], $sms['numbers']);
+        $this->assertSame(1, preg_match('/^Your Dhanode login OTP is (\d{6})\./', $sms['message'], $matches));
+        $this->postJson('/website/demo/verify-otp', self::PHONE + ['code' => $matches[1]])->assertOk();
+    }
+
+    public function test_demo_gateway_connection_failure_does_not_log_the_sms_url(): void
+    {
+        $this->useSmsGateway();
+        Log::spy();
+        Http::fake(['sms.test/*' => Http::failedConnection()]);
+
+        $response = $this->postJson('/website/demo/send-otp', self::PHONE)->assertStatus(503);
+        $response->assertDontSee('test-key')->assertDontSee(self::PHONE['phone']);
+        $this->assertDatabaseCount('otp_requests', 0);
+        Log::shouldHaveReceived('error')->once()->with('OTP provider connection failed', [
+            'channel' => 'mobile', 'purpose' => 'website_demo',
+        ]);
+        Log::shouldHaveReceived('error')->once();
+    }
+
+    public function test_network_sms_limit_returns_a_retry_time_instead_of_a_gateway_outage(): void
+    {
+        $this->freezeTime();
+        $this->useSmsGateway();
+        config(['auth_otp.max_sms_sends_per_ip_per_hour' => 1]);
+        Http::fake(['sms.test/*' => Http::response('success')]);
+
+        $this->postJson('/website/demo/send-otp', self::PHONE)->assertOk();
+        $second = ['cc' => '91', 'phone' => '9876543211'];
+        $this->postJson('/website/demo/send-otp', $second)->assertTooManyRequests()->assertHeader('Retry-After', '3600');
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('otp_requests', 1);
+        $this->travel(61)->minutes();
+        $this->postJson('/website/demo/send-otp', $second)->assertOk();
+    }
+
+    private function useSmsGateway(): void
+    {
+        Http::preventStrayRequests();
+        config(['auth_otp.delivery_mode' => 'provider', 'auth_otp.temporary_enabled' => false,
+            'services.hspsms' => ['url' => 'https://sms.test/sendSMS', 'username' => 'demo-test',
+                'api_key' => 'test-key', 'sender' => 'DHANOD', 'type' => 'TRANS']]);
     }
 
     public function test_without_crm_or_email_verified_requests_reach_only_the_platform_inbox(): void
