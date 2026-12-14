@@ -15,6 +15,8 @@ return [
 
     'default' => env('REVERB_SERVER', 'reverb'),
 
+    'public_url' => env('REVERB_PUBLIC_URL'),
+
     /*
     |--------------------------------------------------------------------------
     | Reverb Servers
