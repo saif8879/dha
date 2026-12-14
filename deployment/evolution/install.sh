@@ -59,4 +59,3 @@ docker compose up -d
 docker compose ps
 cd "$backend_dir"
 php artisan optimize:clear
-php artisan config:cache

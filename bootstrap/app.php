@@ -10,15 +10,17 @@ use App\Http\Middleware\ResolveClientIp;
 use App\Http\Middleware\ResolveTenant;
 use App\Http\Middleware\SecurityHeaders;
 use App\Support\ApiResponse;
+use App\Support\AwsSecretsEnvironment;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Console\ConfigCacheCommand;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
-return Application::configure(basePath: dirname(__DIR__))
+$app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(web: __DIR__.'/../routes/web.php', api: __DIR__.'/../routes/api.php', commands: __DIR__.'/../routes/console.php', health: '/up')
     ->withBroadcasting(__DIR__.'/../routes/channels.php', ['prefix' => 'api/v1', 'middleware' => ['api', 'auth:sanctum']])
     ->withMiddleware(function (Middleware $middleware): void {
@@ -60,3 +62,18 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         });
     })->create();
+
+$app->afterLoadingEnvironment(static function (Application $app): void {
+    if ($app->configurationIsCached() || env('APP_ENV') === 'testing' || ! env('AWS_SECRETS_ID')) {
+        return;
+    }
+
+    AwsSecretsEnvironment::bootstrap();
+
+    // A cached config would store the credentials on disk and bypass future updates.
+    $app->bindMethod([ConfigCacheCommand::class, 'handle'], static function (ConfigCacheCommand $command): void {
+        $command->warn('Skipping config:cache while AWS Secrets Manager is enabled.');
+    });
+});
+
+return $app;

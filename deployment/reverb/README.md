@@ -7,7 +7,7 @@ The browser and Flutter app connect to `wss://dhanode.com/app/dhanode-realtime` 
 
 ```sh
 php deployment/reverb/configure.php
-php artisan config:cache
+php artisan config:clear
 php artisan view:clear
 ```
 
@@ -23,4 +23,4 @@ curl -fsS http://127.0.0.1:6001/up
 4. Include the matching proxy snippet inside the HTTPS virtual host. Apache needs proxy, proxy_http and proxy_wstunnel. Validate with `apache2ctl configtest` or `nginx -t` before reloading that web server. Restart long-running Laravel workers with the normal release procedure so they pick up the broadcaster.
 5. Verify the browser receives HTTP 101 on the WebSocket, HTTP 200 on private channel authorization and a message event in a test conversation. Confirm another business cannot subscribe. If the server already had a different public app key, pass that key as DHANODE_REVERB_APP_KEY when building Flutter. Rebuild the mobile app to switch older installations away from replica.
 
-For rollback, restore the prior environment and virtual host, rebuild the Laravel config cache, reload the web server and restart the previous workers. Disable a newly installed unit if it is no longer used.
+For rollback, restore the prior environment and virtual host, clear the Laravel config cache, reload the web server and restart the previous workers. Disable a newly installed unit if it is no longer used.
