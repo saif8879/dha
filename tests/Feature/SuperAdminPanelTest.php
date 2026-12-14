@@ -22,8 +22,8 @@ class SuperAdminPanelTest extends TestCase
 
     public function test_admin_login_is_separate_and_protected(): void
     {
-        $this->get('/admin/login')->assertOk()->assertSee('Secure platform administration');
-        $this->get('/admin/dashboard')->assertRedirect('/admin/login');
+        $this->get('/admin/ganpatibappa.morya2027')->assertOk()->assertSee('Secure platform administration');
+        $this->get('/admin/dashboard')->assertRedirect('/admin/ganpatibappa.morya2027');
 
         $regular = $this->user('user');
         $this->actingAs($regular)->get('/admin/dashboard')->assertForbidden();
@@ -32,7 +32,7 @@ class SuperAdminPanelTest extends TestCase
     public function test_active_super_admin_can_login_and_view_dynamic_dashboard(): void
     {
         $admin = $this->user('super_admin');
-        $this->post('/admin/login', ['email' => $admin->email, 'password' => 'Admin@123'])
+        $this->post('/admin/ganpatibappa.morya2027', ['email' => $admin->email, 'password' => 'Admin@123'])
             ->assertRedirect('/admin/dashboard');
         $this->get('/admin/dashboard')->assertOk()->assertSee('Platform Dashboard')->assertSee('Platform users');
     }

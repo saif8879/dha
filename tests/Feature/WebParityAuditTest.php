@@ -23,7 +23,7 @@ class WebParityAuditTest extends TestCase
 
     public function test_phase_zero_page_is_protected_and_available_to_super_admin(): void
     {
-        $this->get('/admin/web-parity')->assertRedirect('/admin/login');
+        $this->get('/admin/web-parity')->assertRedirect('/admin/ganpatibappa.morya2027');
         $regular = $this->user('user');
         $this->actingAs($regular)->get('/admin/web-parity')->assertForbidden();
         $admin = $this->user('super_admin');

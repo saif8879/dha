@@ -400,24 +400,24 @@ class ThirdReportGapsTest extends TestCase
 
     public function test_signed_in_people_skip_the_sign_in_pages(): void
     {
-        $pages = ['/admin/authentication/login-email-or-mobile', '/admin/registration-onboarding/registration-start'];
-        foreach ([...$pages, '/admin/login'] as $url) {
+        $pages = ['/authentication/login-email-or-mobile', '/admin/registration-onboarding/registration-start'];
+        foreach ([...$pages, '/admin/ganpatibappa.morya2027'] as $url) {
             $this->get($url)->assertOk();
         }
         foreach ($pages as $url) {
             $this->web()->get($url)->assertRedirect(route('admin.dashboard.owner-dashboard'));
         }
         // A business owner is not a platform admin, so that sign-in page stays open.
-        $this->web()->get('/admin/login')->assertOk();
-        $this->actingAs($this->admin())->get('/admin/login')->assertRedirect(route('platform-admin.dashboard'));
+        $this->web()->get('/admin/ganpatibappa.morya2027')->assertOk();
+        $this->actingAs($this->admin())->get('/admin/ganpatibappa.morya2027')->assertRedirect(route('platform-admin.dashboard'));
         // Somebody without a working business is not sent in circles and can use another account.
         DB::table('businesses')->update(['status' => 'suspended']);
-        $this->web()->get('/admin/authentication/login-email-or-mobile')->assertOk();
+        $this->web()->get('/authentication/login-email-or-mobile')->assertOk();
     }
 
     public function test_sign_in_and_menu_controls_have_names_and_times_are_in_ist(): void
     {
-        $login = $this->get('/admin/login')->assertOk()->getContent();
+        $login = $this->get('/admin/ganpatibappa.morya2027')->assertOk()->getContent();
         foreach (['email', 'password', 'two_factor_code'] as $field) {
             $this->assertStringContainsString('<label for="'.$field.'">', $login);
             $this->assertStringContainsString('id="'.$field.'"', $login);

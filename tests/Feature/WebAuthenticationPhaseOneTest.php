@@ -111,11 +111,11 @@ class WebAuthenticationPhaseOneTest extends TestCase
         ]);
         $auth = app(WebAuthenticationService::class);
         $this->assertFalse($auth->verifyOtp($admin, 'login', '123456'));
-        $this->post('/admin/authentication/login-email-or-mobile', ['login' => $this->user()->email])
+        $this->post('/authentication/login-email-or-mobile', ['login' => $this->user()->email])
             ->assertSessionHas('debug_otp', '987654');
         $registration = $auth->requestOtp($admin, 'email', $admin->email, 'registration', request());
         $this->assertSame('987654', $registration['debug_otp']);
-        $this->post('/admin/authentication/login-email-or-mobile', ['login' => $admin->mobile])
+        $this->post('/authentication/login-email-or-mobile', ['login' => $admin->mobile])
             ->assertSessionHas('debug_otp', '123456');
         $this->post('/admin/authentication/otp-verification', ['otp' => '123456'])
             ->assertRedirect('/admin/dashboard/owner-dashboard');
@@ -130,7 +130,7 @@ class WebAuthenticationPhaseOneTest extends TestCase
         $delivery = Mockery::mock(OtpDeliveryService::class);
         $delivery->shouldReceive('send')->once();
         $this->app->instance(OtpDeliveryService::class, $delivery);
-        $this->post('/admin/authentication/login-email-or-mobile', ['login' => $user->email]);
+        $this->post('/authentication/login-email-or-mobile', ['login' => $user->email]);
         DB::table('otp_requests')->where('user_id', $user->id)->update(['otp_hash' => Hash::make('123456')]);
         $this->post('/admin/authentication/otp-verification', ['otp' => '123456'])->assertSessionHasErrors('two_factor_code');
         $this->assertGuest();
@@ -145,7 +145,7 @@ class WebAuthenticationPhaseOneTest extends TestCase
         $delivery = Mockery::mock(OtpDeliveryService::class);
         $delivery->shouldReceive('send')->once();
         $this->app->instance(OtpDeliveryService::class, $delivery);
-        $this->post('/admin/authentication/login-email-or-mobile', ['login' => $user->email]);
+        $this->post('/authentication/login-email-or-mobile', ['login' => $user->email]);
         DB::table('otp_requests')->where('user_id', $user->id)->update(['otp_hash' => Hash::make('123456')]);
         $this->post('/admin/authentication/otp-verification', ['otp' => '123456', 'two_factor_code' => $google->getCurrentOtp($secret)])
             ->assertRedirect('/admin/dashboard/owner-dashboard');
@@ -160,7 +160,7 @@ class WebAuthenticationPhaseOneTest extends TestCase
         $delivery->shouldReceive('send')->once();
         $this->app->instance(OtpDeliveryService::class, $delivery);
 
-        $this->post('/admin/authentication/login-email-or-mobile', ['login' => $user->email])
+        $this->post('/authentication/login-email-or-mobile', ['login' => $user->email])
             ->assertRedirect('/admin/authentication/otp-verification');
         $otp = DB::table('otp_requests')->where('user_id', $user->id)->latest('id')->first();
         $this->assertEqualsWithDelta(300, now()->diffInSeconds($otp->expires_at, false), 1);
@@ -179,7 +179,7 @@ class WebAuthenticationPhaseOneTest extends TestCase
         $delivery->shouldReceive('send')->twice();
         $this->app->instance(OtpDeliveryService::class, $delivery);
 
-        $this->post('/admin/authentication/login-email-or-mobile', ['login' => $user->email]);
+        $this->post('/authentication/login-email-or-mobile', ['login' => $user->email]);
         $this->post('/admin/authentication/otp-verification/resend')
             ->assertSessionHasErrors('otp');
         $this->assertSame(1, DB::table('otp_requests')->where('user_id', $user->id)->count());

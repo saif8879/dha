@@ -105,7 +105,7 @@ class AccountErasureTest extends TestCase
             ->assertStatus(404);
         // The web form gives the same answer for every contact, but no code is created and no code can work.
         $codes = DB::table('otp_requests')->count();
-        $this->post('/admin/authentication/login-email-or-mobile', ['login' => $email])->assertRedirect('/admin/authentication/otp-verification');
+        $this->post('/authentication/login-email-or-mobile', ['login' => $email])->assertRedirect('/admin/authentication/otp-verification');
         $this->assertSame($codes, DB::table('otp_requests')->count());
         $this->post('/admin/authentication/otp-verification', ['otp' => '123456'])->assertSessionHasErrors('otp');
         $this->assertGuest();

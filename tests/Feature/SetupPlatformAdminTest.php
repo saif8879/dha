@@ -26,7 +26,7 @@ class SetupPlatformAdminTest extends TestCase
         $user = User::where('email', 'admin@example.test')->sole();
         $this->assertTrue(Hash::check($password, $user->password));
         $this->assertDatabaseCount('business_user', 0);
-        $this->post('/admin/login', ['email' => $user->email, 'password' => $password])
+        $this->post('/admin/ganpatibappa.morya2027', ['email' => $user->email, 'password' => $password])
             ->assertRedirect('/admin/dashboard');
         $this->assertAuthenticatedAs($user);
         $this->get('/admin/dashboard')->assertRedirect('/admin/security/two-factor');

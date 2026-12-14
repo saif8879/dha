@@ -27,7 +27,7 @@ class SuperAdminOperationsPhaseTwelveTest extends TestCase
         $this->actingAs($u)->get('/admin/dashboard')->assertForbidden();
         $this->actingAs($u)->get('/super-admin/platform-dashboard/platform-overview-dashboard')->assertForbidden();
         auth()->logout();
-        $this->get('/super-admin/platform-dashboard/platform-overview-dashboard')->assertRedirect('/admin/login');
+        $this->get('/super-admin/platform-dashboard/platform-overview-dashboard')->assertRedirect('/admin/ganpatibappa.morya2027');
     }
 
     public function test_business_status_requires_confirmation_reason_and_records_complete_audit(): void

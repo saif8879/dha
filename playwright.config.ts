@@ -6,7 +6,7 @@ export default defineConfig({
     use: { baseURL: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8010', trace: 'retain-on-failure', screenshot: 'only-on-failure', video: 'retain-on-failure' },
     webServer: process.env.E2E_BASE_URL ? undefined : {
         command: 'node tests/e2e/start-server.mjs',
-        url: 'http://127.0.0.1:8010/admin/authentication/login-email-or-mobile', reuseExistingServer: true, timeout: 180_000,
+        url: 'http://127.0.0.1:8010/authentication/login-email-or-mobile', reuseExistingServer: true, timeout: 180_000,
     },
     projects: [
         { name: 'setup', testMatch: /auth\.setup\.ts/ },
