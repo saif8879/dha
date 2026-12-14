@@ -16,7 +16,7 @@ RAZORPAY_KEY_SECRET=
 RAZORPAY_WEBHOOK_SECRET=
 ```
 
-4. Rebuild the Laravel configuration with `php artisan config:cache` and restart any persistent application workers. This integration uses the existing billing tables.
+4. If using [AWS Secrets Manager](aws-secrets-manager.md), put the Razorpay keys in the environment's JSON secret. Clear any old configuration cache with `php artisan config:clear` and restart persistent workers. This integration uses the existing billing tables.
 5. Use test mode to buy a credit pack. Confirm one paid order, one wallet entry and one invoice. Retry the webhook and verify that the counts and balance stay unchanged. Repeat with a paid plan, then check cancellation and expiry before enabling live credentials.
 
 ## Operation

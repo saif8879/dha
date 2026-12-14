@@ -39,7 +39,7 @@
         <li><strong>Meta</strong> (WhatsApp, Facebook, Instagram) and our WhatsApp messaging providers, for messages, leads and ads.</li>
         <li><strong>AI providers</strong>, such as Google, OpenAI and xAI, for replies, summaries, images and videos. They receive the message or prompt and the business information needed for the answer.</li>
         <li><strong>SMS, email and calling providers</strong>, for one-time codes, notices and calls.</li>
-        <li><strong>Instamojo</strong>, for online payments.</li>
+        <li><strong>Razorpay or Instamojo</strong>, for online payments.</li>
         <li><strong>Hosting providers</strong>, which store the data for us.</li>
         <li><strong>Authorities</strong>, when the law requires it.</li>
     </ul>
