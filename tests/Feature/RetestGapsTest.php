@@ -161,7 +161,7 @@ class RetestGapsTest extends TestCase
     public function test_recent_pipeline_leads_show_open_leads_only(): void
     {
         foreach (['Open Lead' => 'new', 'Rejected Lead' => 'lost'] as $name => $status) {
-            $this->web()->post('/admin/leads/create-lead', ['first_name' => $name, 'mobile' => '98765000'.strlen($name), 'requirement' => 'Enquiry', 'priority' => 'NORMAL'])->assertSessionHasNoErrors();
+            $this->web()->post('/admin/leads/create-lead', ['first_name' => $name, 'mobile' => '98765000'.str_pad((string) strlen($name), 2, '0', STR_PAD_LEFT), 'requirement' => 'Enquiry', 'priority' => 'NORMAL'])->assertSessionHasNoErrors();
             $lead = DB::table('leads')->where('business_id', $this->business->id)->latest('id')->first();
             if ($status === 'lost') {
                 DB::table('leads')->where('id', $lead->id)->update(['status_id' => DB::table('lead_statuses')->where('category', 'lost')->value('id')]);

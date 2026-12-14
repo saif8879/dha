@@ -12,8 +12,6 @@ class GeneratedAsset extends Model
 
     protected $table = 'generated_assets';
 
-    public $timestamps = false;
-
     protected $fillable = [
         'public_id',
         'business_id',

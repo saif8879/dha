@@ -238,6 +238,12 @@
     </div>
 </div>
 
+@if($stats['orders_without_subscription'] + $stats['paid_without_payment'] > 0)
+<div class="card" role="status" style="margin-bottom:16px;border-left:4px solid #d97706;background:#fffbeb">
+    Orders and subscriptions do not match yet: {{ $stats['orders_without_subscription'] }} {{ \Illuminate\Support\Str::plural('business', $stats['orders_without_subscription']) }} with a settled plan order but no subscription, and {{ $stats['paid_without_payment'] }} paid plan {{ \Illuminate\Support\Str::plural('order', $stats['paid_without_payment']) }} without a recorded payment. <a href="{{ route('platform-admin.orders.index') }}">Open Orders to fix this</a>
+</div>
+@endif
+
 <!-- Capsule Tabs -->
 <div class="plan-tabs">
     <a href="{{ route('platform-admin.plans.index', ['tab' => 'plans']) }}" 
@@ -377,7 +383,7 @@
                                 {{ number_format($p->active_subscribers_count) }} active
                             </span>
                             @if($p->orders_count > 0)
-                                <div style="font-size:10px; color:var(--muted);">{{ $p->orders_count }} orders placed</div>
+                                <div style="font-size:10px; color:var(--muted);">{{ $p->orders_count }} {{ \Illuminate\Support\Str::plural('order', $p->orders_count) }} placed · {{ $p->paid_orders_count }} paid</div>
                             @endif
                         </td>
                         <td>

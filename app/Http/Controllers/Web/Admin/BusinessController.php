@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web\Admin;
 use App\Exceptions\InsufficientCreditsException;
 use App\Http\Controllers\Controller;
 use App\Services\Billing\CreditLedgerService;
+use App\Services\Billing\CreditSourceReport;
 use App\Services\Platform\PlatformAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -79,6 +80,7 @@ class BusinessController extends Controller
         $branches = DB::table('branches')->where('business_id', $business->id)->whereNull('deleted_at')->get();
         $members = DB::table('business_user')->join('users', 'users.id', '=', 'business_user.user_id')->join('roles', 'roles.id', '=', 'business_user.role_id')->where('business_user.business_id', $business->id)->get(['users.name', 'users.email', 'users.mobile', 'roles.name as role', 'business_user.employment_status']);
         $wallet = DB::table('credit_wallets')->where('business_id', $business->id)->first();
+        app(CreditSourceReport::class)->addTo(collect([$wallet])->filter());
         $creditHistory = DB::table('credit_transactions')->leftJoin('users', 'users.id', '=', 'credit_transactions.created_by')
             ->where('credit_transactions.business_id', $business->id)->orderByDesc('credit_transactions.id')->limit(15)
             ->get(['credit_transactions.*', 'users.name as actor_name']);

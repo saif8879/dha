@@ -15,6 +15,10 @@ class AuthController extends Controller
 {
     public function create()
     {
+        if (Auth::user()?->platform_role === 'super_admin' && Auth::user()->status === 'active') {
+            return redirect()->route('platform-admin.dashboard');
+        }
+
         return view('admin-panel.auth.login');
     }
 

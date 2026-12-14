@@ -12,8 +12,6 @@ class ContentPrompt extends Model
 
     protected $table = 'content_prompts';
 
-    public $timestamps = false;
-
     protected $fillable = [
         'content_project_id',
         'prompt_type',

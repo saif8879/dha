@@ -2,6 +2,8 @@
 
 namespace App\Services\Billing;
 
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -45,9 +47,10 @@ final class OrderSettlementService
 
     /**
      * Records money that was received outside the gateway (bank transfer, UPI, cash, cheque).
-     * An order that is already marked paid only gets its missing payment and invoice: nothing is delivered twice.
+     * An order that is already marked paid gets its missing payment and invoice, and its subscription when the
+     * business has none. Nothing is delivered twice.
      *
-     * @return array{payment_id: int, delivered: bool}
+     * @return array{payment_id: int, delivered: bool, subscription_added: bool}
      */
     public function recordOfflinePayment(int $orderId, string $method, string $reference, string $paidOn, int $adminId): array
     {
@@ -64,6 +67,8 @@ final class OrderSettlementService
             $deliver = $order->status !== 'paid';
             if ($deliver) {
                 $this->deliver($order, $meta, 'offline:'.$order->public_id);
+            } elseif ($order->plan_id) {
+                $restored = $this->restoreSubscription($order, $paidOn);
             }
             $paymentId = DB::table('payments')->insertGetId([
                 'public_id' => (string) Str::ulid(), 'business_id' => $order->business_id, 'order_id' => $order->id, 'provider' => 'offline',
@@ -76,7 +81,7 @@ final class OrderSettlementService
                 ->update(['status' => 'cancelled', 'failed_at' => now(), 'failure_reason' => 'Paid outside the gateway', 'updated_at' => now()]);
             DB::table('orders')->where('id', $order->id)->update(['status' => 'paid', 'updated_at' => now()]);
 
-            return ['payment_id' => $paymentId, 'delivered' => $deliver];
+            return ['payment_id' => $paymentId, 'delivered' => $deliver, 'subscription_added' => $restored ?? false];
         });
         $this->invoice($result['payment_id']);
 
@@ -92,11 +97,7 @@ final class OrderSettlementService
             if ($trialDays > 0 && (int) $plan->price_minor === 0 && $current) {
                 throw ValidationException::withMessages(['plan_id' => 'The free trial can be used only once.']);
             }
-            $end = match (true) {
-                $trialDays > 0 && (int) $plan->price_minor === 0 => now()->addDays($trialDays),
-                in_array($plan->billing_interval, ['year', 'yearly', 'annual'], true) => now()->addYear(),
-                default => now()->addMonth(),
-            };
+            $end = $this->periodEnd($plan, now());
             $values = [
                 'plan_id' => $plan->id, 'provider' => $provider, 'status' => 'active', 'current_period_start' => now(), 'current_period_end' => $end,
                 'cancelled_at' => null, 'ends_at' => null, 'auto_renew' => false, 'updated_at' => now(),
@@ -113,19 +114,46 @@ final class OrderSettlementService
         });
     }
 
+    /**
+     * Adds the subscription that a settled plan order should have given. The period starts on the day of the
+     * order or payment, so a plan that is already over is saved as expired and not started again for free.
+     */
+    public function restoreSubscription(object $order, ?string $paidOn = null): bool
+    {
+        return DB::transaction(function () use ($order, $paidOn): bool {
+            // Two runs at the same time must not add two subscriptions.
+            DB::table('businesses')->where('id', $order->business_id)->lockForUpdate()->first(['id']);
+            $plan = DB::table('plans')->where('id', $order->plan_id)->first();
+            if (! $plan || DB::table('subscriptions')->where('business_id', $order->business_id)->exists()) {
+                return false;
+            }
+            $start = Carbon::parse($paidOn ?: $order->created_at ?: now());
+            $end = $this->periodEnd($plan, $start);
+            DB::table('subscriptions')->insert([
+                'public_id' => (string) Str::ulid(), 'business_id' => $order->business_id, 'plan_id' => $plan->id, 'provider' => 'paid_order',
+                'status' => $end->isFuture() ? 'active' : 'expired', 'starts_at' => $start, 'current_period_start' => $start, 'current_period_end' => $end,
+                'ends_at' => $end->isFuture() ? null : $end, 'auto_renew' => false, 'metadata' => json_encode(['restored_from_order' => $order->public_id]),
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+
+            return true;
+        });
+    }
+
+    /** Unpaid orders past their time limit. */
+    public function overdueOrders(): Builder
+    {
+        return DB::table('orders')->where(fn ($q) => $q
+            ->where(fn ($gateway) => $gateway->where('status', 'pending')->where('created_at', '<', now()->subHours(max(1, (int) config('billing.gateway_order_expiry_hours')))))
+            ->orWhere(fn ($manual) => $manual->where('status', 'pending_payment')->where('created_at', '<', now()->subHours(max(1, (int) config('billing.manual_order_expiry_hours'))))));
+    }
+
     /** Closes orders nobody paid. The gateway may still confirm a late payment: that order becomes paid then. */
     public function expireUnpaid(): int
     {
         $count = 0;
-        $gatewayLimit = now()->subHours(max(1, (int) config('billing.gateway_order_expiry_hours')));
-        $manualLimit = now()->subHours(max(1, (int) config('billing.manual_order_expiry_hours')));
-        DB::table('orders')->whereIn('status', ['pending', 'pending_payment'])->where('created_at', '<', max($gatewayLimit, $manualLimit))
-            ->select('id', 'status', 'created_at')->orderBy('id')->chunkById(200, function ($orders) use (&$count, $gatewayLimit, $manualLimit): void {
+        $this->overdueOrders()->select('id')->orderBy('id')->chunkById(200, function ($orders) use (&$count): void {
                 foreach ($orders as $order) {
-                    $limit = $order->status === 'pending_payment' ? $manualLimit : $gatewayLimit;
-                    if ($order->created_at >= $limit->toDateTimeString()) {
-                        continue;
-                    }
                     $count += DB::transaction(function () use ($order): int {
                         $changed = DB::table('orders')->where('id', $order->id)->whereIn('status', ['pending', 'pending_payment'])->update(['status' => 'expired', 'updated_at' => now()]);
                         if ($changed) {
@@ -139,6 +167,15 @@ final class OrderSettlementService
             });
 
         return $count;
+    }
+
+    private function periodEnd(object $plan, Carbon $start): Carbon
+    {
+        return match (true) {
+            (int) $plan->trial_days > 0 && (int) $plan->price_minor === 0 => $start->copy()->addDays((int) $plan->trial_days),
+            in_array($plan->billing_interval, ['year', 'yearly', 'annual'], true) => $start->copy()->addYear(),
+            default => $start->copy()->addMonth(),
+        };
     }
 
     private function deliver(object $order, array $meta, string $key): void

@@ -182,7 +182,7 @@
                 </div>
                 <div style="font-size: 10.5px;">
                     <strong>Receipt Ref:</strong> {{ $service->service_reference ?? 'INV-'.date('Y').'-'.$service->id }}<br>
-                    <strong>Date:</strong> {{ \Carbon\Carbon::parse($service->started_at ?? $service->created_at)->format('d M Y, h:i A') }}<br>
+                    <strong>Date:</strong> {{ \App\Support\IndiaTime::show($service->started_at ?? $service->created_at) }}<br>
                     <strong>Currency:</strong> {{ $service->currency ?? 'INR' }}
                 </div>
             </td>

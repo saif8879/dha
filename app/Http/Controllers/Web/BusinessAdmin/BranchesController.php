@@ -177,7 +177,7 @@ class BranchesController
             'manager_user_id' => ['nullable', 'integer', Rule::exists('business_user', 'user_id')->where('business_id', $businessId)->where('employment_status', 'active')],
             'line1' => ['nullable', 'required_with:line2,city_name,state_name,postal_code', 'string', 'max:255'], 'line2' => ['nullable', 'string', 'max:255'],
             'city_name' => ['nullable', 'string', 'max:150'], 'state_name' => ['nullable', 'string', 'max:150'], 'postal_code' => ['nullable', 'digits:6']],
-            ['manager_user_id.exists' => 'Choose an active employee of this business as manager.', 'line1.required_with' => 'Please add address line 1.', 'postal_code.digits' => 'The PIN code has 6 digits.']);
+            ['manager_user_id.exists' => 'Choose an active employee of this business as manager.', 'line1.required_with' => 'Please add address line 1.', 'postal_code.digits' => 'The PIN code has 6 digits.', 'phone.digits' => 'Enter a 10-digit phone number.']);
     }
 
     private function saveManagerAndAddress(Request $r, int $businessId, int $id, array $d): void

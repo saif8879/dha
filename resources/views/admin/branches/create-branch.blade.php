@@ -8,9 +8,9 @@
 />
 
 <div class="card card-custom p-4 max-w-3xl">
-    <form action="/admin/branches/create-branch" method="POST">
+    <form action="/admin/branches/create-branch" method="POST" novalidate>
         @csrf
-        @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
+        @if($errors->any())<div class="alert alert-danger" role="alert">Please correct the marked fields.</div>@endif
         @include('admin.branches._fields')
         <div class="mt-4">
             <button type="submit" class="btn btn-navy"><i class="bi bi-building-add me-1"></i> Save Branch</button>

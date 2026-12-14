@@ -14,9 +14,9 @@
     </x-page-header>
 
     <div class="card card-custom border-0 shadow-sm rounded-3 p-4 max-w-3xl">
-        <form action="/admin/branches/edit-branch/{{ $branch->id }}" method="POST">
+        <form action="/admin/branches/edit-branch/{{ $branch->id }}" method="POST" novalidate>
             @csrf
-            @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
+            @if($errors->any())<div class="alert alert-danger" role="alert">Please correct the marked fields.</div>@endif
             @include('admin.branches._fields')
 
             <div class="mt-4 pt-3 border-top">

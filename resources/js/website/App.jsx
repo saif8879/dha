@@ -15,8 +15,8 @@ import Faq from './components/Faq.jsx';
 import Cta from './components/Cta.jsx';
 import Footer from './components/Footer.jsx';
 
-/** `plans` is the live price list from Super Admin > Plans. */
-export default function App({ plans }) {
+/** `plans` is the live price list from Super Admin > Plans. `ready` says which modules are switched on for this server. */
+export default function App({ plans, ready }) {
   return (
     <DemoProvider>
       <SvgDefs />
@@ -27,7 +27,7 @@ export default function App({ plans }) {
         <Problem />
         <HowItWorks />
         <LiveDemos />
-        <Features />
+        <Features ready={ready} />
         <Industries />
         <Trust />
         <Pricing plans={plans} />

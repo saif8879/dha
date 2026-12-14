@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web\BusinessAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Rules\MobileNumber;
 use App\Services\WebParity\WorkspaceReportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -447,13 +448,14 @@ class CustomersController extends Controller
     private function validated(Request $request, ?int $ignoreId = null): array
     {
         $businessId = $this->businessId();
+        $saved = $ignoreId ? DB::table('customers')->where('business_id', $businessId)->where('id', $ignoreId)->value('mobile') : null;
 
         return $request->validate([
             'first_name' => ['required', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'],
             'last_name' => ['nullable', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'],
             'email' => ['nullable', 'email', 'max:190', Rule::unique('customers', 'email')->where('business_id', $businessId)->ignore($ignoreId)],
             'mobile_country_code' => ['nullable', 'regex:/^\+[1-9][0-9]{0,3}$/'],
-            'mobile' => ['required', 'regex:/^[0-9]{7,15}$/', Rule::unique('customers', 'mobile')->where('business_id', $businessId)->ignore($ignoreId)],
+            'mobile' => ['required', new MobileNumber($request->input('mobile_country_code'), $saved), Rule::unique('customers', 'mobile')->where('business_id', $businessId)->ignore($ignoreId)],
             'lifecycle_status' => ['required', 'in:active,inactive,at_risk,blocked'],
             'address' => ['nullable', 'string', 'max:2000'],
             'whatsapp_opt_in' => ['nullable', 'boolean'],

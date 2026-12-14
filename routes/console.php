@@ -4,10 +4,14 @@ use App\Jobs\ExecuteScheduledAiGeneration;
 use App\Jobs\LaunchMsgKingBulkCampaign;
 use App\Jobs\SendLeadFollowupAutoReply;
 use App\Models\MsgKingBulkCampaign;
+use App\Services\Platform\SchedulerHeartbeat;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
+
+// Super Admin uses this to see that the server really runs the schedule.
+Schedule::call(fn () => SchedulerHeartbeat::beat())->name('scheduler-heartbeat')->everyMinute();
 
 Schedule::command('leads:send-followup-reminders')->everyMinute()->withoutOverlapping();
 

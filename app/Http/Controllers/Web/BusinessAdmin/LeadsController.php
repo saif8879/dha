@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web\BusinessAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Rules\MobileNumber;
 use App\Services\Crm\CustomerLinkService;
 use App\Services\Crm\LeadDuplicateService;
 use App\Services\WebParity\BusinessRecordsService;
@@ -69,7 +70,7 @@ class LeadsController extends Controller
         );
         [$pipelineId, $stageId, $statusId] = $this->pipelineDefaults($businessId, $data['branch_id'] ?? null, $data['status_id'] ?? null);
         $sourceId = $data['source_id'] ?? DB::table('lead_sources')->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $businessId))->where('is_active', true)
-            ->orderByRaw("CASE WHEN code = 'manual' THEN 0 ELSE 1 END")->orderByDesc('business_id')->value('id');
+            ->where('code', 'manual')->orderByDesc('business_id')->value('id');
         if (! $sourceId) {
             $sourceId = DB::table('lead_sources')->insertGetId([
                 'business_id' => $businessId,
@@ -133,6 +134,7 @@ class LeadsController extends Controller
         $contactLinks = $this->contactLinks($lead);
         $openStatuses = $this->openStatuses($lead->business_id);
         $customer = $lead->customer_id ? DB::table('customers')->where('id', $lead->customer_id)->where('business_id', $lead->business_id)->whereNull('deleted_at')->first(['id', 'first_name', 'last_name']) : null;
+        $possibleCustomer = $terminal ? null : app(CustomerLinkService::class)->possibleCustomer($lead);
         $possibleDuplicates = $this->duplicates->candidates(
             $lead->business_id,
             $lead->email,
@@ -141,19 +143,19 @@ class LeadsController extends Controller
             (int) $lead->id,
         );
 
-        return view('admin.leads.lead-details', compact('lead', 'activities', 'remarks', 'followups', 'employees', 'tags', 'customFields', 'terminal', 'statuses', 'analysis', 'conversation', 'openStatuses', 'customer', 'contactLinks', 'possibleDuplicates'));
+        return view('admin.leads.lead-details', compact('lead', 'activities', 'remarks', 'followups', 'employees', 'tags', 'customFields', 'terminal', 'statuses', 'analysis', 'conversation', 'openStatuses', 'customer', 'contactLinks', 'possibleDuplicates', 'possibleCustomer'));
     }
 
     public function edit(int|string $id): View
     {
-        return view('admin.leads.edit-lead', ['lead' => $this->findLead($id)] + $this->formOptions());
+        return view('admin.leads.create-lead', ['lead' => $this->findLead($id)] + $this->formOptions());
     }
 
     public function update(Request $request, int|string $id): RedirectResponse
     {
         $lead = $this->findLead($id);
         abort_if($this->terminal($lead), 422, 'This lead is closed and cannot be edited.');
-        $data = $this->validateLead($request, false);
+        $data = $this->validateLead($request, $lead);
         $updates = $this->leadValues($data) + ['last_activity_at' => now(), 'updated_at' => now()];
         if (! empty($data['source_id'])) {
             $updates['source_id'] = $data['source_id'];
@@ -180,6 +182,26 @@ class LeadsController extends Controller
 
         return redirect()->route('admin.leads.lead-details', $target->id)
             ->with('success', 'Leads merged successfully. Activity, remarks, follow-ups and contact details were preserved.');
+    }
+
+    /** The user decides if a lead belongs to the existing customer that has the same email. */
+    public function chooseCustomer(Request $request, int|string $id): RedirectResponse
+    {
+        $lead = $this->findLead($id);
+        $data = $request->validate(['choice' => ['required', 'in:existing,new']]);
+        abort_if($this->terminal($lead), 422, 'This lead is closed and cannot be edited.');
+        $links = app(CustomerLinkService::class);
+        $customer = $links->possibleCustomer($lead);
+        if (! $customer) {
+            return back()->with('success', 'This lead already has its customer.');
+        }
+        $same = $data['choice'] === 'existing';
+        DB::transaction(function () use ($links, $lead, $customer, $same): void {
+            $same ? $links->confirmCustomer((int) $lead->id, (int) $customer->id) : $links->separateCustomer((int) $lead->id);
+            $this->activity($lead->id, 'lead_updated', 'Customer confirmed', $same ? 'Linked to the existing customer with the same email.' : 'Saved as a separate customer.');
+        });
+
+        return redirect()->route('admin.leads.lead-details', $lead->id)->with('success', $same ? 'Lead linked to the existing customer.' : 'A separate customer was created for this lead.');
     }
 
     public function assign(Request $request, int|string $id): RedirectResponse
@@ -483,11 +505,12 @@ class LeadsController extends Controller
     private function formOptions(): array
     {
         $businessId = $this->businessId();
+        $sources = DB::table('lead_sources')->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $businessId))->where('is_active', true)->orderBy('name')->get();
 
-        return ['branches' => DB::table('branches')->where('business_id', $businessId)->whereNull('deleted_at')->orderBy('name')->get(), 'statuses' => $this->openStatuses($businessId), 'sources' => DB::table('lead_sources')->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $businessId))->where('is_active', true)->orderBy('name')->get()];
+        return ['branches' => DB::table('branches')->where('business_id', $businessId)->whereNull('deleted_at')->orderBy('name')->get(), 'statuses' => $this->openStatuses($businessId), 'sources' => $sources, 'manualSource' => $sources->firstWhere('code', 'manual')?->id];
     }
 
-    private function validateLead(Request $request, bool $create = true): array
+    private function validateLead(Request $request, ?object $lead = null): array
     {
         $email = Str::lower(trim((string) $request->input('email', '')));
         $mobile = preg_replace('/\D+/', '', (string) $request->input('mobile', ''));
@@ -508,7 +531,7 @@ class LeadsController extends Controller
             'mobile_country_code' => $countryCode,
         ]);
 
-        $data = $request->validate(['first_name' => ['required', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'], 'last_name' => ['nullable', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'], 'email' => ['nullable', 'email', 'max:190'], 'mobile_country_code' => ['nullable', 'regex:/^\+[1-9][0-9]{0,3}$/'], 'mobile' => ['required', 'regex:/^[0-9]{7,15}$/'], 'company_name' => ['nullable', 'string', 'max:190'], 'requirement' => [$create ? 'required' : 'nullable', 'string', 'max:5000'], 'branch_id' => ['nullable', 'integer', 'exists:branches,id'], 'status_id' => ['nullable', 'integer', 'exists:lead_statuses,id'], 'source_id' => ['nullable', 'integer', 'exists:lead_sources,id'], 'budget_min' => ['nullable', 'numeric', 'min:0'], 'budget_max' => ['nullable', 'numeric', 'gte:budget_min'], 'currency' => ['nullable', 'string', 'size:3'], 'location' => ['nullable', 'string', 'max:255'], 'expected_purchase_at' => ['nullable', 'date', 'after_or_equal:today'], 'priority' => ['required', 'in:LOW,NORMAL,HIGH,CRITICAL']]);
+        $data = $request->validate(['first_name' => ['required', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'], 'last_name' => ['nullable', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'], 'email' => ['nullable', 'email', 'max:190'], 'mobile_country_code' => ['nullable', 'regex:/^\+[1-9][0-9]{0,3}$/'], 'mobile' => ['required', new MobileNumber($countryCode, $lead?->mobile)], 'company_name' => ['nullable', 'string', 'max:190'], 'requirement' => [$lead ? 'nullable' : 'required', 'string', 'max:5000'], 'branch_id' => ['nullable', 'integer', 'exists:branches,id'], 'status_id' => ['nullable', 'integer', 'exists:lead_statuses,id'], 'source_id' => ['nullable', 'integer', 'exists:lead_sources,id'], 'budget_min' => ['nullable', 'numeric', 'min:0'], 'budget_max' => ['nullable', 'numeric', 'gte:budget_min'], 'currency' => ['nullable', 'string', 'size:3'], 'location' => ['nullable', 'string', 'max:255'], 'expected_purchase_at' => ['nullable', 'date', 'after_or_equal:today'], 'priority' => ['required', 'in:LOW,NORMAL,HIGH,CRITICAL']]);
         $businessId = $this->businessId();
         if (! empty($data['branch_id'])) {
             if (! DB::table('branches')->where('business_id', $businessId)->where('id', $data['branch_id'])->whereNull('deleted_at')->exists()) {

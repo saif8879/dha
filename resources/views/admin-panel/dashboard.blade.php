@@ -1894,7 +1894,7 @@ $cards = [
             </div>
             <div class="summary-stat-cell">
                 <span class="summary-stat-label">Paid Success</span>
-                <span class="summary-stat-val" style="color:#059669;">{{ $sum7DayOrders > 0 ? round(($sum7DayPaid / $sum7DayOrders) * 100) : 100 }}%</span>
+                <span class="summary-stat-val" style="color:#059669;">{{ $sum7DayOrders > 0 ? round(($sum7DayPaid / $sum7DayOrders) * 100).'%' : 'No orders' }}</span>
                 <span class="summary-stat-sub">Conversion rate</span>
             </div>
             <div class="summary-stat-cell" title="Exact AOV: ₹{{ number_format($avgOrderVal, 2) }}">

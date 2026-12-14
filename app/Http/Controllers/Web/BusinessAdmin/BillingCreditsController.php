@@ -107,7 +107,7 @@ class BillingCreditsController
     /** Credits used per feature. Corrections by Dhanode are not usage. */
     private function featureUsage(int $businessId): array
     {
-        $features = ['image' => 'Image generation', 'video' => 'Video generation', 'voice' => 'Voice agent', 'chat' => 'AI chatbot', 'ambassador' => 'Brand ambassadors', 'other' => 'Other'];
+        $features = ['prompt' => 'AI prompts', 'image' => 'Image generation', 'video' => 'Video generation', 'voice' => 'Voice agent', 'chat' => 'AI chatbot', 'ambassador' => 'Brand ambassadors', 'other' => 'Other'];
         $rows = array_map(fn ($name) => ['name' => $name, 'month' => 0, 'total' => 0], $features);
         $sum = fn ($query) => $query->where('business_id', $businessId)->where('direction', 'debit')->where('transaction_type', '!=', 'admin_deduction')
             ->groupBy('transaction_type')->selectRaw('transaction_type, SUM(credits) as credits')->pluck('credits', 'transaction_type');
@@ -115,8 +115,10 @@ class BillingCreditsController
         foreach ($periods as $period => $types) {
             foreach ($types as $type => $credits) {
                 $key = match (true) {
+                    // First, because 'ai_video_prompt' and 'ai_marketing_prompt' pay for text, not for media.
+                    str_contains($type, 'prompt') => 'prompt',
                     str_contains($type, 'video'), str_contains($type, 'motion') => 'video',
-                    str_contains($type, 'image'), str_contains($type, 'prompt') => 'image',
+                    str_contains($type, 'image') => 'image',
                     str_contains($type, 'voice'), str_contains($type, 'obd') => 'voice',
                     str_contains($type, 'whatsapp'), str_contains($type, 'chat'), str_contains($type, 'reply') => 'chat',
                     str_contains($type, 'ambassador') => 'ambassador',

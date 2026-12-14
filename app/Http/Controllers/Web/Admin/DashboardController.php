@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web\Admin;
 
 use App\Models\AiGeneration;
 use App\Http\Controllers\Controller;
+use App\Services\Billing\BillingReconciliationService;
 use App\Services\Support\SupportDesk;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -11,7 +12,7 @@ use Throwable;
 
 class DashboardController extends Controller
 {
-    public function index()
+    public function index(BillingReconciliationService $billing)
     {
         $warnings = [];
         $safe = function (string $label, callable $query, mixed $fallback = 0) use (&$warnings) {
@@ -42,8 +43,9 @@ class DashboardController extends Controller
             'ai_cost_minor' => $safe('AI cost totals', fn () => AiGeneration::platformTotals()['cost_minor']),
             'ai_tokens' => $safe('AI tokens total', fn () => AiGeneration::platformTotals()['tokens']),
             'orders' => $safe('Order totals', fn () => DB::table('orders')->count()),
-            'paid_orders' => $safe('Paid order totals', fn () => DB::table('orders')->where('status', 'paid')->count()),
-            'orders_revenue_minor' => $safe('Orders revenue total', fn () => (int) DB::table('orders')->where('status', 'paid')->sum('total_minor')),
+            // Orders marked paid without a settled payment are not revenue. The Orders page lists them.
+            'paid_orders' => $safe('Paid order totals', fn () => $billing->settledOrders()->count()),
+            'orders_revenue_minor' => $safe('Orders revenue total', fn () => (int) $billing->settledOrders()->sum('total_minor')),
             'plans' => $safe('Plans total', fn () => DB::table('plans')->count()),
             'support' => $safe('Support tickets', fn () => SupportDesk::counts(), ['open' => 0, 'waiting' => 0]),
             'active_plans' => $safe('Active plans total', fn () => DB::table('plans')->where('is_active', true)->count()),
@@ -52,16 +54,16 @@ class DashboardController extends Controller
 
         $growth = collect(range(6, 0))->map(fn (int $d) => ['label' => now()->subDays($d)->format('d M'), 'businesses' => $safe('Business growth', fn () => DB::table('businesses')->whereDate('created_at', now()->subDays($d))->count()), 'users' => $safe('User growth', fn () => DB::table('users')->whereDate('created_at', now()->subDays($d))->count())]);
 
-        $revenueGrowth = collect(range(6, 0))->map(function (int $d) use ($safe) {
+        $revenueGrowth = collect(range(6, 0))->map(function (int $d) use ($safe, $billing) {
             $targetDate = now()->subDays($d);
             $dateStr = $targetDate->toDateString();
             return [
                 'date' => $dateStr,
                 'label' => $targetDate->format('d M'),
                 'orders' => $safe('Daily orders', fn () => Schema::hasTable('orders') ? DB::table('orders')->whereDate('created_at', $dateStr)->count() : 0),
-                'paid_orders' => $safe('Daily paid orders', fn () => Schema::hasTable('orders') ? DB::table('orders')->whereDate('created_at', $dateStr)->where('status', 'paid')->count() : 0),
-                'revenue_minor' => $safe('Daily revenue minor', fn () => Schema::hasTable('orders') ? (int) DB::table('orders')->whereDate('created_at', $dateStr)->where('status', 'paid')->sum('total_minor') : 0),
-                'revenue' => $safe('Daily revenue', fn () => Schema::hasTable('orders') ? round(((int) DB::table('orders')->whereDate('created_at', $dateStr)->where('status', 'paid')->sum('total_minor')) / 100, 2) : 0),
+                'paid_orders' => $safe('Daily paid orders', fn () => $billing->settledOrders()->whereDate('orders.created_at', $dateStr)->count()),
+                'revenue_minor' => $safe('Daily revenue minor', fn () => (int) $billing->settledOrders()->whereDate('orders.created_at', $dateStr)->sum('total_minor')),
+                'revenue' => $safe('Daily revenue', fn () => round(((int) $billing->settledOrders()->whereDate('orders.created_at', $dateStr)->sum('total_minor')) / 100, 2)),
             ];
         });
 

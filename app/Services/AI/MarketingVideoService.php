@@ -286,6 +286,7 @@ class MarketingVideoService
         if ($response['error']) {
             $this->reservations->release((int) data_get($asset->aiGeneration->request_metadata, 'credit_reservation_id'));
             $asset->aiGeneration->update(['status' => 'failed', 'error_code' => 'ProviderFailed', 'response_metadata' => $response['raw'] ?? $response]);
+            $asset->contentProject->update(['status' => 'failed']);
             $asset->update(['status' => 'failed', 'metadata' => array_merge($meta, ['error' => $response['error']])]);
 
             return $this->resource($asset->fresh());

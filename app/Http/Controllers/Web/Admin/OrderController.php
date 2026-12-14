@@ -3,9 +3,10 @@
 namespace App\Http\Controllers\Web\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\Billing\BillingReconciliationService;
 use App\Services\Billing\OrderSettlementService;
 use App\Services\Platform\PlatformAuditLogger;
-use Illuminate\Database\Query\Builder;
+use App\Services\Platform\SchedulerHeartbeat;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,8 @@ use Illuminate\View\View;
 
 class OrderController extends Controller
 {
+    public function __construct(private readonly BillingReconciliationService $billing) {}
+
     public function index(Request $request): View
     {
         $tab = $request->query('tab', 'orders');
@@ -32,9 +35,11 @@ class OrderController extends Controller
             'pending_orders' => DB::table('orders')->whereIn('status', ['pending', 'pending_payment'])->count(),
             'failed_orders' => DB::table('orders')->whereIn('status', ['failed', 'cancelled', 'expired'])->count(),
             // Paid orders that have no settled payment. Their payment was never recorded, so no invoice exists.
-            'unreconciled_orders' => $this->unreconciled()->count(),
-            'unreconciled_minor' => (int) $this->unreconciled()->sum('total_minor'),
-            'total_revenue_minor' => DB::table('orders')->where('status', 'paid')->sum('total_minor') ?: 0,
+            'unreconciled_orders' => $this->billing->unreconciledOrders()->count(),
+            'unreconciled_minor' => (int) $this->billing->unreconciledOrders()->sum('total_minor'),
+            // Only money that really arrived counts as revenue.
+            'settled_orders' => $this->billing->settledOrders()->count(),
+            'total_revenue_minor' => (int) $this->billing->settledOrders()->sum('total_minor'),
             'total_payments' => DB::table('payments')->count(),
             'paid_payments' => DB::table('payments')->where('status', 'paid')->count(),
             'total_invoices' => DB::table('invoices')->count(),
@@ -75,7 +80,7 @@ class OrderController extends Controller
             }
 
             if ($status === 'unreconciled') {
-                $query->whereIn('orders.id', $this->unreconciled()->select('orders.id'));
+                $query->whereIn('orders.id', $this->billing->unreconciledOrders()->select('orders.id'));
             } elseif (!empty($status) && $status !== 'all') {
                 $query->where('orders.status', $status);
             }
@@ -159,7 +164,7 @@ class OrderController extends Controller
 
         return view('admin-panel.orders.index', compact(
             'tab', 'stats', 'orders', 'payments', 'invoices', 'q', 'status', 'orderType'
-        ));
+        ) + ['open' => $this->billing->summary(), 'schedulerRunning' => SchedulerHeartbeat::running()]);
     }
 
     public function show(string $id): View
@@ -229,12 +234,20 @@ class OrderController extends Controller
         $result = $settlement->recordOfflinePayment((int) $row->id, $d['method'], trim($d['reference']), $d['paid_on'], (int) $request->user()->id);
         $audit->record($request, 'platform.order.payment_recorded', 'Order', $row->public_id, ['status' => $row->status], ['status' => 'paid', 'method' => $d['method'], 'reference' => $d['reference'], 'delivered' => $result['delivered']], $d['reason']);
 
-        return back()->with('success', $result['delivered'] ? 'Payment recorded. The order is paid, the purchase was added to the business and the invoice is ready.' : 'Payment and invoice recorded. The order was already paid, so nothing was added to the business again.');
+        return back()->with('success', match (true) {
+            $result['delivered'] => 'Payment recorded. The order is paid, the purchase was added to the business and the invoice is ready.',
+            $result['subscription_added'] => 'Payment and invoice recorded. The business had no subscription for this order, so it was added.',
+            default => 'Payment and invoice recorded. The order was already paid, so nothing was added to the business again.',
+        });
     }
 
-    private function unreconciled(): Builder
+    /** Closes overdue orders and adds missing invoices and subscriptions. The hourly job and billing:reconcile do the same. */
+    public function reconcile(Request $request, PlatformAuditLogger $audit): RedirectResponse
     {
-        return DB::table('orders')->where('orders.status', 'paid')->where('orders.total_minor', '>', 0)
-            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('payments')->whereColumn('payments.order_id', 'orders.id')->where('payments.status', 'paid'));
+        $before = $this->billing->summary();
+        $done = $this->billing->run();
+        $audit->record($request, 'platform.billing.reconciled', 'Order', 'all', $before, $done, 'Fixed from the Orders page');
+
+        return back()->with('success', "Done. Overdue orders closed: {$done['overdue']}. Invoices added: {$done['invoices']}. Subscriptions added: {$done['subscriptions']}.");
     }
 }
