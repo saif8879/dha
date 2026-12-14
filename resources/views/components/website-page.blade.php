@@ -8,7 +8,7 @@
     <title>{{ $title }} · Dhanode</title>
     <meta name="description" content="{{ $description }}">
     <link rel="canonical" href="{{ url()->current() }}">
-    <link rel="icon" href="/assets/images/logo-mark.png" type="image/png">
+    <link rel="icon" href="/assets/images/logo-mark.png?v=2" type="image/png">
     <style>
         :root { --ink: #0b1b33; --mute: #56637a; --line: #e3e9f2; --blue: #0050d8; --navy: #071630; }
         * { box-sizing: border-box; }
@@ -33,7 +33,7 @@
 </head>
 <body>
     <header class="bar"><div>
-        <a class="brand" href="/"><img src="/assets/images/logo-mark.png" alt="" width="30" height="30"><img src="/assets/images/logo-wordmark.png" alt="Dhanode" width="105" height="20"></a>
+        <a class="brand" href="/"><img src="/assets/images/logo-mark.png?v=2" alt="" width="30" height="30"><img src="/assets/images/logo-wordmark.png" alt="Dhanode" width="105" height="20"></a>
         <a href="/">Back to website</a>
     </div></header>
     <main>

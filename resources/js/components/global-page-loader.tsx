@@ -80,12 +80,14 @@ export default function GlobalPageLoader() {
             <div className="dhanode-page-loader__shell">
                 <div className="dhanode-page-loader__stage" aria-hidden="true">
                     <div className="dhanode-page-loader__mark">
-                        <img src="/assets/images/logo-mark.png" alt="" />
+                        <img src="/assets/images/logo-mark.png?v=2" alt="" />
                     </div>
                 </div>
 
                 <div className="dhanode-page-loader__copy">
-                    <p>Dhanode</p>
+                    <p>
+                        <img src="/assets/images/logo-wordmark.png" alt="Dhanode" width="110" height="21" />
+                    </p>
                     <span>Preparing your workspace</span>
                 </div>
 

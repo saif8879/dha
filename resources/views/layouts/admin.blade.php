@@ -10,8 +10,8 @@
     <title>{{ $title ?? 'Dhanode AI - Business Admin' }}</title>
 
     <!-- Favicon -->
-    <link rel="icon" type="image/png" href="{{ asset('admin/assets/images/fav.png') }}">
-    <link rel="shortcut icon" href="{{ asset('admin/assets/images/fav.png') }}">
+    <link rel="icon" type="image/png" href="{{ asset('admin/assets/images/fav.png') }}?v=2">
+    <link rel="shortcut icon" href="{{ asset('admin/assets/images/fav.png') }}?v=2">
 
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -271,7 +271,7 @@
     <aside class="sidebar">
         <div class="brand">
             <a href="/admin/dashboard/owner-dashboard" class="dn-brand" aria-label="Dhanode dashboard">
-                <img src="{{ asset('assets/images/logo-mark.png') }}" alt="" width="34" height="34">
+                <img src="{{ asset('assets/images/logo-mark.png') }}?v=2" alt="" width="34" height="34">
                 <img class="dn-brand-wordmark" src="{{ asset('assets/images/logo-wordmark.png') }}" alt="" width="121" height="23">
                 <small class="dn-brand-tagline">Click. Connect. Continue.</small>
             </a>
@@ -359,7 +359,7 @@
         <div class="offcanvas offcanvas-start" tabindex="-1" id="mobileSidebar" aria-label="Navigation">
             <div class="offcanvas-header">
                 <a href="/admin/dashboard/owner-dashboard" class="dn-brand" aria-label="Dhanode dashboard">
-                    <img src="{{ asset('assets/images/logo-mark.png') }}" alt="" width="34" height="34">
+                    <img src="{{ asset('assets/images/logo-mark.png') }}?v=2" alt="" width="34" height="34">
                     <img class="dn-brand-wordmark" src="{{ asset('assets/images/logo-wordmark.png') }}" alt="" width="121" height="23">
                     <small class="dn-brand-tagline">Click. Connect. Continue.</small>
                 </a>

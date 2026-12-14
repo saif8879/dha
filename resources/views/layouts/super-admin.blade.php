@@ -8,8 +8,8 @@
     <title>{{ $title ?? 'Dhanode AI - Platform Super Admin' }}</title>
 
     <!-- Favicon -->
-    <link rel="icon" type="image/png" href="{{ asset('admin/assets/images/fav.png') }}">
-    <link rel="shortcut icon" href="{{ asset('admin/assets/images/fav.png') }}">
+    <link rel="icon" type="image/png" href="{{ asset('admin/assets/images/fav.png') }}?v=2">
+    <link rel="shortcut icon" href="{{ asset('admin/assets/images/fav.png') }}?v=2">
 
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -128,7 +128,7 @@
     <aside class="sa-sidebar">
         <div class="brand">
             <a href="/super-admin/platform-dashboard/platform-overview-dashboard" class="d-flex align-items-center gap-2 text-decoration-none">
-                <img src="{{ asset('admin/assets/images/logo.png') }}" alt="Dhanode AI" style="max-height: 36px; width: auto; max-width: 170px; object-fit: contain;">
+                <img src="{{ asset('admin/assets/images/logo.png') }}?v=2" alt="Dhanode AI" style="max-height: 36px; width: auto; max-width: 170px; object-fit: contain;">
                 <span class="badge bg-danger text-white ms-auto" style="font-size: 0.65rem;">SUPER</span>
             </a>
         </div>

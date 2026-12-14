@@ -13,7 +13,7 @@
 </head>
 <body>
 <main>
-    <strong>Dhanode</strong>
+    <img src="{{ asset('assets/images/logo-full.png') }}" alt="Dhanode - Click. Connect. Continue." width="132" height="137" style="display:block;margin:0 auto 22px">
     <h1>Check your payment status</h1>
     <p>Return to the Dhanode app or open your orders. Your purchase will appear once Razorpay confirms payment.</p>
     <a href="{{ route('admin.billing-credits.orders') }}">View my orders</a>

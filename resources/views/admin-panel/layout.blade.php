@@ -498,7 +498,7 @@
 
 <body class="dn-workspace dn-platform">
     <aside class="sidebar">
-        <div class="brand"><img src="{{ asset('assets/images/logo-mark.png') }}" alt="" width="32" height="32"><img src="{{ asset('assets/images/logo-wordmark.png') }}" alt="Dhanode" width="110" height="21"><small>SUPER ADMIN</small></div>
+        <div class="brand"><img src="{{ asset('assets/images/logo-mark.png') }}?v=2" alt="" width="32" height="32"><img src="{{ asset('assets/images/logo-wordmark.png') }}" alt="Dhanode" width="110" height="21"><small>SUPER ADMIN</small></div>
         <div class="nav">
             <div class="nav-label">Overview</div><a
                 class="{{ request()->routeIs('platform-admin.dashboard') ? 'active' : '' }}"
