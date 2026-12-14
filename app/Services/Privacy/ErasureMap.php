@@ -357,6 +357,8 @@ final class ErasureMap
             'countries', 'coupons', 'creative_collections', 'credit_packs', 'credit_rate_cards', 'customer_sources',
             'dhanode_tools', 'features', 'languages', 'mobile_navigation_items', 'permissions', 'plan_features', 'plans',
             'platform_feature_flags', 'states', 'training_categories', 'training_demo_timings',
+            // Public enquiries belong to the platform. Visitors have no linked account or tenant.
+            'website_demo_requests',
             'cache', 'cache_locks', 'failed_jobs', 'job_batches', 'jobs', 'migrations',
             'users', 'account_deletion_cleanup_tasks',
         ];

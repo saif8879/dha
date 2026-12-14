@@ -696,6 +696,7 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['super-admin', '
     Route::get('whatsapp-meta-ops/provider-health', [WhatsappMetaOpsController::class, 'providerHealth'])->name('whatsapp-meta-ops.provider-health');
 
     // Operations & Support (243 - 254)
+    Route::get('operations-support/demo-requests', [OperationsSupportController::class, 'demoRequests'])->name('operations-support.demo-requests');
     Route::get('operations-support/support-ticket-queue', [OperationsSupportController::class, 'ticketQueue'])->name('operations-support.support-ticket-queue');
     Route::get('operations-support/ticket-details-internal-notes/{id}', [OperationsSupportController::class, 'ticketDetails'])->name('operations-support.ticket-details-internal-notes');
     Route::post('operations-support/support-tickets/{id}/messages', [OperationsSupportController::class, 'writeToTicket'])->name('operations-support.support-tickets.write');

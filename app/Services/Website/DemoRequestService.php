@@ -12,7 +12,7 @@ use Throwable;
 
 /**
  * "Book free demo" on the public website: the visitor proves the mobile number with an SMS code,
- * then the request is saved as a lead in Dhanode's own CRM business and/or emailed to the team.
+ * then the request is saved in Dhanode's CRM or the platform inbox. Email is optional.
  */
 class DemoRequestService
 {
@@ -27,11 +27,6 @@ class DemoRequestService
 
     public function sendCode(string $countryCode, string $phone): void
     {
-        // Do not spend an SMS (or the visitor's time) when the finished request would have nowhere to go.
-        if (! $this->crmTarget() && ! $this->mailRecipient()) {
-            logger()->error('Website demo requests are off: set WEBSITE_LEADS_BUSINESS_ID or WEBSITE_ENQUIRY_ADDRESS.');
-            abort(503, 'Online booking is not available right now. Please call us instead.');
-        }
         $this->codes->issue(null, 'mobile', $countryCode.$phone, self::PURPOSE);
     }
 
@@ -43,17 +38,35 @@ class DemoRequestService
     /** @param array{name: string, business?: ?string, industry: string} $data */
     public function save(array $data, string $countryCode, string $phone): void
     {
-        $target = $this->crmTarget();
-        $leadId = $target ? $this->createLead($target, $data, $countryCode, $phone) : null;
+        $saved = $this->attempt('CRM', function () use ($data, $countryCode, $phone) {
+            $target = $this->crmTarget();
 
-        try {
-            $mailed = $this->mail($data, $countryCode, $phone);
-        } catch (Throwable $exception) {
-            report($exception);
-            $mailed = false;
+            return $target && $this->createLead($target, $data, $countryCode, $phone);
+        });
+
+        // Keep a durable copy when there is no CRM lead, even if the mailer falls back to logging.
+        if (! $saved) {
+            $saved = $this->attempt('inbox', fn () => DB::table('website_demo_requests')->insert([
+                'name' => $data['name'], 'business' => $data['business'] ?? null,
+                'mobile' => $countryCode.$phone, 'industry' => $data['industry'], 'created_at' => now(),
+            ]));
         }
-        if (! $leadId && ! $mailed) {
+
+        $mailed = $this->attempt('email', fn () => $this->mail($data, $countryCode, $phone));
+        if (! $saved && ! $mailed) {
             throw new HttpException(503, 'We could not save your request. Please try again, or call us.');
+        }
+    }
+
+    private function attempt(string $destination, callable $deliver): bool
+    {
+        try {
+            return $deliver();
+        } catch (Throwable $exception) {
+            // Database exception messages can contain the visitor's full contact details.
+            logger()->error("Website demo {$destination} failed.", ['type' => $exception::class, 'code' => $exception->getCode()]);
+
+            return false;
         }
     }
 
@@ -124,9 +137,8 @@ class DemoRequestService
             return false;
         }
         $lines = ['Name: '.$data['name'], 'Business: '.($data['business'] ?? '-'), 'Mobile (verified): '.$countryCode.' '.$phone, 'Industry: '.$data['industry']];
-        Mail::raw(implode("\n", $lines), fn ($mail) => $mail->to($recipient)->subject('Dhanode demo request'));
 
-        return true;
+        return Mail::raw(implode("\n", $lines), fn ($mail) => $mail->to($recipient)->subject('Dhanode demo request')) !== null;
     }
 
     private function mailRecipient(): ?string
