@@ -188,7 +188,7 @@ class PublicWebsiteTest extends TestCase
         $this->assertDatabaseCount('leads', 0);
 
         $inbox = '/super-admin/operations-support/demo-requests';
-        $this->get($inbox)->assertRedirect('/admin/login');
+        $this->get($inbox)->assertRedirect('/admin/ganpatibappa.morya2027');
         $user = User::create(['public_id' => (string) Str::ulid(), 'name' => 'Viewer', 'email' => 'viewer@example.test', 'status' => 'active']);
         $this->actingAs($user)->get($inbox)->assertForbidden();
         $user->update(['platform_role' => 'super_admin']);

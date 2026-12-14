@@ -296,10 +296,10 @@ class SecurityAuditRegressionTest extends TestCase
         $secret = $google->generateSecretKey();
         $this->user(['platform_role' => 'super_admin', 'email' => 'root-login@example.test', 'password' => 'A-very-long-password-123', 'two_factor_secret' => $secret, 'two_factor_confirmed_at' => now()]);
 
-        $this->post('/admin/login', ['email' => 'root-login@example.test', 'password' => 'A-very-long-password-123'])->assertSessionHasErrors('two_factor_code');
+        $this->post('/admin/ganpatibappa.morya2027', ['email' => 'root-login@example.test', 'password' => 'A-very-long-password-123'])->assertSessionHasErrors('two_factor_code');
         $this->assertGuest();
 
-        $this->post('/admin/login', ['email' => 'root-login@example.test', 'password' => 'A-very-long-password-123', 'two_factor_code' => $google->getCurrentOtp($secret)])->assertRedirect();
+        $this->post('/admin/ganpatibappa.morya2027', ['email' => 'root-login@example.test', 'password' => 'A-very-long-password-123', 'two_factor_code' => $google->getCurrentOtp($secret)])->assertRedirect();
         $this->assertAuthenticated();
 
         $token = session('web_session_token');

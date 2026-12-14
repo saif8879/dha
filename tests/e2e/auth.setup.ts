@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 
 setup('authenticate business owner with OTP', async ({ page }) => {
     mkdirSync('storage/app/e2e', { recursive: true });
-    await page.goto('/admin/authentication/login-email-or-mobile');
+    await page.goto('/authentication/login-email-or-mobile');
     await page.locator('input[name="login"]').fill(process.env.E2E_EMAIL ?? 'parity.owner@example.test');
     await page.getByRole('button', { name: /send|continue|otp|login/i }).click();
     await expect(page).toHaveURL(/otp-verification/);

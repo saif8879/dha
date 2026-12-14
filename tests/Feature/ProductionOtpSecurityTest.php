@@ -80,7 +80,7 @@ class ProductionOtpSecurityTest extends TestCase
         });
 
         $verify = '/admin/authentication/otp-verification';
-        $this->post('/admin/authentication/login-email-or-mobile', ['login' => strtoupper($user->email)])
+        $this->post('/authentication/login-email-or-mobile', ['login' => strtoupper($user->email)])
             ->assertRedirect($verify)->assertSessionMissing('debug_otp');
         $first = session('login_otp_request_id');
         $this->assertNotNull($first);
