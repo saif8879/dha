@@ -4,22 +4,30 @@ namespace App\Http\Controllers\Web\BusinessAdmin;
 
 use App\Http\Controllers\Controller;
 use App\Services\Auth\WebTenantAccessService;
+use App\Services\Dashboard\DashboardPeriod;
+use App\Services\Dashboard\OwnerDashboardMetrics;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
+    public function __construct(private readonly OwnerDashboardMetrics $metrics) {}
+
     // Screen 021: Owner Dashboard
-    public function showOwnerDashboard()
+    public function showOwnerDashboard(Request $request)
     {
         $context = app(WebTenantAccessService::class)->context(auth()->user());
         if (! $context->is_owner) {
             return $context->role_code === 'branch_manager' ? $this->showBranchManagerDashboard() : $this->showEmployeeDashboard();
         }
+        // A wrong date range in the address bar falls back to the last 7 days. The page must still open.
+        $period = Validator::make($request->query(), DashboardPeriod::rules())->passes() ? DashboardPeriod::fromRequest($request) : DashboardPeriod::make();
         $businessId = (int) session('active_business_id');
         abort_unless($businessId, 422, 'Select a business before opening the dashboard.');
         $branchId = session('active_branch_id') ? (int) session('active_branch_id') : null;
@@ -27,18 +35,9 @@ class DashboardController extends Controller
             ->when($branchId, fn ($query) => $query->where('leads.branch_id', $branchId));
 
         $totalLeads = (clone $leadBase)->count();
-        $hotLeads = (clone $leadBase)->where('leads.ai_temperature', 'hot')->count();
-        $unassignedLeads = (clone $leadBase)->whereNull('leads.assigned_to')->count();
-        $wonLeads = (clone $leadBase)->join('lead_statuses', 'lead_statuses.id', '=', 'leads.status_id')->where('lead_statuses.category', 'won')->count();
         // "Pipeline" means leads still being worked on. Won, lost and rejected leads have left the pipeline.
         $pipelineBase = (clone $leadBase)->whereNull('leads.converted_at')->whereNull('leads.lost_at')
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('lead_statuses as closed')->whereColumn('closed.id', 'leads.status_id')->whereIn('closed.category', ['won', 'lost']));
-        $pipelineLeads = (clone $pipelineBase)->count();
-        $totalCustomers = DB::table('customers')->where('business_id', $businessId)->whereNull('deleted_at')
-            ->when($branchId, fn ($query) => $query->where('primary_branch_id', $branchId))->count();
-        $whatsappConversations = DB::table('whatsapp_conversations')->where('business_id', $businessId)
-            ->when($branchId, fn ($query) => $query->where('branch_id', $branchId))->count();
-        $creditWallet = DB::table('credit_wallets')->where('business_id', $businessId)->first();
         $recentLeads = (clone $pipelineBase)
             ->leftJoin('lead_statuses as statuses', 'statuses.id', '=', 'leads.status_id')
             ->leftJoin('users as assignees', 'assignees.id', '=', 'leads.assigned_to')
@@ -49,28 +48,6 @@ class DashboardController extends Controller
             ->leftJoin('lead_statuses as dashboard_statuses', 'dashboard_statuses.id', '=', 'leads.status_id')
             ->selectRaw("COALESCE(dashboard_statuses.name, 'Unspecified') as label, COUNT(*) as total")
             ->groupBy('dashboard_statuses.name')->orderByDesc('total')->limit(6)->get();
-
-        $leadTrend = collect(range(6, 0))->map(function (int $daysAgo) use ($businessId, $branchId) {
-            $date = now()->subDays($daysAgo);
-            $total = DB::table('leads')->where('business_id', $businessId)->whereNull('deleted_at')
-                ->when($branchId, fn ($query) => $query->where('branch_id', $branchId))
-                ->whereDate('created_at', $date->toDateString())->count();
-
-            return ['label' => $date->format('D'), 'total' => $total];
-        });
-        $salesTrend = collect(range(6, 0))->map(function (int $daysAgo) use ($businessId, $branchId) {
-            $date = now()->subDays($daysAgo);
-            $scope = DB::table('leads')->where('business_id', $businessId)->whereNull('deleted_at')
-                ->when($branchId, fn ($query) => $query->where('branch_id', $branchId));
-
-            return [
-                'label' => $date->format('D'),
-                'leads' => (clone $scope)->whereDate('created_at', $date)->count(),
-                'won' => (clone $scope)->whereNotNull('converted_at')->whereDate('converted_at', $date)->count(),
-            ];
-        });
-        $conversionRate = $totalLeads > 0 ? round(($wonLeads / $totalLeads) * 100, 1) : 0;
-        $assignmentRate = $totalLeads > 0 ? round((($totalLeads - $unassignedLeads) / $totalLeads) * 100, 1) : 0;
 
         $messageBase = DB::table('whatsapp_messages as dashboard_messages')
             ->join('whatsapp_conversations as dashboard_conversations', 'dashboard_conversations.id', '=', 'dashboard_messages.conversation_id')
@@ -129,10 +106,6 @@ class DashboardController extends Controller
         $leadSourceBreakdown = (clone $leadBase)->leftJoin('lead_sources as dashboard_sources', 'dashboard_sources.id', '=', 'leads.source_id')
             ->selectRaw("COALESCE(dashboard_sources.name, 'Unknown') as label, COUNT(*) as total")
             ->groupBy('dashboard_sources.name')->orderByDesc('total')->limit(6)->get();
-        $customerRevenueMinor = (int) DB::table('customer_services')->where('business_id', $businessId)
-            ->when($branchId, fn ($query) => $query->where(fn ($scope) => $scope->whereNull('branch_id')->orWhere('branch_id', $branchId)))
-            ->where(fn ($query) => $query->whereNotNull('completed_at')->orWhere('status', 'completed'))->sum('amount_minor');
-
         $upcomingFollowups = DB::table('lead_followups')->join('leads', 'leads.id', '=', 'lead_followups.lead_id')
             ->where('lead_followups.business_id', $businessId)->where('leads.business_id', $businessId)->whereNull('leads.deleted_at')
             ->when($branchId, fn ($q) => $q->where('lead_followups.branch_id', $branchId))
@@ -150,12 +123,25 @@ class DashboardController extends Controller
             ->map(fn ($row) => (object) ['title' => Str::headline(str_replace('.', ' ', $row->event ?: 'Workspace activity')), 'actor' => $row->actor_name, 'created_at' => $row->created_at, 'url' => null]);
         $recentActivity = $leadActivity->concat($workspaceActivity)->sortByDesc(fn ($row) => $row->created_at ? Carbon::parse($row->created_at)->getTimestamp() : 0)->take(6)->values();
 
+        $metrics = $this->metrics->for($businessId, $branchId, $period);
+        $leadSources = DB::table('lead_sources')->where(fn ($query) => $query->whereNull('business_id')->orWhere('business_id', $businessId))->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']);
+
         return view('admin.dashboard.owner-dashboard', compact(
-            'totalLeads', 'pipelineLeads', 'hotLeads', 'unassignedLeads', 'wonLeads', 'totalCustomers', 'whatsappConversations', 'creditWallet', 'recentLeads', 'branchId', 'leadStatusBreakdown', 'leadTrend', 'salesTrend', 'conversionRate', 'assignmentRate',
+            'metrics', 'totalLeads', 'recentLeads', 'branchId', 'leadStatusBreakdown', 'leadSources',
             'whatsappInboundToday', 'whatsappOutboundToday', 'whatsappAiRepliesToday', 'whatsappHumanRepliesToday', 'whatsappOpenConversations', 'messageTrend',
             'attendanceMembers', 'employeesLoggedInToday', 'employeesNotLoggedInToday', 'employeesOnlineNow', 'onlineEmployeeIds',
-            'scheduledImageSummary', 'scheduledImages', 'leadSourceBreakdown', 'customerRevenueMinor', 'upcomingFollowups', 'recentActivity'
+            'scheduledImageSummary', 'scheduledImages', 'leadSourceBreakdown', 'upcomingFollowups', 'recentActivity'
         ));
+    }
+
+    /** The same numbers as the owner dashboard, for a changed date range or a background refresh. */
+    public function ownerMetrics(Request $request): JsonResponse
+    {
+        $context = app(WebTenantAccessService::class)->owner(auth()->user());
+        $request->validate(DashboardPeriod::rules(), DashboardPeriod::messages());
+
+        return response()->json($this->metrics->for((int) $context->business_id, $context->branch_id, DashboardPeriod::fromRequest($request)))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     // Screen 022: Branch Manager Dashboard

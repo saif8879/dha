@@ -25,25 +25,48 @@ document.addEventListener('DOMContentLoaded', () => {
         links.forEach(link => { link.hidden = !link.textContent.toLocaleLowerCase().includes(query); });
         empty.hidden = links.some(link => !link.hidden);
     });
-    const toggle = document.createElement('button');
-    toggle.type = 'button'; toggle.className = 'dn-menu-toggle';
-    toggle.textContent = '☰'; toggle.setAttribute('aria-label', 'Toggle navigation');
+    // The business workspace brings its own button and collapses to an icon rail. Other panels hide the sidebar.
+    const rail = document.body.classList.contains('dn-crm');
+    let toggle = header.querySelector('.dn-menu-toggle');
+    if (!toggle) {
+        toggle = document.createElement('button');
+        toggle.type = 'button'; toggle.className = 'dn-menu-toggle';
+        toggle.textContent = '☰'; toggle.setAttribute('aria-label', 'Toggle navigation');
+        const target = header.querySelector(':scope > div');
+        (target || header).prepend(toggle);
+    }
     toggle.setAttribute('aria-controls', sidebar.id);
-    // Business mobile navigation already uses Bootstrap's focus-trapped offcanvas.
-    if (document.querySelector('#mobileSidebar')) toggle.classList.add('d-none', 'd-xl-inline-block');
-    const target = header.querySelector(':scope > div');
-    (target || header).prepend(toggle);
+    if (rail) {
+        const icon = document.createElement('button');
+        icon.type = 'button'; icon.className = 'dn-search-toggle';
+        icon.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>';
+        icon.setAttribute('aria-label', 'Search pages'); icon.setAttribute('aria-expanded', 'false');
+        sidebar.querySelector('.nav-section')?.append(icon);
+        searchBox.hidden = true;
+        icon.addEventListener('click', () => {
+            searchBox.hidden = !searchBox.hidden;
+            icon.setAttribute('aria-expanded', String(!searchBox.hidden));
+            if (searchBox.hidden) { search.value = ''; search.dispatchEvent(new Event('input')); } else search.focus();
+        });
+        sidebar.querySelector('.nav-link.active')?.scrollIntoView({ block: 'nearest' });
+        const scrolled = () => document.body.classList.toggle('is-scrolled', scrollY > 8);
+        addEventListener('scroll', scrolled, { passive: true }); scrolled();
+    }
     const backdrop = document.createElement('button');
     backdrop.className = 'dn-menu-backdrop'; backdrop.type = 'button';
     backdrop.setAttribute('aria-label', 'Close navigation'); document.body.append(backdrop);
     const sync = () => {
         const open = innerWidth < 1200 ? document.body.classList.contains('dn-menu-open') : !document.body.classList.contains('layout-collapsed');
         toggle.setAttribute('aria-expanded', String(open));
-        sidebar.inert = !open;
+        sidebar.inert = !open && !(rail && innerWidth >= 1200);
     };
     const close = () => { document.body.classList.remove('dn-menu-open'); sync(); toggle.focus(); };
     toggle.addEventListener('click', () => {
         document.body.classList.toggle(innerWidth < 1200 ? 'dn-menu-open' : 'layout-collapsed'); sync();
+        if (rail) {
+            const mode = document.body.classList.contains('layout-collapsed') ? 'collapsed' : 'expanded';
+            try { localStorage.setItem('dn.sidebar', document.body.dataset.sidebarPreference + ':' + mode); } catch { /* Not saved in private browsing. */ }
+        }
         if (document.body.classList.contains('dn-menu-open')) search.focus();
     });
     backdrop.addEventListener('click', close);

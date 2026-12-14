@@ -5,6 +5,7 @@ test('workspace styling and navigation remain usable', async ({ page }, info) =>
     await expect(page.locator('body')).toHaveCSS('font-family', 'Nunito, system-ui, sans-serif');
     await expect(page.getByRole('heading', { name: 'Follow-up Tasks' })).toBeVisible();
     if (!info.project.name.includes('mobile')) {
+        await page.getByRole('button', { name: 'Search pages' }).click();
         const search = page.getByRole('searchbox', { name: 'Find a navigation page' });
         await search.fill('Voice Calling');
         await expect(page.locator('aside').getByRole('link', { name: 'Voice Calling' })).toBeVisible();

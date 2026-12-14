@@ -7,6 +7,7 @@ use App\Models\WhatsappAccount;
 use App\Models\WhatsappConversation;
 use App\Models\WhatsappMessage;
 use App\Services\Auth\WebTenantAccessService;
+use App\Services\Dashboard\InboxFeed;
 use App\Services\WebParity\WorkspaceReportService;
 use App\Services\WhatsApp\ConversationService;
 use App\Services\WhatsApp\EvolutionApiGateway;
@@ -264,12 +265,27 @@ class WhatsappController extends Controller
         return back()->with('success', 'AI replies '.($enabled ? 'enabled' : 'disabled').' successfully.');
     }
 
+    /** The live chat list beside the dashboard. */
+    public function conversationList(Request $request, InboxFeed $feed)
+    {
+        $data = $request->validate(['channel' => ['nullable', 'in:all,whatsapp,instagram,meta']]);
+        $branchId = session('active_branch_id') ? (int) session('active_branch_id') : null;
+
+        return response()->json($feed->for($this->businessId(), $branchId, (int) auth()->id(), $data['channel'] ?? 'all'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function messages(Request $request, string $conversation)
     {
         $chat = $this->conversation($conversation);
         $after = max(0, $request->integer('after_id'));
-        $rows = WhatsappMessage::where('conversation_id', $chat->id)->when($after, fn ($q) => $q->where('id', '>', $after))->orderBy('id')->limit(100)->get();
-        $this->markConversationRead($chat);
+        $query = WhatsappMessage::where('conversation_id', $chat->id)->when($after, fn ($q) => $q->where('id', '>', $after));
+        // The first load of a long chat needs its newest messages, not its oldest.
+        $rows = $request->boolean('latest') ? $query->latest('id')->limit(60)->get()->reverse()->values() : $query->orderBy('id')->limit(100)->get();
+        // The dashboard shows the newest chat by itself. Nobody has opened it yet, so it stays unread.
+        if (! $request->boolean('preview')) {
+            $this->markConversationRead($chat);
+        }
 
         return response()->json(['messages' => $rows->map(fn ($message) => $this->messagePayload($chat, $message))->values(), 'unread_count' => $this->unreadCountValue($chat->business_id, session('active_branch_id'), auth()->id())]);
     }
