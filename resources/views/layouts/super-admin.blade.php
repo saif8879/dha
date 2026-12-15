@@ -163,7 +163,10 @@
             <a href="{{ route('super-admin.operations-support.demo-requests') }}" class="nav-link {{ request()->routeIs('super-admin.operations-support.demo-requests') ? 'active' : '' }}">
                 <i class="bi bi-calendar-check"></i> Demo Requests
             </a>
-            <a href="/super-admin/operations-support/support-ticket-queue" class="nav-link {{ request()->is('super-admin/operations-support*') && !request()->routeIs('super-admin.operations-support.demo-requests') && !request()->routeIs('super-admin.operations-support.linkedin-monitor') ? 'active' : '' }}">
+            <a href="{{ route('super-admin.operations-support.contact-messages') }}" class="nav-link {{ request()->routeIs('super-admin.operations-support.contact-messages') ? 'active' : '' }}">
+                <i class="bi bi-envelope"></i> Contact Messages
+            </a>
+            <a href="/super-admin/operations-support/support-ticket-queue" class="nav-link {{ request()->is('super-admin/operations-support*') && !request()->routeIs('super-admin.operations-support.demo-requests') && !request()->routeIs('super-admin.operations-support.contact-messages') && !request()->routeIs('super-admin.operations-support.linkedin-monitor') ? 'active' : '' }}">
                 <i class="bi bi-headset"></i> Support & System
             </a>
         </div>

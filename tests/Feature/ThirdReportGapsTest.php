@@ -431,6 +431,7 @@ class ThirdReportGapsTest extends TestCase
 
     public function test_privacy_terms_and_contact_pages_are_public_and_linked(): void
     {
+        $this->withoutVite(); // The contact page is a website page. Its details are also in a <noscript> block.
         $this->get('/privacy')->assertRedirect('/privacy-policy');
         $footer = file_get_contents(resource_path('js/website/data/content.js'));
         foreach (['/privacy-policy' => 'Privacy policy', '/terms' => 'Terms of service', '/contact' => 'Contact us'] as $url => $title) {

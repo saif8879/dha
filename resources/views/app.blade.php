@@ -45,7 +45,11 @@
         <link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
 
         @if (str_starts_with($page['component'], 'Website/'))
-            <meta name="description" content="Dhanode catches every enquiry from WhatsApp, Instagram and Meta ads, replies with trained AI in seconds and keeps following up until the deal closes.">
+            <meta name="description" content="{{ match ($page['component']) {
+                'Website/Pricing' => 'Dhanode plans and prices. Every plan includes credits for normal use, and you can top up anytime.',
+                'Website/Contact' => 'Talk to the Dhanode team: phone, email, address and a contact form. We reply within one working day.',
+                default => 'Dhanode catches every enquiry from WhatsApp, Instagram and Meta ads, replies with trained AI in seconds and keeps following up until the deal closes.',
+            } }}">
             @fonts(['inter', 'inter-tight', 'instrument-serif'])
         @else
             @fonts(['instrument-sans'])
@@ -65,6 +69,14 @@
                 alt="">
         </noscript>
         @endproduction
+        @if ($page['component'] === 'Website/Contact')
+            {{-- App reviewers and search engines may read the page without JavaScript. --}}
+            <noscript>
+                <h1>Contact us</h1>
+                @include('website._contact')
+                <p><a href="{{ route('website.privacy') }}">Privacy policy</a> · <a href="{{ route('website.terms') }}">Terms</a></p>
+            </noscript>
+        @endif
         <x-inertia::app />
     </body>
 </html>

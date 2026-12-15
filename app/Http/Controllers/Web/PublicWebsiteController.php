@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Billing\PlanCatalogService;
 use App\Services\Platform\FeatureReadiness;
+use App\Services\Website\ContactMessageService;
 use App\Services\Website\DemoRequestService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,19 +14,50 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** The public website: one page, plus the "Book free demo" form with an SMS code. */
+/** The public website: home, pricing and contact pages, the "Book free demo" form with an SMS code, and the contact form. */
 class PublicWebsiteController extends Controller
 {
     private const VERIFIED = 'website_demo_verified';
 
     private const VERIFIED_MINUTES = 10;
 
-    public function home(PlanCatalogService $catalog, FeatureReadiness $ready): Response
+    public function home(FeatureReadiness $ready): Response
     {
         return Inertia::render('Website/Home', [
-            'plans' => $catalog->forWebsite(),
             'ready' => ['voice' => $ready->voice(), 'video' => $ready->video()],
         ]);
+    }
+
+    public function pricing(PlanCatalogService $catalog): Response
+    {
+        return Inertia::render('Website/Pricing', ['plans' => $catalog->forWebsite()]);
+    }
+
+    public function contact(): Response
+    {
+        return Inertia::render('Website/Contact', [
+            'topics' => collect(ContactMessageService::TOPICS)->map(fn ($label, $code) => ['code' => $code, 'label' => $label])->values()->all(),
+        ]);
+    }
+
+    public function sendContactMessage(Request $request, ContactMessageService $messages): JsonResponse
+    {
+        // People never see the "website" field. Bots fill it, and their message is dropped without saying so.
+        if (filled($request->input('website'))) {
+            return response()->json(['ok' => true]);
+        }
+        $data = $request->validate([
+            'name' => ['required', 'string', 'min:2', 'max:100'],
+            'email' => ['required', 'string', 'email:rfc', 'max:190'],
+            'phone' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9 ()-]{7,20}$/D'],
+            'business' => ['nullable', 'string', 'max:190'],
+            'topic' => ['required', Rule::in(array_keys(ContactMessageService::TOPICS))],
+            'message' => ['required', 'string', 'min:10', 'max:3000'],
+        ], ['phone.regex' => 'Enter a valid phone number.', 'message.min' => 'Please tell us a little more (at least 10 characters).']);
+
+        $messages->save($data);
+
+        return response()->json(['ok' => true]);
     }
 
     public function sendDemoCode(Request $request, DemoRequestService $demo): JsonResponse

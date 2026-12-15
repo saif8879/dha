@@ -27,3 +27,5 @@
   .login { display: inline-flex !important; }
   .burger, .mnav { display: none; }
 }
+.links a[aria-current='page'] { background: var(--tint); color: var(--blue-d); }
+.mnav a[aria-current='page'] { color: var(--blue-d); }

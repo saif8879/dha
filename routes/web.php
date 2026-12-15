@@ -95,12 +95,12 @@ Route::view('/payments/razorpay/callback', 'payments.razorpay-return')->name('pa
 
 Route::get('/', [PublicWebsiteController::class, 'home'])->name('home');
 Route::prefix('website')->name('website.')->group(function (): void {
-    // The website is one page now. Old page links go to the matching section.
+    // Old page links go to the matching page or home page section.
     Route::redirect('features', '/#features')->name('features');
-    Route::redirect('pricing', '/#pricing')->name('pricing');
+    Route::redirect('pricing', '/pricing')->name('pricing');
     Route::redirect('about', '/')->name('about');
     Route::redirect('blogs', '/')->name('blogs.index');
-    Route::redirect('contact', '/#contact')->name('contact');
+    Route::redirect('contact', '/contact')->name('contact');
     Route::redirect('demo', '/#demo')->name('demo');
 
     Route::post('demo/send-otp', [PublicWebsiteController::class, 'sendDemoCode'])->middleware('throttle:5,10,website-demo-send')->name('demo.send-otp');
@@ -120,7 +120,10 @@ Route::post('/authentication/login-email-or-mobile', [AuthenticationController::
 
 Route::view('/privacy-policy', 'website.privacy-policy')->name('website.privacy');
 Route::view('/terms', 'website.terms')->name('website.terms');
-Route::view('/contact', 'website.contact')->name('website.contact-us');
+Route::get('/pricing', [PublicWebsiteController::class, 'pricing'])->name('website.pricing-page');
+Route::get('/contact', [PublicWebsiteController::class, 'contact'])->name('website.contact-us');
+Route::post('/contact', [PublicWebsiteController::class, 'sendContactMessage'])
+    ->middleware('throttle:5,10,website-contact')->name('website.contact.send');
 Route::redirect('/privacy', '/privacy-policy');
 
 Route::redirect('/account-deletion-request', '/admin/integrations-system/account-deletion-request')
@@ -748,6 +751,7 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['super-admin', '
 
     // Operations & Support (243 - 254)
     Route::get('operations-support/demo-requests', [OperationsSupportController::class, 'demoRequests'])->name('operations-support.demo-requests');
+    Route::get('operations-support/contact-messages', [OperationsSupportController::class, 'contactMessages'])->name('operations-support.contact-messages');
     Route::get('operations-support/support-ticket-queue', [OperationsSupportController::class, 'ticketQueue'])->name('operations-support.support-ticket-queue');
     Route::get('operations-support/ticket-details-internal-notes/{id}', [OperationsSupportController::class, 'ticketDetails'])->name('operations-support.ticket-details-internal-notes');
     Route::post('operations-support/support-tickets/{id}/messages', [OperationsSupportController::class, 'writeToTicket'])->name('operations-support.support-tickets.write');
