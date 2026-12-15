@@ -106,6 +106,11 @@ class ConnectionRecordsService
         $linkedin = DB::table('linkedin_connections')->where('business_id', $businessId)->where('status', '!=', 'disconnected')->orderByDesc('id')->get(['name', 'status', 'created_at'])
             ->map(fn ($row) => (object) ['app' => 'LinkedIn', 'account' => $row->name, 'status' => $row->status, 'connected_at' => $row->created_at]);
         $social = $social->concat($linkedin);
+        $youtube = DB::table('youtube_connections')->where('business_id', $businessId)
+            ->where('user_id', auth()->id())->where('status', 'connected')
+            ->get(['channel_title', 'status', 'created_at'])
+            ->map(fn ($row) => (object) ['app' => 'YouTube', 'account' => $row->channel_title, 'status' => $row->status, 'connected_at' => $row->created_at]);
+        $social = $social->concat($youtube);
         $other = $this->inBranch(DB::table('integration_connections')->where('business_id', $businessId), 'branch_id')->orderByDesc('id')->get(['provider', 'connection_name', 'status', 'connected_at'])
             ->map(fn ($row) => (object) ['app' => Str::headline((string) $row->provider), 'account' => $row->connection_name, 'status' => $row->status, 'connected_at' => $row->connected_at]);
 

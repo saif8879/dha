@@ -1,6 +1,6 @@
 @props(['href', 'icon', 'active' => false, 'soon' => false, 'badge' => null])
 <a href="{{ $href }}" {{ $attributes->class(['nav-link', 'active' => $active]) }}>
-    @if (in_array($icon, ['whatsapp', 'meta', 'linkedin'], true))
+    @if (in_array($icon, ['whatsapp', 'meta', 'linkedin', 'youtube'], true))
         <i class="bi bi-{{ $icon }}" aria-hidden="true"></i>
     @else
         <x-lucide :name="$icon" stroke="1.9" />

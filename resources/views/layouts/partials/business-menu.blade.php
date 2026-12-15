@@ -27,6 +27,9 @@
 <x-workspace.nav-item href="/admin/ai-content/generated-assets" icon="library" :active="request()->is('admin/ai-content/generated-assets')">AI Library</x-workspace.nav-item>
 <x-workspace.nav-item href="/admin/ai-content/content-projects" icon="wand-sparkles" :active="request()->is('admin/ai-content/content-projects')">AI Content Studio</x-workspace.nav-item>
 <x-workspace.nav-item href="/admin/meta-ads/campaign-list" icon="meta" :active="request()->is('admin/meta-ads*')">Meta Ads</x-workspace.nav-item>
+@if($menuAllows('videos.create'))
+<x-workspace.nav-item :href="route('admin.youtube.index')" icon="youtube" :active="request()->routeIs('admin.youtube.*')">YouTube Publishing</x-workspace.nav-item>
+@endif
 @if($menuAllows('linkedin.view'))
 <x-workspace.nav-item :badge="\App\Services\LinkedIn\LinkedInOAuthService::configured() ? null : 'Setup required'" :href="route('admin.linkedin')" icon="linkedin" :active="request()->routeIs('admin.linkedin')">LinkedIn Automation</x-workspace.nav-item>
 @endif

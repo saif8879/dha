@@ -48,6 +48,7 @@ use App\Http\Controllers\Web\BusinessAdmin\TeamAccessController;
 use App\Http\Controllers\Web\BusinessAdmin\VideoGenerationController;
 use App\Http\Controllers\Web\BusinessAdmin\WebRegistrationController;
 use App\Http\Controllers\Web\BusinessAdmin\WhatsappController;
+use App\Http\Controllers\Web\BusinessAdmin\YouTubePublishingController;
 use App\Http\Controllers\Web\SuperAdmin\AiPlatformController;
 use App\Http\Controllers\Web\SuperAdmin\BusinessManagementController;
 use App\Http\Controllers\Web\SuperAdmin\CreditsController;
@@ -340,6 +341,12 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('dashboard/analytics-drill-down', [DashboardController::class, 'showAnalyticsDrilldown'])->name('dashboard.analytics-drill-down');
         Route::view('voice-calling', 'admin.voice-calling')->middleware('web.permission:voice.view')->name('voice-calling');
         Route::view('linkedin', 'admin.linkedin')->middleware('web.permission:linkedin.view')->name('linkedin');
+        Route::prefix('youtube')->name('youtube.')->middleware('web.permission:videos.create')->group(function (): void {
+            Route::get('/', [YouTubePublishingController::class, 'index'])->name('index');
+            Route::post('connect', [YouTubePublishingController::class, 'connect'])->middleware('throttle:10,1')->name('connect');
+            Route::post('disconnect', [YouTubePublishingController::class, 'disconnect'])->middleware('throttle:10,1')->name('disconnect');
+            Route::post('uploads', [YouTubePublishingController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        });
 
         // Leads Module (025 - 043)
         Route::get('business-reports', [BusinessReportsController::class, 'index'])->name('business-reports.index');

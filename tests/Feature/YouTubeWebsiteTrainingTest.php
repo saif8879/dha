@@ -129,6 +129,115 @@ class YouTubeWebsiteTrainingTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_web_youtube_can_connect_without_a_video_and_returns_to_the_correct_admin_page(): void
+    {
+        [$user, $business] = $this->tenant();
+        $this->actingAs($user, 'web');
+        config(['youtube.client_id' => 'client', 'youtube.client_secret' => 'secret',
+            'youtube.redirect_uri' => 'https://dhanode.com/api/v1/youtube/callback']);
+        $this->get('/admin/integrations-system/connect-integration')->assertOk()->assertSee('Connect YouTube');
+        $this->get('/admin/ai-content/generated-assets')->assertOk()->assertSee('youtubeLibrary');
+        $this->get('/admin/youtube')->assertOk()->assertSee('Connect YouTube')->assertSee('No completed videos');
+        $url = $this->post('/admin/youtube/connect')->assertRedirect()->headers->get('Location');
+        $this->assertSame('accounts.google.com', parse_url($url, PHP_URL_HOST));
+        parse_str(parse_url($url, PHP_URL_QUERY), $params);
+        $this->assertSame(config('youtube.redirect_uri'), $params['redirect_uri']);
+        $this->assertSame('https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly', $params['scope']);
+        Http::fake([
+            'https://oauth2.googleapis.com/token' => Http::response(['access_token' => 'access-test', 'refresh_token' => 'refresh-test', 'scope' => $params['scope'], 'expires_in' => 3600]),
+            'https://www.googleapis.com/youtube/v3/channels*' => Http::response(['items' => [['id' => 'UCtest', 'snippet' => ['title' => 'Dhanode Demo Channel']]]]),
+            'https://oauth2.googleapis.com/revoke' => Http::response([], 200),
+        ]);
+        $callback = '/api/v1/youtube/callback?code=demo&state='.$params['state'];
+        $this->get($callback)->assertRedirect('/admin/youtube?result=connected')->assertHeader('Referrer-Policy', 'no-referrer');
+        $this->get($callback)->assertStatus(410);
+        $this->get('/admin/youtube')->assertOk()->assertSee('Dhanode Demo Channel')->assertDontSee('access-test')->assertDontSee('refresh-test');
+        $this->get('/admin/integrations-system/integration-connections')->assertOk()->assertSee('Dhanode Demo Channel');
+        $this->post('/admin/youtube/disconnect')->assertRedirect('/admin/youtube');
+        $this->assertDatabaseHas('youtube_connections', ['business_id' => $business->id, 'status' => 'disconnected']);
+    }
+
+    public function test_admin_youtube_callback_rejects_another_session_before_contacting_google(): void
+    {
+        [$user] = $this->tenant();
+        $this->actingAs($user, 'web');
+        config(['youtube.client_id' => 'client', 'youtube.client_secret' => 'secret']);
+        $url = $this->post('/admin/youtube/connect')->assertRedirect()->headers->get('Location');
+        parse_str(parse_url($url, PHP_URL_QUERY), $params);
+        $this->withSession(['_token' => Str::random(40)])
+            ->get('/api/v1/youtube/callback?code=demo&state='.$params['state'])->assertForbidden();
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('youtube_connections', 0);
+    }
+
+    public function test_admin_youtube_schedule_preserves_indian_time_and_hides_other_business_videos(): void
+    {
+        [$user, $business] = $this->tenant();
+        $this->connection($user, $business);
+        $video = $this->asset($business);
+        [, $other] = $this->tenant();
+        $otherVideo = $this->asset($other);
+        $otherVideo->update(['file_path' => 'other-business.mp4']);
+        $this->actingAs($user, 'web');
+        config(['youtube.client_id' => 'client', 'youtube.client_secret' => 'secret']);
+        Queue::fake();
+        $this->get('/admin/youtube')->assertOk()->assertDontSee('other-business.mp4');
+        $time = now('Asia/Kolkata')->addDay()->startOfMinute();
+        $data = ['channel_id' => 'UCtest', 'asset_id' => $video->public_id, 'title' => 'Scheduled upload',
+            'made_for_kids' => '0', 'privacy_status' => 'scheduled', 'idempotency_key' => 'web-scheduled',
+            'confirmed' => '1', 'publish_at' => $time->format('Y-m-d\TH:i')];
+        $this->post('/admin/youtube/uploads', ['asset_id' => $otherVideo->public_id] + $data)->assertNotFound();
+        $this->post('/admin/youtube/uploads', $data)->assertRedirect('/admin/youtube');
+        $this->assertSame($time->timestamp, YouTubePost::sole()->publish_at->timestamp);
+        Queue::assertPushed(PublishYouTubeVideo::class, 1);
+    }
+
+    public function test_admin_youtube_upload_requires_review_and_the_selected_channel_and_deduplicates(): void
+    {
+        [$user, $business] = $this->tenant();
+        $this->actingAs($user, 'web');
+        $this->connection($user, $business);
+        $video = $this->asset($business);
+        Queue::fake();
+        config(['youtube.client_id' => 'client', 'youtube.client_secret' => 'secret']);
+        $this->get('/admin/youtube?asset='.$video->public_id)->assertOk()->assertSee('Review upload')
+            ->assertSee($video->public_id)->assertDontSee('secret-access')->assertDontSee('secret-refresh');
+        $data = ['channel_id' => 'UCtest', 'asset_id' => $video->public_id, 'title' => 'Private test',
+            'made_for_kids' => '0', 'privacy_status' => 'private', 'idempotency_key' => 'web-first'];
+        $this->post('/admin/youtube/uploads', $data)->assertSessionHasErrors('confirmed');
+        $data['confirmed'] = '1';
+        $this->post('/admin/youtube/uploads', ['channel_id' => 'UCother'] + $data)->assertNotFound();
+        $this->post('/admin/youtube/uploads', ['privacy_status' => 'scheduled'] + $data)->assertSessionHasErrors('publish_at');
+        Queue::assertNothingPushed();
+        $this->post('/admin/youtube/uploads', $data + ['publish_at' => now()->addDay()->toDateTimeString()])->assertRedirect('/admin/youtube');
+        $this->post('/admin/youtube/uploads', $data)->assertRedirect('/admin/youtube');
+        Queue::assertPushed(PublishYouTubeVideo::class, 1);
+        $this->assertDatabaseHas('youtube_posts', ['privacy_status' => 'private', 'asset_id' => $video->id, 'publish_at' => null]);
+        $this->get('/admin/youtube')->assertOk()->assertSee('Private test')->assertSee('Queued');
+        $video->update(['status' => 'failed']);
+        $this->post('/admin/youtube/uploads', ['idempotency_key' => 'second'] + $data)->assertNotFound();
+        $this->get('/admin/youtube')->assertDontSee('videos/original.mp4');
+    }
+
+    public function test_admin_youtube_respects_business_permissions_and_configuration(): void
+    {
+        [$user, $business] = $this->tenant();
+        $this->actingAs($user, 'web');
+        config(['youtube.client_id' => '', 'youtube.client_secret' => '']);
+        $this->get('/admin/youtube')->assertOk()->assertSee('configure YouTube OAuth')->assertDontSee('Connect YouTube');
+        $this->post('/admin/youtube/connect')->assertStatus(422);
+        $member = $user->replicate();
+        $member->public_id = (string) Str::ulid();
+        $member->email = 'readonly@example.test';
+        $member->save();
+        $role = DB::table('roles')->insertGetId(['business_id' => $business->id, 'code' => 'readonly_test', 'name' => 'Reader', 'scope_type' => 'business', 'is_system' => false]);
+        DB::table('business_user')->insert(['business_id' => $business->id, 'user_id' => $member->id, 'role_id' => $role, 'employment_status' => 'active', 'joined_at' => now(), 'is_primary' => true]);
+        $this->actingAs($member, 'web');
+        $this->get('/admin/youtube')->assertForbidden();
+        $this->post('/admin/youtube/connect')->assertForbidden();
+        Http::assertNothingSent();
+    }
+
     public function test_youtube_queue_is_idempotent_and_hides_tokens(): void
     {
         [$user, $b, $base] = $this->tenant();

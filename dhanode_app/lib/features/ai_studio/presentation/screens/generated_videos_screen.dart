@@ -51,6 +51,14 @@ class _GeneratedVideosScreenState extends ConsumerState<GeneratedVideosScreen> {
     super.dispose();
   }
 
+  void _openYouTube([String? assetId]) {
+    final business = ref.read(tenantProvider).activeBusiness;
+    if (business == null) return;
+    Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) =>
+            YouTubePublishScreen(businessId: business.id, assetId: assetId)));
+  }
+
   void _reload() {
     final tenant = ref.read(tenantProvider);
     final version = ++_loadVersion;
@@ -183,14 +191,7 @@ class _GeneratedVideosScreenState extends ConsumerState<GeneratedVideosScreen> {
                         backgroundColor: Colors.red.shade700,
                         foregroundColor: Colors.white),
                     icon: const Icon(Icons.smart_display_outlined, size: 20),
-                    onPressed: () {
-                      final business = ref.read(tenantProvider).activeBusiness;
-                      if (business == null) return;
-                      Navigator.of(context).push(MaterialPageRoute(
-                          builder: (_) => YouTubePublishScreen(
-                              businessId: business.id,
-                              assetId: '${item['asset_id']}')));
-                    },
+                    onPressed: () => _openYouTube('${item['asset_id']}'),
                   )),
               Positioned(
                   right: 8,
@@ -233,6 +234,14 @@ class _GeneratedVideosScreenState extends ConsumerState<GeneratedVideosScreen> {
         appBar: DhanodeAuthenticatedHeader(
             title: 'Video Library',
             subtitle: 'Your generated creative video collection',
+            actions: [
+              if (ref.watch(tenantProvider).activeBusiness != null)
+                IconButton(
+                    tooltip: 'Manage YouTube channel',
+                    onPressed: _openYouTube,
+                    icon: const Icon(Icons.smart_display_rounded,
+                        color: Colors.white)),
+            ],
             showScopeFilters: true,
             onScopeChanged: () => setState(_reload)),
         body: FutureBuilder<List<Map<String, dynamic>>>(
@@ -253,13 +262,20 @@ class _GeneratedVideosScreenState extends ConsumerState<GeneratedVideosScreen> {
               if (items.isEmpty) {
                 return RefreshIndicator(
                     onRefresh: _refresh,
-                    child: ListView(children: const [
-                      SizedBox(height: 180),
-                      Icon(Icons.video_library_outlined,
+                    child: ListView(children: [
+                      const SizedBox(height: 130),
+                      const Icon(Icons.video_library_outlined,
                           size: 72, color: Colors.grey),
-                      SizedBox(height: 12),
-                      Text('No generated videos yet.',
+                      const SizedBox(height: 12),
+                      const Text('No generated videos yet.',
                           textAlign: TextAlign.center),
+                      if (ref.read(tenantProvider).activeBusiness != null)
+                        Center(
+                          child: TextButton.icon(
+                              onPressed: _openYouTube,
+                              icon: const Icon(Icons.smart_display_rounded),
+                              label: const Text('YouTube Publishing')),
+                        ),
                     ]));
               }
               final left = <MapEntry<int, Map<String, dynamic>>>[];

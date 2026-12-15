@@ -7,9 +7,9 @@ import '../../../../core/widgets/dhanode_authenticated_header.dart';
 
 class YouTubePublishScreen extends StatefulWidget {
   const YouTubePublishScreen(
-      {super.key, required this.businessId, required this.assetId});
+      {super.key, required this.businessId, this.assetId});
   final String businessId;
-  final String assetId;
+  final String? assetId;
   @override
   State<YouTubePublishScreen> createState() => _YouTubePublishScreenState();
 }
@@ -54,6 +54,10 @@ class _YouTubePublishScreenState extends State<YouTubePublishScreen> {
       if (mounted) {
         setState(() {
           _overview = r.data ?? {};
+          if (_overview['connection']?['status'] == 'connected' &&
+              _message == _signInMessage) {
+            _message = null;
+          }
           _loading = false;
         });
       }
@@ -82,6 +86,9 @@ class _YouTubePublishScreenState extends State<YouTubePublishScreen> {
     }
   }
 
+  static const _signInMessage =
+      'Complete Google sign-in, then return and refresh the connection.';
+
   Future<void> _connect() => _action(() async {
         final r = await _api.post<Map<String, dynamic>>('$_base/connect',
             fromJson: (j) => Map<String, dynamic>.from(j as Map));
@@ -90,8 +97,7 @@ class _YouTubePublishScreenState extends State<YouTubePublishScreen> {
           throw Exception('Could not open Google sign-in.');
         }
         if (mounted) {
-          setState(() => _message =
-              'Complete Google sign-in, then return and refresh the connection.');
+          setState(() => _message = _signInMessage);
         }
       });
   Future<void> _chooseTime() async {
@@ -245,7 +251,14 @@ class _YouTubePublishScreenState extends State<YouTubePublishScreen> {
                       padding: const EdgeInsets.all(12),
                       child: Text(_message!,
                           style: const TextStyle(fontWeight: FontWeight.w600))),
-                if (connected)
+                if (connected && widget.assetId == null)
+                  const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Text(
+                          'To upload a video, select the YouTube icon on a completed video in your Video Library.')),
+                if (connected &&
+                    widget.assetId != null &&
+                    _overview['configured'] == true)
                   Card(
                       child: Padding(
                           padding: const EdgeInsets.all(16),

@@ -3,8 +3,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dhanode_app/core/network/api_client.dart';
+import 'package:dhanode_app/core/models/business_model.dart';
+import 'package:dhanode_app/core/tenant/tenant_notifier.dart';
+import 'package:dhanode_app/features/ai_studio/presentation/screens/generated_videos_screen.dart';
 import 'package:dhanode_app/features/ai_studio/presentation/screens/website_training_screen.dart';
 import 'package:dhanode_app/features/ai_studio/presentation/screens/youtube_publish_screen.dart';
+
+class _PublishingTenant extends TenantNotifier {
+  _PublishingTenant() {
+    final business = BusinessModel(id: 'business', name: 'Dhanode');
+    state =
+        TenantState(activeBusiness: business, availableBusinesses: [business]);
+  }
+}
 
 void main() {
   void api(Object? Function(RequestOptions) data) {
@@ -37,6 +48,42 @@ void main() {
     expect(find.textContaining('Administrator setup required'), findsOneWidget);
     expect(find.text('Upload video now'), findsNothing);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Empty library opens channel management', (tester) async {
+    api((r) => r.path.endsWith('/generated-videos')
+        ? []
+        : {'configured': true, 'connection': null, 'posts': []});
+    await tester.pumpWidget(ProviderScope(
+        overrides: [tenantProvider.overrideWith((ref) => _PublishingTenant())],
+        child: const MaterialApp(home: GeneratedVideosScreen())));
+    await tester.pumpAndSettle();
+    expect(find.text('No generated videos yet.'), findsOneWidget);
+    await tester.tap(find.text('YouTube Publishing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Connect YouTube'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('YouTube works before selecting a video', (tester) async {
+    api((r) => {'configured': true, 'connection': null, 'posts': []});
+    await show(tester, const YouTubePublishScreen(businessId: 'business'));
+    expect(find.text('Connect YouTube'), findsOneWidget);
+    api((r) => {
+          'configured': true,
+          'connection': {
+            'status': 'connected',
+            'channel_title': 'Demo channel'
+          },
+          'posts': []
+        });
+    await tester.tap(find.text('Refresh connection'));
+    await tester.pumpAndSettle();
+    expect(find.text('Demo channel'), findsOneWidget);
+    expect(find.text('Upload video now'), findsNothing);
+    expect(find.textContaining('completed video'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
