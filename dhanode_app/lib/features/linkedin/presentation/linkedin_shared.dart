@@ -312,5 +312,8 @@ String liResultMessage(Map<String, dynamic> post) => switch (post['status']) {
         'LinkedIn did not confirm in time. Check LinkedIn before trying again.',
       'scheduled' || 'in_queue' =>
         'Waiting to retry: ${post['last_error'] ?? 'LinkedIn is busy.'}',
-      _ => 'Still sending. Pull to refresh in a minute to see the result.',
+      // Still queued: say why when the server knows (a video LinkedIn is processing, a rate limit).
+      _ => post['last_error'] is String && (post['last_error'] as String).isNotEmpty
+          ? '${post['last_error']} Pull to refresh to see the result.'
+          : 'Still sending. Pull to refresh in a minute to see the result.',
     };

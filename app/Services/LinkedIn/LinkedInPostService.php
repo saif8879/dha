@@ -43,6 +43,13 @@ class LinkedInPostService
     {
         $this->assertEditable($post);
         $fields = collect($data)->only(['title', 'commentary', 'post_type', 'article_url', 'article_title', 'article_description', 'utm_tracking', 'language', 'timezone'])->all();
+        if (isset($fields['post_type'])) {
+            $media = $post->media()->get();
+            $fields['post_type'] = self::typeFor($fields['post_type'], $media->where('kind', 'image')->count());
+            if ($media->isNotEmpty() && ($problem = self::mediaProblem($fields['post_type'], $media->pluck('kind')->all()))) {
+                throw ValidationException::withMessages(['post_type' => $problem.' Remove the attached files first, or keep the current post type.']);
+            }
+        }
         if (array_key_exists('destination_id', $data)) {
             $fields['destination_id'] = $this->destinationId($post->business_id, $data['destination_id']);
         }
@@ -112,11 +119,7 @@ class LinkedInPostService
             Storage::disk($media->disk)->delete($media->path);
         }
         $media->delete();
-        $left = $post->media()->get();
-        if (in_array($post->post_type, ['image', 'multi_image', 'video', 'document'], true)) {
-            $images = $left->where('kind', 'image')->count();
-            $post->update(['post_type' => $left->isEmpty() ? 'text' : ($images > 1 ? 'multi_image' : ($images === 1 ? 'image' : $post->post_type))]);
-        }
+        // The post keeps its type, so a removed photo, video or document can simply be replaced.
         $this->revokeApprovalIfDraft($post);
     }
 
@@ -166,12 +169,21 @@ class LinkedInPostService
         return $post->fresh();
     }
 
+    /**
+     * Approves the post and publishes it during this request when it fits (see PublishLinkedInPost::runNow),
+     * so the answer is LinkedIn's real result. Video and large files continue on the "linkedin" queue.
+     */
     public function publishNow(LinkedInPost $post, int $userId): LinkedInPost
     {
         $this->entitlements->assertPublishing($post->business_id);
         $this->approve($post, $userId);
-        $post->update(['status' => 'queued', 'scheduled_at' => now(), 'schedule_id' => null, 'error_code' => null, 'last_error' => null, 'post_request_sent_at' => null]);
-        PublishLinkedInPost::dispatch($post->id)->afterCommit();
+        // One conditional update: of two clicks at the same moment only one moves the post on.
+        $taken = LinkedInPost::whereKey($post->id)->whereIn('status', LinkedInPost::EDITABLE)->whereNull('linkedin_post_urn')
+            ->update(['status' => 'queued', 'scheduled_at' => now(), 'schedule_id' => null, 'error_code' => null, 'last_error' => null, 'post_request_sent_at' => null, 'updated_at' => now()]);
+        if (! $taken) {
+            throw ValidationException::withMessages(['status' => 'This post is already being published.']);
+        }
+        PublishLinkedInPost::runNow($post->id);
 
         return $post->fresh();
     }
@@ -327,14 +339,40 @@ class LinkedInPostService
         }
     }
 
+    /** "image" with several photos is a multi-image post (the app sends "image" for both). */
+    public static function typeFor(string $type, int $images): string
+    {
+        return $type === 'image' && $images > 1 ? 'multi_image' : $type;
+    }
+
+    /**
+     * Why these files do not fit this post type, or null when they do.
+     *
+     * @param  array<int, string>  $kinds  the kinds of all files, including the one being added
+     */
+    public static function mediaProblem(string $type, array $kinds): ?string
+    {
+        $count = array_count_values($kinds);
+        $images = $count['image'] ?? 0;
+        $max = (int) config('linkedin.media.max_images');
+
+        return match ($type) {
+            'text' => null, // the type follows the first file added
+            'article' => array_diff($kinds, ['image']) || $images > 1 ? 'A link post can have one thumbnail image and nothing else.' : null,
+            'image', 'multi_image' => array_diff($kinds, ['image']) ? 'A photo post can only contain images.' : ($images > $max ? 'A LinkedIn post can have at most '.$max.' images.' : null),
+            'video' => array_diff($kinds, ['video']) ? 'A video post can only contain one MP4 video.' : (($count['video'] ?? 0) > 1 ? 'A video post has one video. Remove the current video to replace it.' : null),
+            'document' => array_diff($kinds, ['document']) ? 'A document post can only contain one PDF, Word or PowerPoint file.' : (($count['document'] ?? 0) > 1 ? 'A document post has one document. Remove the current one to replace it.' : null),
+            default => null,
+        };
+    }
+
     private function assertMediaFits(LinkedInPost $post, string $kind): void
     {
-        $media = $post->media()->get();
-        if ($kind !== 'image' && $media->isNotEmpty() || $kind === 'image' && $media->where('kind', '!=', 'image')->isNotEmpty()) {
-            throw ValidationException::withMessages(['file' => 'A LinkedIn post can have images, or one video, or one document - not a mix.']);
-        }
-        if ($kind === 'image' && $media->count() >= (int) config('linkedin.media.max_images')) {
-            throw ValidationException::withMessages(['file' => 'A LinkedIn post can have at most 20 images.']);
+        $kinds = $post->media()->pluck('kind')->push($kind)->all();
+        // A text post takes the type of the file added to it.
+        $type = $post->post_type === 'text' ? ($kind === 'image' ? 'image' : $kind) : $post->post_type;
+        if ($problem = self::mediaProblem($type, $kinds)) {
+            throw ValidationException::withMessages(['file' => $problem]);
         }
     }
 
@@ -344,9 +382,12 @@ class LinkedInPostService
             'kind' => $kind, 'disk' => $disk, 'path' => $path, 'owned_file' => $owned, 'original_name' => $name, 'mime' => $mime, 'size_bytes' => $size,
             'alt_text' => $alt ? Str::limit($alt, 290, '') : null, 'sort_order' => (int) $post->media()->max('sort_order') + 1]);
         $images = $post->media()->where('kind', 'image')->count();
+        // The chosen type wins; a text post takes the type of its file; a second photo makes it a multi-image post.
         $type = match (true) {
+            $post->post_type === 'article' => 'article',
             $kind === 'video' => 'video', $kind === 'document' => 'document',
-            $post->post_type === 'article' => 'article', $images > 1 => 'multi_image', default => 'image',
+            $post->post_type === 'multi_image' || $images > 1 => 'multi_image',
+            default => 'image',
         };
         $post->update(['post_type' => $type]);
         $this->revokeApprovalIfDraft($post);

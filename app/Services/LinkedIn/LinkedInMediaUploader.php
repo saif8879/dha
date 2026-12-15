@@ -48,7 +48,8 @@ class LinkedInMediaUploader
         if ($media->kind === 'video') {
             $request += ['fileSizeBytes' => $size, 'uploadCaptions' => false, 'uploadThumbnail' => false];
         }
-        $value = $this->client->send(fn () => $this->client->rest($token)->post($this->client->url('/rest/'.$endpoint.'?action=initializeUpload'), ['initializeUploadRequest' => $request]))->json('value', []);
+        $value = $this->client->send(fn () => $this->client->rest($token)->post($this->client->url('/rest/'.$endpoint.'?action=initializeUpload'), ['initializeUploadRequest' => $request]),
+            action: 'the '.$media->kind.' upload')->json('value', []);
         $urn = $value[$media->kind] ?? null;
         if (! is_string($urn) || ! str_starts_with($urn, 'urn:li:'.$media->kind.':')) {
             throw new LinkedInApiException('LinkedIn did not start the '.$media->kind.' upload. Try again.', 'LINKEDIN_UPLOAD_INIT');
@@ -57,7 +58,7 @@ class LinkedInMediaUploader
         if ($media->kind === 'video') {
             $this->uploadVideoParts($file, $value, $urn, $token);
         } else {
-            $this->putBytes((string) ($value['uploadUrl'] ?? ''), $token, file_get_contents($file));
+            $this->putBytes((string) ($value['uploadUrl'] ?? ''), $token, file_get_contents($file), 'the '.$media->kind.' upload');
         }
         $media->update(['linkedin_urn' => $urn, 'upload_status' => 'processing']);
     }
@@ -67,7 +68,8 @@ class LinkedInMediaUploader
     {
         $endpoint = self::ENDPOINTS[$media->kind];
         try {
-            $status = $this->client->send(fn () => $this->client->rest($token)->get($this->client->url('/rest/'.$endpoint.'/'.rawurlencode((string) $media->linkedin_urn))))->json('status');
+            $status = $this->client->send(fn () => $this->client->rest($token)->get($this->client->url('/rest/'.$endpoint.'/'.rawurlencode((string) $media->linkedin_urn))),
+                action: 'the '.$media->kind.' status check')->json('status');
         } catch (LinkedInApiException $e) {
             // Some apps may not read media status with w_member_social alone (Images API). Give LinkedIn a short
             // processing window, then continue: the Posts API itself rejects media that is not ready.
@@ -118,7 +120,8 @@ class LinkedInMediaUploader
                     throw new LinkedInApiException('LinkedIn sent an invalid video upload range.', 'LINKEDIN_UPLOAD_INIT');
                 }
                 fseek($stream, $first);
-                $etag = $this->putBytes((string) ($part['uploadUrl'] ?? ''), $token, (string) fread($stream, $last - $first + 1));
+                // LinkedIn's documented part upload sends only the bytes: each part URL is already signed.
+                $etag = $this->putBytes((string) ($part['uploadUrl'] ?? ''), null, (string) fread($stream, $last - $first + 1), 'a video part upload');
                 if (! $etag) {
                     throw new LinkedInApiException('LinkedIn did not confirm a video part. Try again.', 'LINKEDIN_UPLOAD_PART');
                 }
@@ -129,17 +132,17 @@ class LinkedInMediaUploader
         }
         $this->client->send(fn () => $this->client->rest($token)->post($this->client->url('/rest/videos?action=finalizeUpload'), ['finalizeUploadRequest' => [
             'video' => $urn, 'uploadToken' => (string) ($value['uploadToken'] ?? ''), 'uploadedPartIds' => $etags,
-        ]]));
+        ]]), action: 'finishing the video upload');
     }
 
     /** File bytes only ever go to an https upload URL on a LinkedIn host (no SSRF through a crafted response). */
-    private function putBytes(string $url, string $token, string $bytes): ?string
+    private function putBytes(string $url, ?string $token, string $bytes, string $action): ?string
     {
         if (! LinkedInClient::isLinkedInUploadUrl($url)) {
             throw new LinkedInApiException('LinkedIn returned an upload address that is not on LinkedIn. Upload stopped.', 'LINKEDIN_UPLOAD_URL');
         }
-        $response = $this->client->send(fn () => Http::withToken($token)->withOptions(['allow_redirects' => false])->connectTimeout(15)->timeout(300)
-            ->withBody($bytes, 'application/octet-stream')->put($url));
+        $response = $this->client->send(fn () => ($token ? Http::withToken($token) : Http::withHeaders([]))->withOptions(['allow_redirects' => false])->connectTimeout(15)->timeout(300)
+            ->withBody($bytes, 'application/octet-stream')->put($url), action: $action);
 
         return $response->header('ETag') ?: $response->header('etag') ?: null;
     }

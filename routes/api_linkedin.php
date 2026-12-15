@@ -26,6 +26,7 @@ Route::prefix('/businesses/{business}/linkedin')->middleware(['auth:sanctum', 't
     Route::delete('/posts/{post}', [LinkedInPostController::class, 'destroy']);
     Route::post('/posts/{post}/media', [LinkedInPostController::class, 'addMedia'])->middleware('throttle:30,1,linkedin-media');
     Route::delete('/posts/{post}/media/{media}', [LinkedInPostController::class, 'removeMedia']);
+    Route::get('/posts/{post}/media/{media}/file', [LinkedInPostController::class, 'mediaFile'])->middleware('throttle:120,1,linkedin-media-file');
     Route::post('/posts/{post}/approve', [LinkedInPostController::class, 'approve']);
     Route::post('/posts/{post}/publish', [LinkedInPostController::class, 'publish'])->middleware('throttle:20,1,linkedin-publish');
     Route::post('/posts/{post}/schedule', [LinkedInPostController::class, 'schedule']);

@@ -79,7 +79,7 @@ class LinkedInAnalyticsService
             foreach (self::MEMBER_METRICS as $type => $metric) {
                 // Rest.li query syntax: the parentheses and the encoded URN must reach LinkedIn exactly like this.
                 $url = $this->client->url('/rest/memberCreatorPostAnalytics').'?q=entity&entity=('.$kind.':'.rawurlencode($post->linkedin_post_urn).')&queryType='.$type.'&aggregation=TOTAL';
-                $elements = $this->client->send(fn () => $this->client->rest($connection->access_token)->get($url))->json('elements', []);
+                $elements = $this->client->send(fn () => $this->client->rest($connection->access_token)->get($url), action: 'reading LinkedIn analytics')->json('elements', []);
                 if (isset($elements[0]['count']) && is_numeric($elements[0]['count'])) {
                     $this->store($post, $metric, (int) $elements[0]['count'], 'memberCreatorPostAnalytics');
                     $stored++;
@@ -98,7 +98,7 @@ class LinkedInAnalyticsService
             $ugc = collect($chunk)->filter(fn ($p) => str_starts_with($p->linkedin_post_urn, 'urn:li:ugcPost:'))->map(fn ($p) => rawurlencode($p->linkedin_post_urn))->implode(',');
             $url = $this->client->url('/rest/organizationalEntityShareStatistics').'?q=organizationalEntity&organizationalEntity='.rawurlencode($organization)
                 .($shares ? '&shares=List('.$shares.')' : '').($ugc ? '&ugcPosts=List('.$ugc.')' : '');
-            $elements = $this->client->send(fn () => $this->client->rest($connection->access_token)->get($url))->json('elements', []);
+            $elements = $this->client->send(fn () => $this->client->rest($connection->access_token)->get($url), action: 'reading LinkedIn analytics')->json('elements', []);
             $byUrn = collect($chunk)->keyBy('linkedin_post_urn');
             foreach ($elements as $element) {
                 $post = $byUrn->get($element['share'] ?? $element['ugcPost'] ?? '');

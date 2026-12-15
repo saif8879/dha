@@ -47,7 +47,16 @@ class PublishLinkedInPost implements ShouldBeUnique, ShouldQueue
 
     public int $uniqueFor = 1800;
 
-    public function __construct(public int $postId) {}
+    /** LinkedIn work has its own queue, so it never waits behind other modules (see routes/console.php for the fallback worker). */
+    public const QUEUE = 'linkedin';
+
+    /** Publish Now runs in the click itself when the files are small enough to send within a web request. */
+    public const INLINE_MAX_BYTES = 25 * 1024 * 1024;
+
+    public function __construct(public int $postId)
+    {
+        $this->onQueue(self::QUEUE);
+    }
 
     public function uniqueId(): string
     {
@@ -61,33 +70,101 @@ class PublishLinkedInPost implements ShouldBeUnique, ShouldQueue
 
     public function handle(LinkedInOAuthService $oauth, LinkedInMediaUploader $uploader, LinkedInPublisher $publisher, LinkedInEntitlements $entitlements): void
     {
-        $lock = Cache::lock('linkedin-publish-'.$this->postId, $this->timeout + 60);
+        $lock = Cache::lock(self::lockKey($this->postId), $this->timeout + 60);
         if (! $lock->get()) {
             $this->release(60);
 
             return;
         }
         try {
-            $this->run($oauth, $uploader, $publisher, $entitlements);
+            $delay = $this->process($oauth, $uploader, $publisher, $entitlements);
         } finally {
             $lock->release();
         }
+        if ($delay !== null) {
+            $this->release($delay);
+        }
     }
 
-    private function run(LinkedInOAuthService $oauth, LinkedInMediaUploader $uploader, LinkedInPublisher $publisher, LinkedInEntitlements $entitlements): void
+    /**
+     * Publish Now: does the work during the request, so the person sees LinkedIn's real answer at once.
+     * Video, large files and media that LinkedIn still processes continue in the background queue.
+     */
+    public static function runNow(int $postId): void
+    {
+        $post = LinkedInPost::with('media')->find($postId);
+        if (! $post || ! self::fitsInRequest($post)) {
+            static::dispatch($postId);
+
+            return;
+        }
+        $lock = Cache::lock(self::lockKey($postId), 180);
+        if (! $lock->get()) {
+            // Another run holds this post. A background copy takes over once it is free (a duplicate job is dropped as not unique).
+            static::dispatch($postId)->delay(now()->addMinute());
+
+            return;
+        }
+        @set_time_limit(180);
+        $job = new static($postId);
+        try {
+            $delay = app()->call([$job, 'process']);
+        } catch (\Throwable $e) {
+            report($e);
+            $delay = $job->recoverFromCrash($e);
+        } finally {
+            $lock->release();
+        }
+        if ($delay !== null) {
+            static::dispatch($postId)->delay(now()->addSeconds($delay));
+        }
+    }
+
+    public static function fitsInRequest(LinkedInPost $post): bool
+    {
+        return $post->media->where('kind', 'video')->isEmpty() && (int) $post->media->sum('size_bytes') <= self::INLINE_MAX_BYTES;
+    }
+
+    public static function lockKey(int $postId): string
+    {
+        return 'linkedin-publish-'.$postId;
+    }
+
+    /** An unexpected error during Publish Now: never leave the post stuck and never send it twice. */
+    private function recoverFromCrash(\Throwable $e): ?int
+    {
+        $post = LinkedInPost::find($this->postId);
+        if (! $post || ! in_array($post->status, ['queued', 'publishing'], true)) {
+            return null;
+        }
+        if ($post->post_request_sent_at) {
+            $this->uncertain($post, 'Publishing stopped after the post was sent. Check LinkedIn before publishing again.', null);
+
+            return null;
+        }
+        $post->update(['status' => 'queued', 'last_error' => 'Publishing was interrupted. Dhanode tries again in the background.']);
+
+        return 60;
+    }
+
+    /**
+     * One publishing step. Returns null when finished (published, failed or needs a check),
+     * or the number of seconds after which it should run again (media still processing, rate limit, outage).
+     */
+    public function process(LinkedInOAuthService $oauth, LinkedInMediaUploader $uploader, LinkedInPublisher $publisher, LinkedInEntitlements $entitlements): ?int
     {
         $post = LinkedInPost::find($this->postId);
         if (! $post || $post->linkedin_post_urn || ! in_array($post->status, ['queued', 'publishing'], true)) {
-            return;
+            return null;
         }
         // A previous run sent the create request and then stopped (crash, timeout): never send it again.
         if ($post->post_request_sent_at) {
             $this->uncertain($post, 'The last attempt stopped after sending the post to LinkedIn. Check LinkedIn before publishing again.', null);
 
-            return;
+            return null;
         }
         if ($post->status === 'queued' && ! LinkedInPost::whereKey($post->id)->where('status', 'queued')->update(['status' => 'publishing', 'publish_started_at' => now()])) {
-            return;
+            return null;
         }
         $post->refresh();
         $attempt = LinkedInPublishAttempt::create(['post_id' => $post->id, 'attempt' => $post->attempts + 1, 'outcome' => 'started', 'started_at' => now()]);
@@ -102,11 +179,10 @@ class PublishLinkedInPost implements ShouldBeUnique, ShouldQueue
             foreach ($post->media as $item) {
                 if ($uploader->prepare($item, $author, $connection->access_token) !== 'available') {
                     // Video and document processing can take minutes: wait without counting a failed attempt.
-                    $post->update(['status' => 'queued', 'last_error' => 'Waiting for LinkedIn to finish processing the media.']);
+                    $post->update(['status' => 'queued', 'last_error' => 'LinkedIn is processing the '.$item->kind.'. Dhanode publishes the post automatically when it is ready.']);
                     $attempt->update(['outcome' => 'waiting_media', 'finished_at' => now()]);
-                    $this->release(60);
 
-                    return;
+                    return 60;
                 }
                 $media[] = ['kind' => $item->kind, 'urn' => $item->linkedin_urn, 'title' => $item->original_name, 'alt' => $item->alt_text];
             }
@@ -114,13 +190,13 @@ class PublishLinkedInPost implements ShouldBeUnique, ShouldQueue
 
             // From here on LinkedIn may create the post even if we never hear back.
             if (! LinkedInPost::whereKey($post->id)->where('status', 'publishing')->whereNull('post_request_sent_at')->update(['post_request_sent_at' => now()])) {
-                return;
+                return null;
             }
             $result = $publisher->create($body, $connection->access_token);
             if (! $result['urn']) {
                 $this->uncertain($post, 'LinkedIn accepted the post but did not return its id. Open LinkedIn to confirm it.', $attempt, 201);
 
-                return;
+                return null;
             }
             $post->update(['status' => 'published', 'published_at' => now(), 'linkedin_post_urn' => $result['urn'], 'linkedin_post_url' => $result['url'],
                 'last_error' => null, 'error_code' => null]);
@@ -128,10 +204,12 @@ class PublishLinkedInPost implements ShouldBeUnique, ShouldQueue
             LinkedInAudit::record($post->business_id, null, 'post.published', 'linkedin_post', $post->public_id, ['urn' => $result['urn'], 'destination' => $post->destination?->public_id]);
             LinkedInNotifier::post($post, 'linkedin_post_result', 'LinkedIn post published', 'Published to '.$post->destination?->name.'.');
         } catch (LinkedInApiException $e) {
-            $this->handleApiError($post->fresh(), $attempt, $e);
+            return $this->handleApiError($post->fresh(), $attempt, $e);
         } catch (ValidationException $e) {
             $this->markFailed($post, $attempt, 'LINKEDIN_NOT_ALLOWED', collect($e->errors())->flatten()->first() ?: 'Publishing is not allowed.');
         }
+
+        return null;
     }
 
     /** Everything that must still be true at the moment of publishing, not only when it was scheduled. */
@@ -176,12 +254,12 @@ class PublishLinkedInPost implements ShouldBeUnique, ShouldQueue
         return $connection;
     }
 
-    private function handleApiError(LinkedInPost $post, LinkedInPublishAttempt $attempt, LinkedInApiException $e): void
+    private function handleApiError(LinkedInPost $post, LinkedInPublishAttempt $attempt, LinkedInApiException $e): ?int
     {
         if ($e->uncertain && $post->post_request_sent_at) {
             $this->uncertain($post, $e->getMessage(), $attempt, $e->status);
 
-            return;
+            return null;
         }
         if ($e->reconnect) {
             $connection = $post->destination?->connection;
@@ -195,14 +273,14 @@ class PublishLinkedInPost implements ShouldBeUnique, ShouldQueue
             $post->update(['status' => 'queued', 'post_request_sent_at' => null, 'error_code' => $e->errorCode, 'last_error' => $e->getMessage()]);
             $attempt->update(['outcome' => 'retry', 'http_status' => $e->status, 'error_code' => $e->errorCode, 'message' => $e->getMessage(), 'finished_at' => now()]);
             $delay = $e->retryAfter ? min(max($e->retryAfter, 60), 3600) : ($this->backoff()[$retries] ?? 3600);
-            $this->release($delay);
-
-            return;
+            return $delay;
         }
         if ($e->errorCode === 'LINKEDIN_MEDIA_FAILED' || $e->errorCode === 'LINKEDIN_MEDIA_TIMEOUT' || $e->errorCode === 'LINKEDIN_MEDIA_MISSING') {
             $post->update(['metadata' => array_merge($post->metadata ?? [], ['media_failure' => true])]);
         }
         $this->markFailed($post, $attempt, $e->errorCode, $e->getMessage(), $e->status);
+
+        return null;
     }
 
     private function uncertain(LinkedInPost $post, string $message, ?LinkedInPublishAttempt $attempt, ?int $status = null): void

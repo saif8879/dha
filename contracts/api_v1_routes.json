@@ -1402,6 +1402,14 @@
     },
     {
         "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts/{post}/media/{media}/file",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@mediaFile"
+    },
+    {
+        "methods": [
             "DELETE"
         ],
         "uri": "api/v1/businesses/{business}/linkedin/posts/{post}/media/{media}",

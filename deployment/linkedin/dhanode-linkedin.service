@@ -1,0 +1,19 @@
+[Unit]
+Description=Dhanode LinkedIn publishing worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/dhanode.com
+ExecStart=/usr/bin/php artisan queue:work --queue=linkedin --sleep=1 --timeout=900 --memory=512 --max-time=3600 --no-interaction
+Restart=always
+RestartSec=3
+TimeoutStopSec=960
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

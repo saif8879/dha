@@ -95,6 +95,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!ov.configured) setup.push(`<div class="alert alert-warning"><strong>Setup required.</strong> ${esc(ov.setup_message)}</div>`);
         else if (!ov.connections.length) setup.push(`<div class="alert alert-info d-flex flex-wrap gap-2 justify-content-between align-items-center"><span>Connect a LinkedIn profile to start publishing.</span>${can('manage') ? '<button class="btn btn-sm btn-linkedin" data-li-action="connect">Connect LinkedIn</button>' : '<span class="small">Ask a business admin to connect LinkedIn.</span>'}</div>`);
         if (ov.summary.verification_required) setup.push(`<div class="alert alert-warning">${ov.summary.verification_required} post(s) may already be on LinkedIn. <button class="btn btn-sm btn-link p-0 align-baseline" data-li-goto="failed">Check them</button> before trying again.</div>`);
+        if (ov.queue?.stuck) setup.push(`<div class="alert alert-danger"><strong>${ov.queue.stuck} post(s) have been waiting to publish for more than 5 minutes.</strong> The server's LinkedIn background worker is not running. Ask your platform administrator to check the scheduler and the <code>linkedin</code> queue worker. The posts are sent as soon as it runs.</div>`);
         if (ov.settings.automation_paused) setup.push('<div class="alert alert-secondary">Automation is paused. Scheduled posts are waiting. <button class="btn btn-sm btn-link p-0 align-baseline" data-li-goto="automation">Resume</button></div>');
         ov.connections.filter(c => ['expiring', 'expired', 'reconnect_required'].includes(c.token_state)).forEach(c => setup.push(`<div class="alert alert-warning">${esc(c.name)}: ${c.token_state === 'expiring' ? `LinkedIn access ends in ${esc(c.expires_in_days)} day(s).` : 'LinkedIn access has ended.'} Reconnect to keep scheduled posts going. ${c.connected_by_me && can('manage') ? `<button class="btn btn-sm btn-link p-0 align-baseline" data-li-action="connect">Reconnect</button>` : ''}</div>`));
         $('liSetup').innerHTML = setup.join('');
@@ -160,6 +161,25 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ---- composer ------------------------------------------------------------------------------
+    // What each post type takes. The server applies the same rules (LinkedInPostService::mediaProblem).
+    const TYPES = {
+        text: {media: null, help: 'Text only. Line breaks, emoji and #hashtags work.'},
+        article: {media: 'image', max: 1, title: 'Thumbnail image (optional)', help: 'LinkedIn does not read the page for you: give the link a title. A description and a thumbnail image are optional.'},
+        image: {media: 'image', max: 1, title: 'Photo', help: 'One photo with your text.'},
+        multi_image: {media: 'image', min: 2, max: 20, title: 'Photos', help: '2 to 20 photos, shown as a gallery.'},
+        video: {media: 'video', max: 1, title: 'Video', help: 'One MP4 video. LinkedIn processes it for a few minutes before the post appears.'},
+        document: {media: 'document', max: 1, title: 'Document', help: 'One PDF, Word or PowerPoint file. LinkedIn shows it as pages people can swipe through.'},
+    };
+    const FILES = () => ({
+        image: {ext: ['jpg', 'jpeg', 'png', 'gif'], max: (ov?.limits?.image_max_mb || 10) * 1048576, rule: `JPG, PNG or GIF, up to ${ov?.limits?.image_max_mb || 10} MB each.`},
+        video: {ext: ['mp4'], min: 75 * 1024, max: (ov?.limits?.video_max_mb || 500) * 1048576, rule: `MP4, 75 KB to ${ov?.limits?.video_max_mb || 500} MB, 3 seconds to 30 minutes.`},
+        document: {ext: ['pdf', 'doc', 'docx', 'ppt', 'pptx'], max: (ov?.limits?.document_max_mb || 100) * 1048576, rule: `PDF, DOC, DOCX, PPT or PPTX, up to ${ov?.limits?.document_max_mb || 100} MB and 300 pages.`},
+    });
+    const mb = bytes => bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0)} MB`;
+    const thumbs = new Map(); // media id -> small data: URL of a photo, made once from the chosen file or the stored copy
+    let dirty = false, uploading = false, publishing = false;
+    const backupKey = `li-compose-${root.dataset.business}`;
+
     function fillDestinations(current) {
         const sel = $('liDestination');
         if (!ov) return;
@@ -171,96 +191,328 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     function formData() {
         const type = $('liType').value;
-        const hasMedia = (editing?.media || []).length > 0;
-        const data = {title: $('liTitle').value.trim() || null, commentary: $('liCommentary').value, destination_id: $('liDestination').value || null, language: $('liLanguage').value};
-        if (!hasMedia) data.post_type = type === 'article' ? 'article' : 'text';
+        const data = {title: $('liTitle').value.trim() || null, commentary: $('liCommentary').value, destination_id: $('liDestination').value || null, language: $('liLanguage').value, post_type: type};
         if (type === 'article') Object.assign(data, {article_url: $('liArticleUrl').value.trim() || null, article_title: $('liArticleTitle').value.trim() || null, article_description: $('liArticleDescription').value.trim() || null, utm_tracking: $('liUtm').checked});
         return data;
     }
-    function setCompose(post) {
+    function composeStatus(extra = '') {
+        $('liComposeStatus').innerHTML = (editing ? `${badge(editing.status)}${editing.approved && editing.status !== 'published' ? ' <span class="badge text-bg-light border">Approved</span>' : ''}` : 'Not saved') + extra;
+    }
+    function setCompose(post, {keepResult = false} = {}) {
         editing = post;
         $('liPostId').value = post?.id || '';
-        $('liComposeTitle').textContent = post ? 'Edit LinkedIn post' : 'New LinkedIn post';
-        $('liComposeStatus').innerHTML = post ? `${badge(post.status)}${post.approved ? ' <span class="badge text-bg-light border">Approved</span>' : ''}` : 'Not saved';
+        $('liComposeTitle').textContent = !post ? 'New LinkedIn post' : post.status === 'published' ? 'Published LinkedIn post' : 'Edit LinkedIn post';
         $('liTitle').value = post?.title || '';
         $('liCommentary').value = post?.commentary || '';
         $('liLanguage').value = post?.language || 'English';
         $('liType').value = post?.post_type || 'text';
-        $('liType').disabled = (post?.media || []).length > 0;
         $('liArticleUrl').value = post?.article_url || ''; $('liArticleTitle').value = post?.article_title || ''; $('liArticleDescription').value = post?.article_description || '';
         $('liUtm').checked = post ? !!post.utm_tracking : !!ov?.settings?.utm_tracking;
         $('liComposeError').classList.add('d-none');
+        if (!keepResult) $('liComposeResult').innerHTML = '';
         fillDestinations(post?.destination);
-        renderMedia(); toggleArticle(); preview();
         const editable = !post || post.actions.edit;
-        $('liComposeForm').querySelectorAll('input,textarea,select,button').forEach(el => { if (!el.dataset.liAction || el.dataset.liAction !== 'compose-reset') el.disabled = !editable || !can('create'); });
-        $('liType').disabled = !editable || (post?.media || []).length > 0;
-        if (!editable) $('liComposeStatus').insertAdjacentHTML('beforeend', ' <span class="small text-muted">Read only in this state</span>');
+        $('liComposeForm').querySelectorAll('input,textarea,select,button').forEach(el => { if (el.dataset.liAction !== 'compose-reset') el.disabled = !editable || !can('create'); });
+        markClean();
+        if (!editable) composeStatus(' <span class="small text-muted">Read only in this state</span>');
+        updateTypeUI(); renderMedia(); preview(); showOutcome(post);
+        setPublishing(publishing);
     }
-    function toggleArticle() { $('liArticleFields').classList.toggle('d-none', $('liType').value !== 'article'); }
+    // Only the media part changes (after an upload or a removal); what the person is typing stays as it is.
+    function applyMedia(post) {
+        editing = {...post, title: editing?.title, commentary: editing?.commentary};
+        $('liPostId').value = post.id;
+        if (TYPES[post.post_type]) $('liType').value = post.post_type;
+        updateTypeUI(); renderMedia(); preview();
+        composeStatus(dirty ? ' <span class="small text-muted">Unsaved changes</span>' : '');
+    }
+    function showOutcome(post) {
+        if (!post) return;
+        const box = $('liComposeResult'), error = $('liComposeError');
+        if (post.status === 'published') {
+            const url = linkedinUrl(post.linkedin_post_url);
+            box.innerHTML = `<div class="alert alert-success d-flex flex-wrap gap-2 align-items-center justify-content-between mb-0"><span><i class="bi bi-check-circle-fill"></i> Published on LinkedIn${post.published_at ? ' on ' + esc(fmt(post.published_at)) : ''}.</span><span class="d-flex flex-wrap gap-2">${url ? `<a class="btn btn-sm btn-success" href="${esc(url)}" target="_blank" rel="noopener noreferrer">View on LinkedIn <i class="bi bi-box-arrow-up-right"></i></a>` : ''}<button type="button" class="btn btn-sm btn-outline-success" data-li-action="compose-reset">Write another post</button></span></div>`;
+        } else if (post.status === 'failed' && post.last_error) {
+            // What the person can do next depends on why LinkedIn refused it.
+            const reconnect = ['LINKEDIN_TOKEN_INVALID', 'LINKEDIN_TOKEN_EXPIRED', 'LINKEDIN_REFRESH_FAILED', 'LINKEDIN_NOT_CONNECTED', 'LINKEDIN_SCOPE_MISSING', 'LINKEDIN_NO_TOKEN'].includes(post.error_code);
+            const admin = ['LINKEDIN_VERSION', 'LINKEDIN_PAGES_DISABLED'].includes(post.error_code);
+            const owner = ov?.connections.find(c => (c.destinations || []).some(d => d.id === post.destination?.id));
+            const next = reconnect ? ((owner ? owner.connected_by_me : true) && can('manage') ? 'Reconnect LinkedIn, then press Publish now again. <button type="button" class="btn btn-sm btn-danger ms-1" data-li-action="connect">Reconnect LinkedIn</button>' : 'Ask the person who connected this LinkedIn account to reconnect it, then press Publish now again.')
+                : admin ? 'This needs your platform administrator; the post itself is fine.'
+                : 'Change the post if needed, then press Publish now again.';
+            error.innerHTML = `<strong>Not published.</strong> ${esc(post.last_error)}<div class="small mt-2">${next}</div>`;
+            error.classList.remove('d-none');
+        } else if (post.status === 'verification_required') {
+            box.innerHTML = `<div class="alert alert-warning mb-0"><i class="bi bi-exclamation-triangle"></i> ${esc(post.last_error || 'LinkedIn did not confirm the post.')} <button type="button" class="btn btn-sm btn-link p-0 align-baseline" data-li-action="verify" data-id="${esc(post.id)}">I checked LinkedIn</button></div>`;
+        } else if (['queued', 'publishing'].includes(post.status)) {
+            box.innerHTML = `<div class="alert alert-info d-flex gap-2 align-items-start mb-0"><span class="spinner-border spinner-border-sm mt-1 flex-none" aria-hidden="true"></span><span>${esc(post.last_error || 'Sending to LinkedIn…')} You can leave this page: the result appears under Published or Needs attention.</span></div>`;
+        }
+    }
+
+    // Unsaved work: marked, kept in this browser until saved, and the page asks before it is lost.
+    function markDirty() {
+        if (!dirty) { dirty = true; composeStatus(' <span class="small text-muted">Unsaved changes</span>'); }
+        clearTimeout(markDirty.timer); markDirty.timer = setTimeout(backup, 600);
+    }
+    // Opening or saving a post marks the editor clean; the browser copy is removed only once the text is saved or discarded.
+    function markClean() { dirty = false; clearTimeout(markDirty.timer); composeStatus(); }
+    function forgetBackup() { try { localStorage.removeItem(backupKey); } catch { /* storage blocked */ } }
+    function backup() { if (dirty) try { localStorage.setItem(backupKey, JSON.stringify({id: editing?.id || null, at: Date.now(), ...formData()})); } catch { /* storage full or blocked */ } }
+    function savedBackup() { try { return JSON.parse(localStorage.getItem(backupKey) || 'null'); } catch { return null; } }
+    function offerRestore() {
+        const saved = savedBackup();
+        if (!saved || !(saved.commentary || '').trim()) return;
+        if (Date.now() - saved.at > 7 * 864e5) { try { localStorage.removeItem(backupKey); } catch { /* ignore */ } return; }
+        $('liComposeResult').innerHTML = `<div class="alert alert-info d-flex flex-wrap gap-2 align-items-center justify-content-between mb-0"><span><i class="bi bi-clock-history"></i> You have unsaved post text from ${esc(fmt(new Date(saved.at).toISOString()))}.</span><span class="d-flex gap-2"><button type="button" class="btn btn-sm btn-primary" data-li-action="restore">Restore it</button><button type="button" class="btn btn-sm btn-outline-secondary" data-li-action="discard-backup">Discard</button></span></div>`;
+    }
+    async function restoreBackup() {
+        const saved = savedBackup();
+        if (!saved) return;
+        let post = null;
+        if (saved.id) post = await api(`/posts/${saved.id}`).then(r => r.data, () => null);
+        if (post && !post.actions.edit) { post = null; toast('That post can no longer be changed, so the text goes into a new post.', 'info'); }
+        composeKey = null; setCompose(post);
+        $('liTitle').value = saved.title || ''; $('liCommentary').value = saved.commentary || ''; $('liLanguage').value = saved.language || 'English';
+        if (saved.destination_id && [...$('liDestination').options].some(o => o.value === saved.destination_id && !o.disabled)) $('liDestination').value = saved.destination_id;
+        if (TYPES[saved.post_type] && ![...$('liType').options].find(o => o.value === saved.post_type)?.disabled) $('liType').value = saved.post_type;
+        $('liArticleUrl').value = saved.article_url || ''; $('liArticleTitle').value = saved.article_title || ''; $('liArticleDescription').value = saved.article_description || '';
+        updateTypeUI(); preview(); markDirty(); show('compose');
+    }
+    // Opening another post or starting a new one first asks before unsaved changes are dropped.
+    function leaveCompose(next) {
+        if (!dirty) return next();
+        confirmAction('Discard unsaved changes?', 'You changed the post in the editor and did not save it.', async () => { markClean(); forgetBackup(); await next(); }, 'Discard changes', true);
+    }
+
+    function updateTypeUI() {
+        const type = $('liType').value, rules = TYPES[type] || TYPES.text;
+        $('liTypeHelp').textContent = rules.help;
+        $('liArticleFields').classList.toggle('d-none', type !== 'article');
+        $('liMediaBox').classList.toggle('d-none', !rules.media);
+        if (!rules.media) return;
+        const files = FILES()[rules.media], count = (editing?.media || []).length;
+        $('liMediaTitle').textContent = rules.title;
+        $('liMediaRules').textContent = files.rule + (rules.min ? ` Add ${rules.min} to ${rules.max} photos (${count} added).` : '');
+        const input = $('liFile');
+        input.accept = files.ext.map(e => '.' + e).join(',');
+        input.multiple = type === 'multi_image';
+        $('liFileLabel').textContent = type === 'multi_image' ? 'Choose photos' : rules.media === 'image' ? (count ? 'Choose another photo' : 'Choose a photo') : rules.media === 'video' ? 'Choose an MP4 video' : 'Choose a document';
+        $('liAltWrap').classList.toggle('d-none', rules.media !== 'image');
+        $('liUploadBtn').textContent = rules.max === 1 && count ? 'Replace' : 'Upload';
+    }
+    // Types that cannot hold the attached files cannot be chosen until the files are removed.
+    function syncTypeOptions() {
+        const kinds = (editing?.media || []).map(m => m.kind);
+        [...$('liType').options].forEach(o => {
+            const rules = TYPES[o.value];
+            o.disabled = kinds.length > 0 && (!rules.media || kinds.some(k => k !== rules.media) || kinds.length > rules.max);
+        });
+    }
+    // The site's security policy allows data: images but not blob: URLs, so a photo is shown as a small JPEG data URL.
+    async function thumbnailOf(blob) {
+        const bitmap = await createImageBitmap(blob);
+        const scale = Math.min(1, 640 / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const g = canvas.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height);
+        g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        bitmap.close?.();
+        return canvas.toDataURL('image/jpeg', 0.82);
+    }
+    function thumbHtml(m) {
+        const url = thumbs.get(m.id);
+        if (m.kind === 'image') return url ? `<img src="${esc(url)}" alt="${esc(m.alt_text || '')}">` : '<i class="bi bi-image" aria-hidden="true"></i>';
+        if (m.kind === 'video') return '<i class="bi bi-camera-video" aria-hidden="true"></i>';
+        return `<i class="bi bi-${/\.pdf$/i.test(m.name || '') ? 'file-earmark-pdf' : /\.pptx?$/i.test(m.name || '') ? 'file-earmark-slides' : 'file-earmark-word'}" aria-hidden="true"></i>`;
+    }
     function renderMedia() {
-        const media = editing?.media || [];
-        const icon = {image: 'image', video: 'camera-video', document: 'file-earmark-pdf'};
-        $('liMediaList').innerHTML = media.map(m => `<div class="border rounded p-2 small d-flex gap-2 align-items-center"><i class="bi bi-${icon[m.kind]}"></i><span class="text-truncate" style="max-width:180px" title="${esc(m.name)}">${esc(m.name)}</span><span class="text-muted">${(m.size_bytes / 1048576).toFixed(1)} MB</span>${m.upload_status && m.upload_status !== 'pending' ? `<span class="badge text-bg-light border">${esc(m.upload_status)}</span>` : ''}${m.error ? `<span class="text-danger" title="${esc(m.error)}"><i class="bi bi-exclamation-circle"></i></span>` : ''}${editing.actions.edit ? `<button type="button" class="btn btn-sm btn-link text-danger p-0" data-li-action="remove-media" data-id="${esc(m.id)}" aria-label="Remove ${esc(m.name)}"><i class="bi bi-x-lg"></i></button>` : ''}</div>`).join('');
+        const media = editing?.media || [], canEdit = !!editing?.actions?.edit && can('create') && !publishing;
+        const state = {uploading: ['light border', 'Sending to LinkedIn'], processing: ['light border', 'LinkedIn is processing'], available: ['light border', 'Ready on LinkedIn'], failed: ['danger', 'LinkedIn could not use it']};
+        $('liMediaList').innerHTML = media.map(m => `<div class="li-media-item"><div class="li-thumb" data-thumb="${esc(m.id)}">${thumbHtml(m)}</div>
+            <div class="li-meta"><span class="li-name" title="${esc(m.name)}">${esc(m.name || m.kind)}</span><span class="text-muted">${mb(m.size_bytes)}${m.alt_text ? ' · has alt text' : ''}</span>
+            ${state[m.upload_status] ? `<span class="badge text-bg-${state[m.upload_status][0]} d-block mt-1 text-truncate">${state[m.upload_status][1]}</span>` : ''}
+            ${m.error ? `<span class="text-danger d-block small">${esc(m.error)}</span>` : ''}
+            ${canEdit ? `<button type="button" class="btn btn-sm btn-link text-danger p-0 mt-1" data-li-action="remove-media" data-id="${esc(m.id)}" aria-label="Remove ${esc(m.name)}"><i class="bi bi-trash" aria-hidden="true"></i> Remove</button>` : ''}</div></div>`).join('');
+        syncTypeOptions();
+        loadThumbs(media);
     }
+    // Stored photos are fetched once through the API (the browser sends the session; nothing is public).
+    async function loadThumbs(media) {
+        for (const m of media.filter(x => x.kind === 'image' && !thumbs.has(x.id))) {
+            thumbs.set(m.id, null);
+            try {
+                const blob = await api(`/posts/${editing.id}/media/${m.id}/file`, {raw: true});
+                thumbs.set(m.id, await thumbnailOf(blob));
+                const el = root.querySelector(`[data-thumb="${CSS.escape(m.id)}"]`);
+                if (el) el.innerHTML = thumbHtml(m);
+                preview();
+            } catch { thumbs.delete(m.id); }
+        }
+    }
+    function forgetThumb(id) { thumbs.delete(id); }
     function formatText(text) {
         return esc(text).replace(/(^|[\s(])#([\p{L}\p{M}\p{N}_]+)/gu, '$1<span class="li-tag">#$2</span>');
     }
     function preview() {
-        const text = $('liCommentary').value;
+        const text = $('liCommentary').value, max = ov?.limits?.commentary_max || 3000;
         const count = [...text].length;
-        $('liCount').textContent = `${count} / ${ov?.limits?.commentary_max || 3000}`;
-        $('liCount').classList.toggle('text-danger', count > (ov?.limits?.commentary_max || 3000));
+        $('liCount').textContent = `${count.toLocaleString('en-IN')} / ${max.toLocaleString('en-IN')}`;
+        $('liCount').className = `text-nowrap ${count > max ? 'text-danger fw-semibold' : count > max * 0.9 ? 'text-warning-emphasis fw-semibold' : ''}`;
         const dest = ov?.destinations.find(d => d.id === $('liDestination').value) || editing?.destination;
         const long = count > 210;
         const shown = long ? [...text].slice(0, 210).join('').trimEnd() : text;
-        const media = editing?.media || [];
-        let content = '';
+        const type = $('liType').value, media = editing?.media || [];
         const images = media.filter(m => m.kind === 'image');
-        if (images.length) content = `<div class="li-media-grid mt-2">${images.slice(0, 4).map((m, i) => `<div class="li-media-tile"><span><i class="bi bi-image fs-4 d-block"></i>${esc(m.alt_text || m.name)}${i === 3 && images.length > 4 ? `<br>+${images.length - 4} more` : ''}</span></div>`).join('')}</div>`;
-        const video = media.find(m => m.kind === 'video'); if (video) content = `<div class="li-media-tile mt-2" style="aspect-ratio:16/9"><span><i class="bi bi-play-circle fs-1 d-block"></i>${esc(video.name)}</span></div>`;
-        const doc = media.find(m => m.kind === 'document'); if (doc) content = `<div class="li-media-tile mt-2" style="aspect-ratio:3/2"><span><i class="bi bi-file-earmark-richtext fs-1 d-block"></i>${esc(doc.name)}</span></div>`;
-        if (!media.length && $('liType').value === 'article' && $('liArticleUrl').value) {
+        let content = '';
+        if (type === 'article') {
             let host = ''; try { host = new URL($('liArticleUrl').value).host; } catch { host = ''; }
-            content = `<div class="border rounded mt-2 p-2"><strong class="d-block">${esc($('liArticleTitle').value || $('liArticleUrl').value)}</strong><span class="small text-muted">${esc(host)}</span></div>`;
+            const thumb = images[0] && thumbs.get(images[0].id);
+            if ($('liArticleUrl').value) content = `<div class="li-link mt-2">${thumb ? `<img src="${esc(thumb)}" alt="">` : ''}<div class="p-2 bg-body-tertiary"><strong class="d-block">${esc($('liArticleTitle').value || $('liArticleUrl').value)}</strong><span class="small text-muted">${esc(host)}</span></div></div>`;
+        } else if (images.length) {
+            const shownImages = images.slice(0, 4);
+            content = `<div class="li-media-grid mt-2 ${images.length === 1 ? 'li-one' : ''}">${shownImages.map((m, i) => { const url = thumbs.get(m.id); return `<div>${url ? `<img src="${esc(url)}" alt="${esc(m.alt_text || '')}">` : `<span class="li-media-tile h-100"><i class="bi bi-image fs-4"></i></span>`}${i === 3 && images.length > 4 ? `<span class="li-media-more">+${images.length - 4}</span>` : ''}</div>`; }).join('')}</div>`;
+        } else if (media.some(m => m.kind === 'video')) {
+            const v = media.find(m => m.kind === 'video');
+            content = `<div class="li-media-tile mt-2" style="aspect-ratio:16/9"><span><i class="bi bi-play-circle fs-1 d-block"></i>${esc(v.name)}<span class="d-block text-muted">${mb(v.size_bytes)}</span></span></div>`;
+        } else if (media.some(m => m.kind === 'document')) {
+            const d = media.find(m => m.kind === 'document');
+            content = `<div class="li-doc mt-2"><div class="li-doc-page"><i class="bi bi-${/\.pdf$/i.test(d.name || '') ? 'file-earmark-pdf' : 'file-earmark-richtext'}"></i></div><div class="p-2 small"><strong>${esc(d.name)}</strong></div></div>`;
+        } else if (TYPES[type]?.media) {
+            content = `<div class="li-media-tile mt-2 text-muted">${type === 'video' ? 'Your video appears here.' : type === 'document' ? 'Your document appears here.' : 'Your photos appear here.'}</div>`;
         }
-        $('liPreview').innerHTML = `<div class="card-body"><div class="d-flex gap-2 align-items-center mb-2">${avatar(dest?.logo_url, dest?.name || 'You', 40)}<div><strong class="d-block">${esc(dest?.name || 'Choose who posts')}</strong><span class="small text-muted">${dest ? (dest.type === 'organization' ? 'Company page' : 'Personal profile') : ''} · <i class="bi bi-globe2"></i> Anyone</span></div></div>
+        $('liPreview').innerHTML = `<div class="card-body"><div class="d-flex gap-2 align-items-center mb-2">${avatar(dest?.logo_url, dest?.name || 'You', 40)}<div><strong class="d-block">${esc(dest?.name || 'Choose who posts')}</strong><span class="small text-muted">${dest ? (dest.type === 'organization' ? 'Company page' : 'Personal profile') + ' · ' : ''}<i class="bi bi-globe2"></i> Anyone</span></div></div>
             <div class="li-text" id="liPreviewText">${text ? formatText(shown) : '<span class="text-muted">Your post text appears here.</span>'}${long ? '<button type="button" class="btn btn-link btn-sm p-0 li-more" data-li-action="see-more">…see more</button>' : ''}</div>${content}
             <div class="d-flex justify-content-around border-top mt-3 pt-2 small text-muted" aria-hidden="true"><span><i class="bi bi-hand-thumbs-up"></i> Like</span><span><i class="bi bi-chat-text"></i> Comment</span><span><i class="bi bi-repeat"></i> Repost</span><span><i class="bi bi-send"></i> Send</span></div></div>`;
     }
     async function saveDraft() {
-        const error = $('liComposeError'); error.classList.add('d-none');
+        $('liComposeError').classList.add('d-none');
         const data = formData();
         const result = editing ? await api(`/posts/${editing.id}`, {method: 'PUT', body: data}) : await api('/posts', {method: 'POST', body: {...data, idempotency_key: composeKey ||= uuid()}});
-        setCompose(result.data);
+        forgetBackup();
+        setCompose(result.data, {keepResult: true});
         return result;
     }
+    // Uploads and publishing work on the saved post: unsaved changes are saved first.
     async function ensureSaved() {
-        const r = await saveDraft();
-        return r.data;
+        if (editing && !dirty) return editing;
+        return (await saveDraft()).data;
+    }
+
+    // ---- media upload --------------------------------------------------------------------------
+    /** Checks the chosen files against the post type before anything is sent. Returns true when it replaces the one file. */
+    function checkFiles(files) {
+        const type = $('liType').value, rules = TYPES[type];
+        if (!rules.media) throw new Error('Choose Photo, Several photos, Video, Document or Link as the post type first.');
+        if (!files.length) throw new Error(type === 'multi_image' ? 'Choose the photos first.' : 'Choose a file first.');
+        const allowed = FILES()[rules.media], have = (editing?.media || []).length, replacing = rules.max === 1 && have === 1;
+        if (replacing && files.length > 1) throw new Error('Choose one file.');
+        if (!replacing && have + files.length > rules.max) throw new Error(`A post can have at most ${rules.max} photos. You can add ${Math.max(0, rules.max - have)} more.`);
+        for (const file of files) {
+            const ext = (file.name.split('.').pop() || '').toLowerCase();
+            if (!allowed.ext.includes(ext)) throw new Error(`"${file.name}" cannot be used here. ${allowed.rule}`);
+            if (file.size > allowed.max || (allowed.min && file.size < allowed.min)) throw new Error(`"${file.name}" is ${mb(file.size)}. ${allowed.rule}`);
+        }
+        return replacing;
+    }
+    function progress(label, pct) {
+        const box = $('liUploadProgress');
+        box.classList.toggle('d-none', pct === null);
+        if (pct === null) return;
+        $('liUploadLabel').textContent = label; $('liUploadPct').textContent = `${pct}%`;
+        box.querySelector('.progress').setAttribute('aria-valuenow', pct);
+        box.querySelector('.progress-bar').style.width = `${pct}%`;
     }
     // XMLHttpRequest instead of fetch, so the upload can show its progress.
-    async function uploadFile() {
-        const file = $('liFile').files[0];
-        if (!file) throw new Error('Choose a file first.');
-        const post = await ensureSaved();
-        const form = new FormData(); form.append('file', file); if ($('liAlt').value.trim()) form.append('alt_text', $('liAlt').value.trim());
+    function sendFile(postId, file, alt, index, total) {
         return new Promise((resolve, reject) => {
+            const form = new FormData(); form.append('file', file); if (alt) form.append('alt_text', alt);
             const xhr = new XMLHttpRequest();
-            const bar = $('liUploadProgress');
-            xhr.open('POST', `${base}/posts/${post.id}/media`); xhr.withCredentials = true;
+            xhr.open('POST', `${base}/posts/${postId}/media`); xhr.withCredentials = true;
             Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
-            bar.classList.remove('d-none'); bar.firstElementChild.style.width = '0%';
-            xhr.upload.onprogress = e => { if (e.lengthComputable) { const pct = Math.round(e.loaded * 100 / e.total); bar.firstElementChild.style.width = pct + '%'; bar.setAttribute('aria-valuenow', pct); } };
+            const label = total > 1 ? `Uploading ${file.name} (${index + 1} of ${total})` : `Uploading ${file.name}`;
+            progress(label, Math.round(index * 100 / total));
+            xhr.upload.onprogress = e => { if (e.lengthComputable) progress(label, Math.round((index + e.loaded / e.total) * 100 / total)); };
             xhr.onload = () => {
-                bar.classList.add('d-none');
                 let result = {}; try { result = JSON.parse(xhr.responseText); } catch { result = {}; }
-                if (xhr.status >= 200 && xhr.status < 300 && result.success !== false) { $('liFile').value = ''; $('liAlt').value = ''; setCompose(result.data.post); resolve('File added.'); }
-                else reject(new Error(Object.values(result.error?.fields || result.errors || {}).flat().join(' ') || result.message || `Upload failed (${xhr.status})`));
+                if (xhr.status >= 200 && xhr.status < 300 && result.success !== false) resolve(result.data);
+                else reject(new Error(Object.values(result.error?.fields || result.errors || {}).flat().join(' ') || result.message || `Upload of "${file.name}" failed (${xhr.status}).`));
             };
-            xhr.onerror = () => { bar.classList.add('d-none'); reject(new Error('Upload failed. Check your connection and try again.')); };
+            xhr.onerror = () => reject(new Error('Upload failed. Check your connection and try again.'));
             xhr.send(form);
         });
+    }
+    async function uploadFiles(fileList) {
+        const files = [...fileList];
+        const replacing = checkFiles(files);
+        const alt = files.length === 1 ? $('liAlt').value.trim() : '';
+        uploading = true; $('liFile').disabled = true; $('liUploadBtn').disabled = true;
+        try {
+            let post = await ensureSaved();
+            if (replacing) {
+                const old = post.media[0];
+                post = (await api(`/posts/${post.id}/media/${old.id}`, {method: 'DELETE'})).data;
+                forgetThumb(old.id); applyMedia(post);
+            }
+            for (let i = 0; i < files.length; i++) {
+                const before = new Set(post.media.map(m => m.id));
+                const data = await sendFile(post.id, files[i], alt, i, files.length);
+                post = data.post;
+                const added = post.media.find(m => !before.has(m.id));
+                if (added?.kind === 'image') try { thumbs.set(added.id, await thumbnailOf(files[i])); } catch { /* shown as an icon */ }
+                applyMedia(post);
+            }
+            $('liFile').value = ''; $('liAlt').value = '';
+            return files.length > 1 ? `${files.length} photos added.` : replacing ? 'File replaced.' : 'File added.';
+        } finally {
+            uploading = false; progress('', null);
+            const editable = !editing || editing.actions.edit;
+            $('liFile').disabled = !editable || !can('create'); $('liUploadBtn').disabled = !editable || !can('create');
+        }
+    }
+
+    // ---- publishing ----------------------------------------------------------------------------
+    function setPublishing(on) {
+        publishing = on;
+        ['liPublishBtn', 'liSaveDraft'].forEach(id => { if (on) $(id).disabled = true; });
+        root.querySelectorAll('[data-li-action="compose-schedule"],[data-li-action="compose-queue"]').forEach(b => { if (on) b.disabled = true; });
+        $('liPublishBtn').innerHTML = on ? '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Publishing…' : 'Publish now';
+        if (!on) {
+            const editable = (!editing || editing.actions.edit) && can('create');
+            ['liPublishBtn', 'liSaveDraft'].forEach(id => { $(id).disabled = !editable; });
+            root.querySelectorAll('[data-li-action="compose-schedule"],[data-li-action="compose-queue"]').forEach(b => { b.disabled = !editable; });
+        }
+    }
+    function publishDialog(post) {
+        const slow = post.media.some(m => ['video', 'document'].includes(m.kind)) || post.media.reduce((sum, m) => sum + m.size_bytes, 0) > 25 * 1048576;
+        const files = post.media.length ? ` with ${post.media.length === 1 ? 'one file' : post.media.length + ' files'}` : '';
+        confirmAction('Publish to LinkedIn now?', `This posts publicly on LinkedIn as <strong>${esc(destLabel(post.destination))}</strong>${files}. It cannot be undone from Dhanode; you can delete it on LinkedIn.${slow ? '<br><span class="small text-muted">LinkedIn first processes videos and documents. Dhanode publishes the post as soon as LinkedIn is ready, usually within a few minutes.</span>' : ''}`, async () => {
+            if (editing?.id === post.id) setPublishing(true);
+            try {
+                const r = await api(`/posts/${post.id}/publish`, {method: 'POST', body: {confirm: true}});
+                afterPublish(r.data, r.message);
+            } finally {
+                if (editing?.id === post.id || !editing) setPublishing(false);
+            }
+        }, 'Publish now');
+    }
+    // Shows LinkedIn's real answer: published only when LinkedIn returned the post id.
+    function afterPublish(post, message) {
+        if (editing?.id === post.id) setCompose(post, {keepResult: true});
+        if (post.status === 'published') toast('Published on LinkedIn.');
+        else if (post.status === 'failed') toast(message || `Not published: ${post.last_error || 'LinkedIn refused the post.'}`, 'danger');
+        else if (post.status === 'verification_required') toast('LinkedIn did not confirm the post. Check LinkedIn before trying again.', 'warning');
+        else { toast(message || 'Sending to LinkedIn…', 'info'); watch(post.id); }
+        refreshLists();
+        loadOverview().catch(() => {});
+    }
+    async function watch(id, tries = 0) {
+        let post;
+        try { post = (await api(`/posts/${id}`)).data; } catch (error) { return fail(error); }
+        if (editing?.id === id && !dirty) setCompose(post, {keepResult: true});
+        if (['published', 'failed', 'verification_required'].includes(post.status)) return afterPublish(post);
+        if (tries >= 60) { toast('Still waiting for LinkedIn. The result will appear under Published or Needs attention.', 'info'); return refreshAll(); }
+        setTimeout(() => watch(id, tries + 1), post.last_error?.includes('processing') ? 10000 : 3000);
     }
     function scheduleDialog(post, after) {
         const tz = post.timezone || ov.settings.timezone;
@@ -281,24 +533,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const {data, message} = await api(`/posts/${post.id}/queue`, {method: 'POST', body: {schedule_id: form.get('schedule_id')}});
             toast(message); if (editing?.id === data.id) setCompose(data); refreshLists();
         }, 'Approve and add');
-    }
-    function publishDialog(post) {
-        confirmAction('Publish to LinkedIn now?', `This posts publicly on LinkedIn as <strong>${esc(destLabel(post.destination))}</strong>. It cannot be undone from Dhanode; you can delete it on LinkedIn.`, async () => {
-            const {data} = await api(`/posts/${post.id}/publish`, {method: 'POST', body: {confirm: true}});
-            toast('Sent for publishing. The result appears here when LinkedIn answers.', 'info');
-            watch(data?.id || post.id);
-        }, 'Publish now');
-    }
-    // Shows the real outcome: success only once LinkedIn returned the post id.
-    async function watch(id, tries = 0) {
-        let post;
-        try { post = (await api(`/posts/${id}`)).data; } catch (error) { return fail(error); }
-        if (editing?.id === id) setCompose(post);
-        if (post.status === 'published') { toast('Published on LinkedIn.'); return refreshAll(); }
-        if (post.status === 'failed') { toast(`Not published: ${post.last_error || 'LinkedIn refused the post.'}`, 'danger'); return refreshAll(); }
-        if (post.status === 'verification_required') { toast('LinkedIn did not confirm the post. Check LinkedIn before trying again.', 'warning'); return refreshAll(); }
-        if (tries >= 20) { toast('Still publishing in the background. The result will appear in Published or Needs attention.', 'info'); return refreshAll(); }
-        setTimeout(() => watch(id, tries + 1), post.last_error?.includes('processing') ? 6000 : 3000);
     }
 
     // ---- lists ---------------------------------------------------------------------------------
@@ -369,7 +603,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     async function postAction(type, id) {
         if (type === 'details') return details(id);
-        if (type === 'edit') { const p = (await api(`/posts/${id}`)).data; setCompose(p); composeKey = null; return show('compose'); }
+        if (type === 'edit') return leaveCompose(async () => { const p = (await api(`/posts/${id}`)).data; composeKey = null; setCompose(p); show('compose'); });
         const p = (await api(`/posts/${id}`)).data;
         if (type === 'publish') return publishDialog(p);
         if (type === 'schedule') return scheduleDialog(p);
@@ -378,7 +612,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (type === 'duplicate') { const r = await api(`/posts/${id}/duplicate`, {method: 'POST', body: {}}); toast(r.message); return refreshAll(); }
         if (type === 'cancel') return confirmAction('Cancel this scheduled post?', 'It will not be published. You can schedule it again later.', async () => { const r = await api(`/posts/${id}/cancel`, {method: 'POST', body: {}}); toast(r.message); refreshAll(); }, 'Cancel post', true);
         if (type === 'delete') return confirmAction('Delete this post?', 'The draft and its uploaded files are deleted from Dhanode. This cannot be undone.', async () => { const r = await api(`/posts/${id}`, {method: 'DELETE'}); toast(r.message); if (editing?.id === id) setCompose(null); refreshAll(); }, 'Delete', true);
-        if (type === 'retry') return confirmAction('Try publishing again?', `Dhanode will send this post to LinkedIn again as <strong>${esc(destLabel(p.destination))}</strong>.`, async () => { await api(`/posts/${id}/retry`, {method: 'POST', body: {}}); toast('Trying again.', 'info'); watch(id); }, 'Retry');
+        if (type === 'retry') return confirmAction('Try publishing again?', `Dhanode will send this post to LinkedIn again as <strong>${esc(destLabel(p.destination))}</strong>.`, async () => { const r = await api(`/posts/${id}/retry`, {method: 'POST', body: {}}); afterPublish(r.data, r.message); }, 'Retry');
         if (type === 'verify') return open('Is this post on LinkedIn?', `<p>Dhanode sent this post but LinkedIn did not confirm it. Open ${esc(destLabel(p.destination))} on LinkedIn and look for it, then tell us what you found. This prevents a duplicate post.</p>
             <div class="form-check"><input class="form-check-input" type="radio" name="outcome" id="li-v1" value="published" required><label class="form-check-label" for="li-v1">It is on LinkedIn</label></div>
             <div class="ms-4 mb-2"><label class="form-label small" for="li-vurl">Post link (optional)</label><input class="form-control form-control-sm" type="url" id="li-vurl" name="url" placeholder="https://www.linkedin.com/feed/update/..."></div>
@@ -552,11 +786,17 @@ document.addEventListener('DOMContentLoaded', () => {
             case 'connect': return connect();
             case 'check': { const r = await api(`/accounts/${id}/check`, {method: 'POST', body: {}}); toast(r.message, r.data?.status === 'connected' ? 'success' : 'warning'); return refreshAll(); }
             case 'disconnect': return confirmAction(`Disconnect ${esc(el.dataset.name)}?`, 'Dhanode deletes its saved LinkedIn access for this account, cancels its scheduled posts and pauses its recurring schedules. Published posts stay on LinkedIn.', async () => { const r = await api(`/accounts/${id}/disconnect`, {method: 'POST', body: {}}); toast(r.message); refreshAll(); }, 'Disconnect', true);
-            case 'new-post': composeKey = null; setCompose(null); return show('compose');
-            case 'compose-reset': composeKey = null; pendingDate = null; return setCompose(null);
-            case 'upload': { const msg = await uploadFile(); return toast(msg); }
-            case 'remove-media': { const r = await api(`/posts/${editing.id}/media/${id}`, {method: 'DELETE'}); setCompose(r.data); return toast(r.message); }
-            case 'compose-publish': { const p = await ensureSaved(); return publishDialog(p); }
+            case 'new-post': return leaveCompose(() => { composeKey = null; setCompose(null); show('compose'); });
+            case 'compose-reset': return leaveCompose(() => { composeKey = null; pendingDate = null; setCompose(null); });
+            case 'restore': return restoreBackup();
+            case 'discard-backup': forgetBackup(); $('liComposeResult').innerHTML = ''; return;
+            case 'upload': { if (uploading) return; const msg = await uploadFiles($('liFile').files); return toast(msg); }
+            case 'remove-media': {
+                if (uploading || publishing) return;
+                const r = await api(`/posts/${editing.id}/media/${id}`, {method: 'DELETE'}); forgetThumb(id); applyMedia(r.data);
+                return toast(TYPES[$('liType').value]?.media && !r.data.media.length ? 'File removed. Choose another file, or change the post type.' : r.message);
+            }
+            case 'compose-publish': { if (publishing || uploading) return; const p = await ensureSaved(); return publishDialog(p); }
             case 'compose-schedule': { const p = await ensureSaved(); return scheduleDialog(p); }
             case 'compose-queue': { const p = await ensureSaved(); schedules = (await api('/schedules')).data; return queueDialog(p); }
             case 'see-more': $('liPreviewText').innerHTML = formatText($('liCommentary').value); return;
@@ -567,7 +807,7 @@ document.addEventListener('DOMContentLoaded', () => {
             case 'cal-next': calMonth.setMonth(calMonth.getMonth() + 1); return loadCalendar();
             case 'cal-today': calMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1); return loadCalendar();
             case 'cal-view': calView = id; root.querySelectorAll('[data-li-action="cal-view"]').forEach(b => b.classList.toggle('active', b.dataset.id === id)); return loadCalendar();
-            case 'cal-add': pendingDate = id; composeKey = null; setCompose(null); toast(`Write the post, then press Schedule. The date ${id} is filled in.`, 'info'); return show('compose');
+            case 'cal-add': return leaveCompose(() => { pendingDate = id; composeKey = null; setCompose(null); toast(`Write the post, then press Schedule. The date ${id} is filled in.`, 'info'); show('compose'); });
             case 'export': {
                 const blob = await api(`/analytics/export?${analyticsQuery()}`, {raw: true});
                 const a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = 'linkedin-report.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -582,7 +822,7 @@ document.addEventListener('DOMContentLoaded', () => {
             case 'schedule-cancel': return confirmAction('Delete this schedule?', 'Posts waiting in its queue go back to drafts. Nothing is deleted from LinkedIn.', async () => { const r = await api(`/schedules/${id}/cancel`, {method: 'POST', body: {}}); toast(r.message); loadAutomation(); refreshLists(); }, 'Delete schedule', true);
             case 'ai-use': case 'ai-save': {
                 const text = $(`li-ai-${id}`).value, title = JSON.parse($('liAiResults').dataset.titles || '[]')[Number(id)] || null;
-                if (type === 'ai-use') { composeKey = null; setCompose(null); $('liCommentary').value = text; $('liTitle').value = title || ''; $('liLanguage').value = $('liAiLanguage').value || 'English'; preview(); return show('compose'); }
+                if (type === 'ai-use') return leaveCompose(() => { composeKey = null; setCompose(null); $('liCommentary').value = text; $('liTitle').value = title || ''; $('liLanguage').value = $('liAiLanguage').value || 'English'; preview(); markDirty(); show('compose'); });
                 await api('/posts', {method: 'POST', body: {title, commentary: text, language: $('liAiLanguage').value, destination_id: ov.destinations.length === 1 ? ov.destinations[0].id : null, idempotency_key: uuid()}});
                 toast('Saved as a draft. Approve it before scheduling.'); el.disabled = true; el.textContent = 'Saved'; return refreshAll();
             }
@@ -631,13 +871,30 @@ document.addEventListener('DOMContentLoaded', () => {
         form.addEventListener('submit', e => { e.preventDefault(); loadList(form.dataset.list, 1).catch(fail); });
         form.addEventListener('reset', () => setTimeout(() => loadList(form.dataset.list, 1).catch(fail), 0));
     });
-    ['input', 'change'].forEach(ev => $('liComposeForm').addEventListener(ev, e => { if (e.target.id === 'liType') toggleArticle(); if (e.target.id !== 'liFile') { preview(); if (editing) $('liComposeStatus').innerHTML = `${badge(editing.status)} <span class="small text-muted">Unsaved changes</span>`; } }));
+    ['input', 'change'].forEach(ev => $('liComposeForm').addEventListener(ev, e => {
+        if (['liFile', 'liAlt'].includes(e.target.id)) return;
+        if (e.target.id === 'liType') updateTypeUI();
+        preview(); markDirty();
+    }));
+    // Files dropped on the upload box go through the same checks as chosen files.
+    const drop = $('liDrop');
+    ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); if (!$('liFile').disabled) drop.classList.add('li-over'); }));
+    ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove('li-over')));
+    drop.addEventListener('drop', e => {
+        e.preventDefault();
+        if ($('liFile').disabled || uploading || !e.dataTransfer?.files?.length) return;
+        $('liComposeError').classList.add('d-none');
+        uploadFiles(e.dataTransfer.files).then(msg => toast(msg)).catch(error => { $('liComposeError').textContent = error.message; $('liComposeError').classList.remove('d-none'); });
+    });
+    // Leaving the page with unsaved text or a running upload asks first (the text is also kept in this browser).
+    window.addEventListener('beforeunload', e => { if (dirty || uploading) { backup(); e.preventDefault(); e.returnValue = ''; } });
     $('liComposeForm').addEventListener('submit', async e => {
         e.preventDefault();
+        if (publishing || uploading || $('liSaveDraft').disabled) return;
         $('liSaveDraft').disabled = true;
         try { const r = await saveDraft(); toast(r.message || 'Draft saved.'); refreshAll(); }
         catch (error) { $('liComposeError').textContent = error.message; $('liComposeError').classList.remove('d-none'); }
-        finally { $('liSaveDraft').disabled = false; }
+        finally { $('liSaveDraft').disabled = publishing || !((!editing || editing.actions.edit) && can('create')); }
     });
     $('liAiMode').addEventListener('change', aiFields);
     $('liAiForm').addEventListener('submit', async e => {
@@ -666,6 +923,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (status === 'connected') setTimeout(() => show('accounts'), 0);
     }
     const hash = window.location.hash.replace('#', '');
-    refreshAll().then(() => { setCompose(null); if (hash && $(`li-tab-${hash}`)) show(hash); })
+    refreshAll().then(() => { setCompose(null); offerRestore(); if (hash && $(`li-tab-${hash}`)) show(hash); })
         .catch(error => { $('liStats').innerHTML = `<div class="col-12"><div class="alert alert-danger">LinkedIn could not be loaded: ${esc(error.message)}. Press Refresh to try again.</div></div>`; $('liStats').setAttribute('aria-busy', 'false'); });
 });

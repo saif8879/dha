@@ -81,3 +81,15 @@ Schedule::command('privacy:prune-exports')->dailyAt('03:45')->withoutOverlapping
 Schedule::command('linkedin:dispatch')->everyMinute()->withoutOverlapping(10);
 Schedule::command('linkedin:check-tokens')->dailyAt('09:00')->withoutOverlapping(60);
 Schedule::command('linkedin:sync-analytics')->everySixHours()->when(fn (): bool => (bool) config('linkedin.analytics_enabled'))->withoutOverlapping(60);
+// LinkedIn jobs use their own "linkedin" queue (video uploads, media processing waits, scheduled posts).
+// Without a dedicated worker, the scheduler starts a short worker while that queue has work, as for AI generation.
+Schedule::command('queue:work --queue=linkedin --sleep=1 --stop-when-empty-for=22 --max-time=55 --timeout=900 --memory=512')
+    ->name('work-linkedin-queue')
+    ->everyMinute()
+    ->when(function (): bool {
+        $driver = config('queue.connections.'.config('queue.default').'.driver');
+
+        return in_array($driver, ['database', 'redis'], true) && Queue::size('linkedin') > 0;
+    })
+    ->withoutOverlapping(20)
+    ->runInBackground();

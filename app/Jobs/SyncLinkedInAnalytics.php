@@ -18,7 +18,10 @@ class SyncLinkedInAnalytics implements ShouldBeUnique, ShouldQueue
 
     public int $uniqueFor = 900;
 
-    public function __construct(public int $businessId) {}
+    public function __construct(public int $businessId)
+    {
+        $this->onQueue(PublishLinkedInPost::QUEUE);
+    }
 
     public function uniqueId(): string
     {

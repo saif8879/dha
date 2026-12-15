@@ -4,6 +4,7 @@ import 'package:dhanode_app/core/network/api_client.dart';
 import 'package:dhanode_app/core/tenant/tenant_notifier.dart';
 import 'package:dhanode_app/core/theme/app_theme.dart';
 import 'package:dhanode_app/features/linkedin/presentation/linkedin_screen.dart';
+import 'package:dhanode_app/features/linkedin/presentation/linkedin_shared.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -267,6 +268,18 @@ void main() {
     expect(server.requests.any((r) => r.path.endsWith('/posts/p-failed/retry')), isTrue);
     expect(find.text('Published on LinkedIn.'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  test('publish result messages repeat what the server knows and never claim success early', () {
+    expect(liResultMessage({'status': 'published'}), 'Published on LinkedIn.');
+    expect(liResultMessage({'status': 'failed', 'last_error': 'LinkedIn said: "Not enough permissions" (HTTP 403)'}),
+        'Not published: LinkedIn said: "Not enough permissions" (HTTP 403)');
+    // A video LinkedIn is still processing: say so instead of a generic "still sending".
+    final video = liResultMessage({'status': 'queued', 'last_error': 'LinkedIn is processing the video. Dhanode publishes the post automatically when it is ready.'});
+    expect(video, startsWith('LinkedIn is processing the video.'));
+    expect(video, isNot(contains('Published')));
+    expect(liResultMessage({'status': 'queued'}), 'Still sending. Pull to refresh in a minute to see the result.');
+    expect(liResultMessage({'status': 'verification_required'}), contains('Check LinkedIn before trying again'));
   });
 
   testWidgets('calendar, AI writer and analytics tabs render on a small phone', (tester) async {
