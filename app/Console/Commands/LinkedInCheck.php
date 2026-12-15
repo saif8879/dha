@@ -33,6 +33,9 @@ final class LinkedInCheck extends Command
         $this->line('Redirect URL   '.$redirect);
         $this->line('Scopes asked   '.implode(' ', $oauth->requestedScopes()));
         $this->line('Company pages  '.(config('linkedin.organization_enabled') ? 'on' : 'off').' · Analytics '.(config('linkedin.analytics_enabled') ? 'on' : 'off'));
+        $waiting = rescue(fn () => \Illuminate\Support\Facades\Queue::size(\App\Jobs\PublishLinkedInPost::QUEUE), null, false);
+        $stuck = \App\Models\LinkedInPost::whereIn('status', ['queued', 'publishing'])->where('updated_at', '<', now()->subMinutes(5))->count();
+        $this->line('Queue "linkedin" '.($waiting === null ? 'size unknown' : $waiting.' job(s) waiting').' · posts waiting over 5 min: '.$stuck);
 
         return in_array(false, array_slice($checks, 0, 6, true), true) ? self::FAILURE : self::SUCCESS;
     }

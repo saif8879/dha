@@ -35,7 +35,11 @@ class LinkedInWebTest extends TestCase
         config(['linkedin.enabled' => false, 'linkedin.client_secret' => 'never-show-this-linkedin-secret']);
         $this->actingAs($this->owner());
         $this->get('/admin/linkedin')->assertOk()->assertSee('linkedin-workspace.js')->assertSee('LinkedIn Automation')
-            ->assertSee('Create Post')->assertSee('Needs attention')->assertDontSee('never-show-this-linkedin-secret');
+            ->assertSee('Create Post')->assertSee('Needs attention')->assertDontSee('never-show-this-linkedin-secret')
+            // Every post type can be chosen; the file picker follows the chosen type.
+            ->assertSee('<option value="image">Photo</option>', false)->assertSee('<option value="multi_image">', false)
+            ->assertSee('<option value="video">Video</option>', false)->assertSee('<option value="document">', false)
+            ->assertDontSee('(add media)')->assertSee('id="liDrop"', false)->assertSee('id="liComposeResult"', false);
         $this->get('/admin/leads/lead-list')->assertOk()->assertSee('/admin/linkedin', false)->assertSee('Setup required');
         $this->get('/automation/linkedin')->assertRedirect('/admin/linkedin');
         $this->get('/admin/integrations-system/connect-integration')->assertOk()->assertSee('Publish and schedule posts on your LinkedIn');

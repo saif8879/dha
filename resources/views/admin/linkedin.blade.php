@@ -60,14 +60,14 @@
                             <div class="row g-3">
                                 <div class="col-md-7"><label class="form-label" for="liDestination">Post as</label><select class="form-select" id="liDestination" name="destination_id"></select><div class="form-text" id="liDestinationHelp"></div></div>
                                 <div class="col-md-5"><label class="form-label" for="liType">Post type</label><select class="form-select" id="liType" name="post_type">
-                                    <option value="text">Text</option><option value="article">Link / article</option><option value="image" disabled>Image (add media)</option>
-                                    <option value="multi_image" disabled>Several images (add media)</option><option value="video" disabled>Video (add media)</option><option value="document" disabled>Document (add media)</option>
-                                </select></div>
+                                    <option value="text">Text</option><option value="article">Link / article</option><option value="image">Photo</option>
+                                    <option value="multi_image">Several photos (2–20)</option><option value="video">Video</option><option value="document">Document (PDF, Word, PowerPoint)</option>
+                                </select><div class="form-text" id="liTypeHelp"></div></div>
                                 <div class="col-12"><label class="form-label" for="liTitle">Internal title <span class="text-muted small">(only you see this)</span></label><input class="form-control" id="liTitle" name="title" maxlength="150"></div>
                                 <div class="col-12">
                                     <label class="form-label" for="liCommentary">Post text</label>
                                     <textarea class="form-control" id="liCommentary" name="commentary" rows="9" maxlength="3000" placeholder="Write your post. Line breaks, emoji, #hashtags, Hindi and English all work."></textarea>
-                                    <div class="d-flex justify-content-between form-text"><span>Hashtags become LinkedIn hashtags. Mentions of people are not supported.</span><span id="liCount">0 / 3000</span></div>
+                                    <div class="d-flex justify-content-between gap-3 form-text"><span>Hashtags become LinkedIn hashtags. LinkedIn shows "…see more" after about 210 characters. Mentions of people are not supported.</span><span id="liCount" class="text-nowrap" aria-live="polite">0 / 3000</span></div>
                                 </div>
                                 <div class="col-12 d-none" id="liArticleFields"><div class="row g-3">
                                     <div class="col-12"><label class="form-label" for="liArticleUrl">Link (https)</label><input class="form-control" type="url" id="liArticleUrl" name="article_url" maxlength="2000" placeholder="https://"></div>
@@ -77,17 +77,26 @@
                                 </div></div>
                                 <div class="col-md-4"><label class="form-label" for="liLanguage">Language</label><select class="form-select" id="liLanguage" name="language"><option>English</option><option>Hindi</option><option>Hinglish</option></select></div>
                             </div>
-                            <hr>
-                            <h3 class="h6">Media</h3>
-                            <p class="small text-muted mb-2" id="liMediaRules">Images: JPG, PNG or GIF up to 10 MB (up to 20 images). Video: one MP4, 75 KB to 500 MB. Document: one PDF, DOC, DOCX, PPT or PPTX up to 100 MB. Save the draft first, then add media.</p>
-                            <div class="row g-2 align-items-end mb-2">
-                                <div class="col-md-6"><label class="form-label small" for="liFile">File</label><input class="form-control" type="file" id="liFile" accept=".jpg,.jpeg,.png,.gif,.mp4,.pdf,.doc,.docx,.ppt,.pptx"></div>
-                                <div class="col-md-4"><label class="form-label small" for="liAlt">Image description (alt text)</label><input class="form-control" id="liAlt" maxlength="300"></div>
-                                <div class="col-md-2 d-grid"><button type="button" class="btn btn-outline-primary" data-li-action="upload">Add</button></div>
+                            <div id="liMediaBox" class="d-none">
+                                <hr>
+                                <h3 class="h6" id="liMediaTitle">Photos</h3>
+                                <p class="small text-muted mb-2" id="liMediaRules"></p>
+                                <div class="li-drop rounded border border-2 p-3 mb-2" id="liDrop">
+                                    <div class="row g-2 align-items-end">
+                                        <div class="col-md-6"><label class="form-label small" for="liFile" id="liFileLabel">Choose files</label><input class="form-control" type="file" id="liFile"></div>
+                                        <div class="col-md-4" id="liAltWrap"><label class="form-label small" for="liAlt">Image description (alt text)</label><input class="form-control" id="liAlt" maxlength="300" placeholder="What the photo shows"></div>
+                                        <div class="col-md-2 d-grid"><button type="button" class="btn btn-outline-primary" data-li-action="upload" id="liUploadBtn">Upload</button></div>
+                                    </div>
+                                    <p class="small text-muted mb-0 mt-2 d-none d-md-block"><i class="bi bi-cloud-arrow-up"></i> You can also drop files here.</p>
+                                </div>
+                                <div class="mb-2 d-none" id="liUploadProgress">
+                                    <div class="d-flex justify-content-between small mb-1"><span id="liUploadLabel">Uploading…</span><span id="liUploadPct">0%</span></div>
+                                    <div class="progress" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-bar progress-bar-striped progress-bar-animated" style="width:0%"></div></div>
+                                </div>
+                                <div id="liMediaList" class="li-media-list"></div>
                             </div>
-                            <div class="progress d-none mb-2" id="liUploadProgress" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:0%"></div></div>
-                            <div id="liMediaList" class="d-flex flex-wrap gap-2"></div>
                             <div id="liComposeError" class="alert alert-danger mt-3 d-none" role="alert"></div>
+                            <div id="liComposeResult" class="mt-3" aria-live="polite"></div>
                         </div>
                         <div class="card-footer d-flex flex-wrap gap-2 justify-content-between">
                             <div class="d-flex flex-wrap gap-2">
@@ -97,7 +106,7 @@
                             <div class="d-flex flex-wrap gap-2">
                                 <button type="button" class="btn btn-outline-primary" data-li-action="compose-queue">Add to recurring queue</button>
                                 <button type="button" class="btn btn-outline-primary" data-li-action="compose-schedule">Schedule</button>
-                                <button type="button" class="btn btn-linkedin" data-li-action="compose-publish">Publish now</button>
+                                <button type="button" class="btn btn-linkedin" data-li-action="compose-publish" id="liPublishBtn">Publish now</button>
                             </div>
                         </div>
                     </form>
@@ -228,8 +237,26 @@
     .li-preview .li-text { white-space:pre-wrap; word-break:break-word; }
     .li-preview .li-tag { color:#0a66c2; font-weight:600; }
     .li-preview .li-more { color: var(--dn-text-muted, #6b7280); }
-    .li-media-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:4px; }
+    .li-media-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px; margin:0 -1rem; }
+    .li-media-grid.li-one { grid-template-columns:1fr; }
+    .li-media-grid > div { position:relative; aspect-ratio: 1 / 1; overflow:hidden; background:rgba(10,102,194,.08); }
+    .li-media-grid.li-one > div { aspect-ratio:auto; max-height:420px; }
+    .li-media-grid img { width:100%; height:100%; object-fit:cover; display:block; }
+    .li-media-grid.li-one img { object-fit:contain; max-height:420px; }
+    .li-media-more { position:absolute; inset:0; background:rgba(0,0,0,.55); color:#fff; display:flex; align-items:center; justify-content:center; font-size:1.5rem; font-weight:600; }
     .li-media-tile { aspect-ratio: 4 / 3; background:rgba(10,102,194,.08); display:flex; align-items:center; justify-content:center; text-align:center; font-size:.8rem; padding:.5rem; border-radius:4px; }
+    .li-doc { border:1px solid var(--bs-border-color); border-radius:6px; margin:0 -1rem; overflow:hidden; }
+    .li-doc-page { aspect-ratio: 4 / 3; display:flex; align-items:center; justify-content:center; background:var(--bs-tertiary-bg); font-size:2.5rem; color:#b42318; }
+    .li-link { border:1px solid var(--bs-border-color); border-radius:6px; margin:0 -1rem; overflow:hidden; }
+    .li-link img { width:100%; aspect-ratio:1.91/1; object-fit:cover; display:block; }
+    .li-drop { border-style:dashed !important; transition:background-color .15s, border-color .15s; }
+    .li-drop.li-over { background:rgba(10,102,194,.06); border-color:#0a66c2 !important; }
+    .li-media-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:.5rem; }
+    .li-media-item { border:1px solid var(--bs-border-color); border-radius:.5rem; overflow:hidden; font-size:.8rem; background:var(--bs-body-bg); }
+    .li-media-item .li-thumb { aspect-ratio: 4 / 3; background:rgba(10,102,194,.08); display:flex; align-items:center; justify-content:center; color:#0a66c2; font-size:1.75rem; }
+    .li-media-item .li-thumb img { width:100%; height:100%; object-fit:cover; }
+    .li-media-item .li-meta { padding:.4rem .5rem; }
+    .li-media-item .li-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .li-cal { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); border:1px solid var(--bs-border-color); border-radius:.5rem; overflow:hidden; }
     .li-cal > div { border-right:1px solid var(--bs-border-color); border-bottom:1px solid var(--bs-border-color); min-height:110px; padding:.35rem; font-size:.8rem; }
     .li-cal .li-cal-head { min-height:auto; font-weight:600; text-align:center; background:var(--bs-tertiary-bg); }
@@ -244,4 +271,4 @@
     @media (max-width: 767.98px) { .li-cal { grid-template-columns:1fr; } .li-cal .li-cal-head, .li-cal .li-cal-out.li-cal-empty { display:none; } .li-cal > div { min-height:auto; } }
 </style>
 @endpush
-@push('scripts')<script defer src="{{ asset('admin/assets/js/linkedin-workspace.js') }}?v=1"></script>@endpush
+@push('scripts')<script defer src="{{ asset('admin/assets/js/linkedin-workspace.js') }}?v=2"></script>@endpush

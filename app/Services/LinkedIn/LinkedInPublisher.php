@@ -75,7 +75,7 @@ class LinkedInPublisher
     /** @return array{urn: ?string, url: ?string} */
     public function create(array $body, string $token): array
     {
-        $response = $this->client->send(fn () => $this->client->rest($token)->post($this->client->url('/rest/posts'), $body), creates: true);
+        $response = $this->client->send(fn () => $this->client->rest($token)->post($this->client->url('/rest/posts'), $body), creates: true, action: 'the post');
         $urn = $response->header('x-restli-id') ?: $response->header('X-RestLi-Id') ?: null;
         if ($urn && ! preg_match('/^urn:li:(share|ugcPost):[A-Za-z0-9_-]+$/', $urn)) {
             $urn = null;

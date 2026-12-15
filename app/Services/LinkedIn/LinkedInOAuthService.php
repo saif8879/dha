@@ -66,7 +66,7 @@ class LinkedInOAuthService
         $response = $this->client->send(fn () => Http::asForm()->acceptJson()->timeout(20)->post(rtrim((string) config('linkedin.oauth_base'), '/').'/accessToken', [
             'grant_type' => 'authorization_code', 'code' => $code, 'redirect_uri' => config('linkedin.redirect_uri'),
             'client_id' => config('linkedin.client_id'), 'client_secret' => config('linkedin.client_secret'),
-        ]));
+        ]), action: 'signing in with LinkedIn');
         $token = $response->json();
         if (empty($token['access_token'])) {
             throw new LinkedInApiException('LinkedIn did not return an access token. Connect again.', 'LINKEDIN_NO_TOKEN');
@@ -78,7 +78,7 @@ class LinkedInOAuthService
     /** @return array{sub: string, name?: string, picture?: string, email?: string} */
     public function userInfo(string $accessToken): array
     {
-        $info = $this->client->send(fn () => Http::withToken($accessToken)->acceptJson()->timeout(20)->get($this->client->url('/v2/userinfo')))->json();
+        $info = $this->client->send(fn () => Http::withToken($accessToken)->acceptJson()->timeout(20)->get($this->client->url('/v2/userinfo')), action: 'reading the LinkedIn profile')->json();
         if (empty($info['sub']) || ! is_string($info['sub'])) {
             throw new LinkedInApiException('LinkedIn did not share the profile. Allow profile access and connect again.', 'LINKEDIN_NO_PROFILE');
         }
@@ -126,7 +126,7 @@ class LinkedInOAuthService
 
             return;
         }
-        $acls = $this->client->send(fn () => $this->client->rest($connection->access_token)->get($this->client->url('/rest/organizationAcls'), ['q' => 'roleAssignee', 'state' => 'APPROVED']))->json('elements', []);
+        $acls = $this->client->send(fn () => $this->client->rest($connection->access_token)->get($this->client->url('/rest/organizationAcls'), ['q' => 'roleAssignee', 'state' => 'APPROVED']), action: 'listing company pages')->json('elements', []);
         $seen = [];
         foreach (array_slice($acls, 0, 50) as $acl) {
             $urn = $acl['organization'] ?? $acl['organizationTarget'] ?? null;
@@ -164,7 +164,7 @@ class LinkedInOAuthService
             $token = $this->client->send(fn () => Http::asForm()->acceptJson()->timeout(20)->post(rtrim((string) config('linkedin.oauth_base'), '/').'/accessToken', [
                 'grant_type' => 'refresh_token', 'refresh_token' => $connection->refresh_token,
                 'client_id' => config('linkedin.client_id'), 'client_secret' => config('linkedin.client_secret'),
-            ]))->json();
+            ]), action: 'renewing the LinkedIn sign-in')->json();
         } catch (LinkedInApiException $e) {
             if (! $e->retryable) {
                 $this->markReconnect($connection, 'LinkedIn did not renew the sign-in. Reconnect the account.');
@@ -187,7 +187,7 @@ class LinkedInOAuthService
     {
         $result = $this->client->send(fn () => Http::asForm()->acceptJson()->timeout(20)->post(rtrim((string) config('linkedin.oauth_base'), '/').'/introspectToken', [
             'client_id' => config('linkedin.client_id'), 'client_secret' => config('linkedin.client_secret'), 'token' => $connection->access_token,
-        ]))->json();
+        ]), action: 'checking the LinkedIn connection')->json();
         $active = (bool) ($result['active'] ?? false);
         $scopes = array_values(array_filter(preg_split('/[\s,]+/', (string) ($result['scope'] ?? '')) ?: [])) ?: ($connection->scopes ?? []);
         $values = ['last_checked_at' => now(), 'scopes' => $scopes];

@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -203,7 +204,7 @@ class LinkedInIntegrationTest extends TestCase
         $c = $this->connection($user, $business);
         $post = $this->draft($base, $c);
         $this->fakeLinkedIn();
-        $this->postJson($base.'/posts/'.$post['id'].'/publish', ['confirm' => true])->assertStatus(202);
+        $this->postJson($base.'/posts/'.$post['id'].'/publish', ['confirm' => true])->assertOk()->assertJsonPath('data.status', 'published')->assertJsonPath('message', 'Published on LinkedIn.');
         $fresh = LinkedInPost::firstOrFail();
         $this->assertSame('published', $fresh->status);
         $this->assertSame('urn:li:share:7000000000000000001', $fresh->linkedin_post_urn);
@@ -222,14 +223,14 @@ class LinkedInIntegrationTest extends TestCase
         $post = $this->draft($base, $c);
         $this->post($base.'/posts/'.$post['id'].'/media', ['file' => UploadedFile::fake()->image('one.png', 400, 300), 'alt_text' => 'Our shop'], ['Accept' => 'application/json'])->assertCreated();
         $this->post($base.'/posts/'.$post['id'].'/media', ['file' => UploadedFile::fake()->image('two.jpg', 400, 300)], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('data.post.post_type', 'multi_image');
-        $this->postJson($base.'/posts/'.$post['id'].'/publish', ['confirm' => true])->assertStatus(202);
+        $this->postJson($base.'/posts/'.$post['id'].'/publish', ['confirm' => true])->assertOk();
         Http::assertSent(fn ($r) => str_ends_with($r->url(), '/rest/posts') && count($r['content']['multiImage']['images'] ?? []) === 2 && $r['content']['multiImage']['images'][0]['altText'] === 'Our shop');
         $this->assertSame('published', LinkedInPost::where('public_id', $post['id'])->value('status'));
 
         // A file whose stored bytes are empty is refused before anything is sent to LinkedIn.
         $empty = $this->draft($base, $c, ['commentary' => 'Broken video']);
         $this->post($base.'/posts/'.$empty['id'].'/media', ['file' => UploadedFile::fake()->create('broken.mp4', 100, 'video/mp4')], ['Accept' => 'application/json'])->assertCreated();
-        $this->postJson($base.'/posts/'.$empty['id'].'/publish', ['confirm' => true])->assertStatus(202);
+        $this->postJson($base.'/posts/'.$empty['id'].'/publish', ['confirm' => true])->assertOk();
         $this->assertSame(['failed', 'LINKEDIN_MEDIA_MISSING'], array_values(LinkedInPost::where('public_id', $empty['id'])->first(['status', 'error_code'])->toArray()));
         Http::assertNotSent(fn ($r) => str_contains($r->url(), '/rest/videos'));
 
@@ -237,7 +238,7 @@ class LinkedInIntegrationTest extends TestCase
         $mp4 = "\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom".str_repeat("\x00", 102400 - 24);
         $video = $this->draft($base, $c, ['commentary' => 'Video post']);
         $this->post($base.'/posts/'.$video['id'].'/media', ['file' => UploadedFile::fake()->createWithContent('clip.mp4', $mp4)], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('data.post.post_type', 'video');
-        $this->postJson($base.'/posts/'.$video['id'].'/publish', ['confirm' => true])->assertStatus(202);
+        $this->postJson($base.'/posts/'.$video['id'].'/publish', ['confirm' => true])->assertOk();
         Http::assertSent(fn ($r) => str_contains($r->url(), 'initializeUpload') && str_contains($r->url(), 'videos') && $r['initializeUploadRequest']['fileSizeBytes'] === 102400);
         Http::assertSent(fn ($r) => $r->url() === 'https://www.linkedin.com/dms-uploads/v1/p1' && $r->method() === 'PUT' && strlen($r->body()) === 50000);
         Http::assertSent(fn ($r) => $r->url() === 'https://www.linkedin.com/dms-uploads/v1/p2' && $r->method() === 'PUT' && strlen($r->body()) === 52400);
@@ -247,7 +248,7 @@ class LinkedInIntegrationTest extends TestCase
         // Document (PDF).
         $doc = $this->draft($base, $c, ['commentary' => 'Our brochure']);
         $this->post($base.'/posts/'.$doc['id'].'/media', ['file' => UploadedFile::fake()->createWithContent('brochure.pdf', "%PDF-1.4\n".str_repeat('0', 4000)."\n%%EOF")], ['Accept' => 'application/json'])->assertCreated();
-        $this->postJson($base.'/posts/'.$doc['id'].'/publish', ['confirm' => true])->assertStatus(202);
+        $this->postJson($base.'/posts/'.$doc['id'].'/publish', ['confirm' => true])->assertOk();
         Http::assertSent(fn ($r) => str_ends_with($r->url(), '/rest/posts') && ($r['content']['media']['id'] ?? null) === 'urn:li:document:D1' && $r['content']['media']['title'] === 'brochure.pdf');
         $this->assertSame(3, LinkedInPost::where('status', 'published')->count());
     }
@@ -269,7 +270,7 @@ class LinkedInIntegrationTest extends TestCase
         [$user, $business, $base] = $this->tenant();
         $post = $this->draft($base, $this->connection($user, $business), ['post_type' => 'article', 'article_url' => 'https://example.com/offer?ref=1', 'article_title' => 'Our offer']);
         $this->fakeLinkedIn();
-        $this->postJson($base.'/posts/'.$post['id'].'/publish', ['confirm' => true])->assertStatus(202);
+        $this->postJson($base.'/posts/'.$post['id'].'/publish', ['confirm' => true])->assertOk();
         Http::assertSent(fn ($r) => str_ends_with($r->url(), '/rest/posts') && str_starts_with($r['content']['article']['source'], 'https://example.com/offer?ref=1&utm_source=linkedin&utm_medium=social&utm_campaign=') && $r['content']['article']['title'] === 'Our offer');
         $this->postJson($base.'/posts', ['commentary' => 'x', 'post_type' => 'article', 'article_url' => 'http://127.0.0.1/admin'])->assertStatus(422);
     }
@@ -280,7 +281,7 @@ class LinkedInIntegrationTest extends TestCase
         $post = $this->draft($base, $this->connection($user, $business));
         $sends = 0;
         $this->fakeLinkedIn(['https://api.linkedin.com/rest/posts' => function () use (&$sends) { $sends++; throw new ConnectionException('timed out'); }]);
-        $this->postJson($base.'/posts/'.$post['id'].'/publish', ['confirm' => true])->assertStatus(202);
+        $this->postJson($base.'/posts/'.$post['id'].'/publish', ['confirm' => true])->assertOk()->assertJsonPath('data.status', 'verification_required');
         $fresh = LinkedInPost::firstOrFail();
         $this->assertSame('verification_required', $fresh->status);
         $this->assertNotNull($fresh->post_request_sent_at);
@@ -325,7 +326,7 @@ class LinkedInIntegrationTest extends TestCase
         // The first queued run was released for a later retry, so its uniqueness lock is still held; a real
         // worker would run it again. Here the job was driven by hand, so let the lock go before the person retries.
         Cache::lock(\Illuminate\Bus\UniqueLock::getKey(new PublishLinkedInPost($id)))->forceRelease();
-        $this->postJson($base.'/posts/'.$post['id'].'/retry')->assertStatus(202);
+        $this->postJson($base.'/posts/'.$post['id'].'/retry')->assertOk()->assertJsonPath('data.status', 'published');
         $this->assertSame('published', LinkedInPost::find($id)->status);
     }
 
@@ -591,5 +592,319 @@ class LinkedInIntegrationTest extends TestCase
     {
         app(LinkedInScheduler::class)->run();
         $this->assertNotNull(Cache::get(LinkedInScheduler::HEARTBEAT_KEY));
+    }
+
+    // ---- Publish Now: every post type, real LinkedIn answers, no queue worker needed --------------
+
+    /** Uploads a file to a draft the way the composer does and returns the post data from the answer. */
+    private function attach(string $base, string $postId, UploadedFile $file, array $extra = []): array
+    {
+        return $this->post($base.'/posts/'.$postId.'/media', ['file' => $file] + $extra, ['Accept' => 'application/json'])->assertCreated()->json('data.post');
+    }
+
+    private function runQueuedJob(int $postId): void
+    {
+        app()->call([new PublishLinkedInPost($postId), 'handle']);
+    }
+
+    private function postsSent(): int
+    {
+        return Http::recorded(fn ($r) => $r->url() === 'https://api.linkedin.com/rest/posts')->count();
+    }
+
+    public function test_publish_now_publishes_text_link_photo_photos_and_document_without_a_queue_worker(): void
+    {
+        Queue::fake(); // nothing below may depend on a background worker
+        [$user, $business, $base] = $this->tenant();
+        $c = $this->connection($user, $business);
+        $this->fakeLinkedIn();
+        $publish = fn (array $post) => $this->postJson($base.'/posts/'.$post['id'].'/publish', ['confirm' => true])
+            ->assertOk()->assertJsonPath('data.status', 'published')->assertJsonPath('message', 'Published on LinkedIn.')
+            ->assertJsonPath('data.linkedin_post_url', 'https://www.linkedin.com/feed/update/urn:li:share:7000000000000000001/');
+
+        // Text with line breaks, emoji, Hindi and a hashtag.
+        $publish($this->draft($base, $c));
+        Http::assertSent(fn ($r) => $r->url() === 'https://api.linkedin.com/rest/posts' && ! isset($r['content']) && str_contains($r['commentary'], '{hashtag|\\#|Growth}'));
+
+        // Link with a thumbnail image chosen in Dhanode (LinkedIn does not read the page for API posts).
+        $link = $this->draft($base, $c, ['post_type' => 'article', 'article_url' => 'https://example.com/launch', 'article_title' => 'Launch day', 'article_description' => 'What is new']);
+        $this->assertSame('article', $this->attach($base, $link['id'], UploadedFile::fake()->image('cover.jpg', 1200, 627))['post_type']);
+        $publish($link);
+        Http::assertSent(fn ($r) => $r->url() === 'https://api.linkedin.com/rest/posts' && ($r['content']['article']['thumbnail'] ?? null) === 'urn:li:image:C1'
+            && $r['content']['article']['title'] === 'Launch day' && $r['content']['article']['description'] === 'What is new');
+
+        // One photo, chosen as "Photo" before the file was added.
+        $photo = $this->draft($base, $c, ['post_type' => 'image']);
+        $this->assertSame('image', $this->getJson($base.'/posts/'.$photo['id'])->json('data.post_type'));
+        $this->attach($base, $photo['id'], UploadedFile::fake()->image('shop.png', 800, 600), ['alt_text' => 'Our shop front']);
+        $publish($photo);
+        Http::assertSent(fn ($r) => $r->url() === 'https://api.linkedin.com/rest/posts' && ($r['content']['media']['id'] ?? null) === 'urn:li:image:C1' && $r['content']['media']['altText'] === 'Our shop front');
+
+        // Three photos, chosen as "Several photos".
+        $gallery = $this->draft($base, $c, ['post_type' => 'multi_image', 'commentary' => 'Gallery']);
+        foreach (['a.jpg', 'b.jpg', 'c.png'] as $name) {
+            $data = $this->attach($base, $gallery['id'], UploadedFile::fake()->image($name, 600, 600));
+        }
+        $this->assertSame('multi_image', $data['post_type']);
+        $this->assertCount(3, $data['media']);
+        $publish($gallery);
+        Http::assertSent(fn ($r) => $r->url() === 'https://api.linkedin.com/rest/posts' && count($r['content']['multiImage']['images'] ?? []) === 3);
+
+        // A Word document.
+        $doc = $this->draft($base, $c, ['post_type' => 'document', 'commentary' => 'Our price list']);
+        $this->attach($base, $doc['id'], UploadedFile::fake()->createWithContent('prices.docx', "PK\x03\x04".str_repeat('0', 5000)));
+        $publish($doc);
+        Http::assertSent(fn ($r) => $r->url() === 'https://api.linkedin.com/rest/posts' && ($r['content']['media']['id'] ?? null) === 'urn:li:document:D1' && $r['content']['media']['title'] === 'prices.docx');
+
+        // Photos and documents go to LinkedIn's upload URL with the token, as LinkedIn documents.
+        Http::assertSent(fn ($r) => $r->url() === 'https://www.linkedin.com/dms-uploads/img1' && $r->method() === 'PUT' && $r->hasHeader('Authorization', 'Bearer secret-linkedin-access'));
+        Http::assertSent(fn ($r) => $r->url() === 'https://www.linkedin.com/dms-uploads/doc1' && $r->method() === 'PUT' && $r->hasHeader('Authorization', 'Bearer secret-linkedin-access'));
+        $this->assertSame(5, LinkedInPost::where('status', 'published')->count());
+        $this->assertSame(5, $this->postsSent());
+        Queue::assertNotPushed(PublishLinkedInPost::class);
+    }
+
+    public function test_video_publishes_in_the_background_on_the_linkedin_queue_after_processing(): void
+    {
+        Queue::fake();
+        [$user, $business, $base] = $this->tenant();
+        $c = $this->connection($user, $business);
+        $video = $this->draft($base, $c, ['post_type' => 'video', 'commentary' => 'Video post']);
+        $mp4 = "\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom".str_repeat("\x00", 102400 - 24);
+        $this->assertSame('video', $this->attach($base, $video['id'], UploadedFile::fake()->createWithContent('clip.mp4', $mp4))['post_type']);
+        $checks = 0;
+        $this->fakeLinkedIn(['https://api.linkedin.com/rest/videos/*' => function () use (&$checks) {
+            return Http::response(['status' => ++$checks === 1 ? 'PROCESSING' : 'AVAILABLE']);
+        }]);
+
+        // The request answers at once: a video is never uploaded inside the web request.
+        $this->postJson($base.'/posts/'.$video['id'].'/publish', ['confirm' => true])->assertStatus(202)->assertJsonPath('data.status', 'queued');
+        Http::assertNothingSent();
+        Queue::assertPushedOn(PublishLinkedInPost::QUEUE, PublishLinkedInPost::class);
+        $id = LinkedInPost::where('public_id', $video['id'])->value('id');
+
+        // First run: uploads in LinkedIn's byte ranges, LinkedIn is still processing, the post waits without failing.
+        $this->runQueuedJob($id);
+        $post = LinkedInPost::find($id);
+        $this->assertSame('queued', $post->status);
+        $this->assertStringContainsString('LinkedIn is processing the video', $post->last_error);
+        $this->assertNull($post->post_request_sent_at);
+        $this->assertSame(0, $this->postsSent());
+        // The signed part URLs get no Authorization header (LinkedIn's documented sample sends none).
+        Http::assertSent(fn ($r) => $r->url() === 'https://www.linkedin.com/dms-uploads/v1/p1' && $r->method() === 'PUT' && ! $r->hasHeader('Authorization'));
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'finalizeUpload') && count($r['finalizeUploadRequest']['uploadedPartIds']) === 2);
+
+        // Second run: the video is ready; it is not uploaded again and the post is created once.
+        $this->runQueuedJob($id);
+        $this->assertSame('published', LinkedInPost::find($id)->status);
+        $this->assertSame(1, Http::recorded(fn ($r) => str_contains($r->url(), 'videos?action=initializeUpload'))->count());
+        $this->assertSame(1, $this->postsSent());
+        Http::assertSent(fn ($r) => $r->url() === 'https://api.linkedin.com/rest/posts' && ($r['content']['media']['id'] ?? null) === 'urn:li:video:V1');
+        $this->assertDatabaseHas('linkedin_publish_attempts', ['post_id' => $id, 'outcome' => 'waiting_media']);
+    }
+
+    public function test_document_status_hidden_from_member_tokens_publishes_after_the_processing_window(): void
+    {
+        // LinkedIn may refuse GET on media for apps with only w_member_social. Dhanode then waits a short window.
+        Queue::fake();
+        [$user, $business, $base] = $this->tenant();
+        $c = $this->connection($user, $business);
+        $doc = $this->draft($base, $c, ['post_type' => 'document', 'commentary' => 'Brochure']);
+        $this->attach($base, $doc['id'], UploadedFile::fake()->createWithContent('brochure.pdf', "%PDF-1.4\n".str_repeat('0', 4000)."\n%%EOF"));
+        $this->fakeLinkedIn(['https://api.linkedin.com/rest/documents/*' => Http::response(['status' => 403, 'message' => 'Not enough permissions to access: documents.GET'], 403)]);
+
+        $this->postJson($base.'/posts/'.$doc['id'].'/publish', ['confirm' => true])->assertStatus(202)
+            ->assertJsonPath('data.status', 'queued')->assertJsonPath('message', 'LinkedIn is processing the document. Dhanode publishes the post automatically when it is ready.');
+        Queue::assertPushedOn(PublishLinkedInPost::QUEUE, PublishLinkedInPost::class, fn ($job) => $job->delay !== null);
+        $this->assertSame(0, $this->postsSent());
+
+        $this->travel(3)->minutes();
+        $this->runQueuedJob(LinkedInPost::where('public_id', $doc['id'])->value('id'));
+        $this->assertSame('published', LinkedInPost::where('public_id', $doc['id'])->value('status'));
+        $this->assertSame(1, Http::recorded(fn ($r) => str_contains($r->url(), 'documents?action=initializeUpload'))->count());
+        $this->assertSame(1, $this->postsSent());
+    }
+
+    public function test_linkedin_refusal_shows_linkedins_own_message_and_logs_it_without_tokens(): void
+    {
+        Log::spy();
+        [$user, $business, $base] = $this->tenant();
+        $post = $this->draft($base, $this->connection($user, $business));
+        $this->fakeLinkedIn(['https://api.linkedin.com/rest/posts' => Http::response(['status' => 403, 'serviceErrorCode' => 100, 'code' => 'ACCESS_DENIED',
+            'message' => 'Not enough permissions to access: partnerApiPostsExternal.CREATE.20261101'], 403, ['x-li-uuid' => 'req-123'])]);
+
+        $response = $this->postJson($base.'/posts/'.$post['id'].'/publish', ['confirm' => true])->assertOk()->assertJsonPath('data.status', 'failed');
+        $this->assertStringContainsString('LinkedIn said: "Not enough permissions to access: partnerApiPostsExternal.CREATE.20261101" (HTTP 403)', $response->json('message'));
+        $fresh = LinkedInPost::firstOrFail();
+        $this->assertSame('LINKEDIN_PERMISSION_DENIED', $fresh->error_code);
+        $this->assertNull($fresh->linkedin_post_urn);
+        $this->assertNull($fresh->published_at);
+        $this->assertSame(1, $this->postsSent()); // refused, so it is not tried again
+        $this->assertDatabaseHas('linkedin_publish_attempts', ['outcome' => 'failed', 'http_status' => 403]);
+        $this->assertStringContainsString('partnerApiPostsExternal', (string) DB::table('linkedin_publish_attempts')->where('outcome', 'failed')->value('message'));
+        Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context = []) => $message === 'LinkedIn API error' && $context['status'] === 403
+            && $context['code'] === 'ACCESS_DENIED' && $context['request_id'] === 'req-123' && ! str_contains(json_encode($context), 'secret-linkedin-access'));
+    }
+
+    public function test_linkedin_error_text_is_cleaned_of_secrets_and_duplicates_are_not_retried(): void
+    {
+        [$user, $business, $base] = $this->tenant();
+        $c = $this->connection($user, $business);
+        $leaky = $this->draft($base, $c);
+        $this->fakeLinkedIn(['https://api.linkedin.com/rest/posts' => Http::response(['message' => "Bad request\nBearer AQXsecretvalue access_token=abc123 ".str_repeat('Z', 48)], 400)]);
+        $this->postJson($base.'/posts/'.$leaky['id'].'/publish', ['confirm' => true])->assertOk()->assertJsonPath('data.status', 'failed');
+        $error = LinkedInPost::where('public_id', $leaky['id'])->value('last_error');
+        $this->assertStringContainsString('Bearer [hidden]', $error);
+        $this->assertStringContainsString('access_token=[hidden]', $error);
+        foreach (['AQXsecretvalue', 'abc123', str_repeat('Z', 48), "\n"] as $secret) {
+            $this->assertStringNotContainsString($secret, $error);
+        }
+
+        $dup = $this->draft($base, $c, ['commentary' => 'Same text again']);
+        $this->fakeLinkedIn(['https://api.linkedin.com/rest/posts' => Http::response(['status' => 422, 'message' => 'Content is a duplicate of urn:li:share:7000000000000000009'], 422)]);
+        $this->postJson($base.'/posts/'.$dup['id'].'/publish', ['confirm' => true])->assertOk()->assertJsonPath('data.status', 'failed')->assertJsonPath('data.error_code', 'LINKEDIN_DUPLICATE');
+    }
+
+    public function test_outdated_api_version_is_reported_to_the_administrator(): void
+    {
+        [$user, $business, $base] = $this->tenant();
+        $post = $this->draft($base, $this->connection($user, $business));
+        $this->fakeLinkedIn(['https://api.linkedin.com/rest/posts' => Http::response(['status' => 426, 'code' => 'NONEXISTENT_VERSION', 'message' => 'Requested version 20261101 is not active'], 426)]);
+        $response = $this->postJson($base.'/posts/'.$post['id'].'/publish', ['confirm' => true])->assertOk()->assertJsonPath('data.status', 'failed')->assertJsonPath('data.error_code', 'LINKEDIN_VERSION');
+        $this->assertStringContainsString('LINKEDIN_API_VERSION', $response->json('message'));
+        $this->assertStringContainsString('Requested version 20261101 is not active', $response->json('message'));
+    }
+
+    public function test_revoked_access_blocks_publishing_until_reconnected_then_retry_publishes(): void
+    {
+        [$user, $business, $base] = $this->tenant();
+        $c = $this->connection($user, $business);
+        $post = $this->draft($base, $c);
+        $this->fakeLinkedIn(['https://api.linkedin.com/rest/posts' => Http::response(['status' => 401, 'code' => 'REVOKED_ACCESS_TOKEN', 'message' => 'The token used in the request has been revoked by the user'], 401)]);
+        $this->postJson($base.'/posts/'.$post['id'].'/publish', ['confirm' => true])->assertOk()->assertJsonPath('data.status', 'failed')->assertJsonPath('data.error_code', 'LINKEDIN_TOKEN_INVALID');
+        $this->getJson($base)->assertJsonPath('data.connections.0.token_state', 'reconnect_required');
+
+        // While the account needs reconnecting nothing is sent.
+        $this->postJson($base.'/posts/'.$post['id'].'/retry')->assertStatus(422);
+        $this->assertSame(1, $this->postsSent());
+
+        // The person reconnects the same LinkedIn member; the same destination is used again.
+        parse_str(parse_url($this->postJson($base.'/connect', ['client' => 'web'])->json('data.url'), PHP_URL_QUERY), $q);
+        $this->fakeLinkedIn([
+            'https://www.linkedin.com/oauth/v2/accessToken' => Http::response(['access_token' => 'fresh-linkedin-access', 'expires_in' => 5184000, 'scope' => 'openid,profile,w_member_social']),
+            'https://api.linkedin.com/v2/userinfo' => Http::response(['sub' => 'abc123', 'name' => 'Asha Member']),
+        ]);
+        $this->get('/api/v1/linkedin/callback?state='.$q['state'].'&code=again')->assertRedirectContains('linkedin=connected');
+        $this->assertSame('connected', $c->fresh()->status);
+        $this->assertSame(1, LinkedInDestination::where('business_id', $business->id)->count());
+
+        $this->postJson($base.'/posts/'.$post['id'].'/retry')->assertOk()->assertJsonPath('data.status', 'published');
+        Http::assertSent(fn ($r) => $r->url() === 'https://api.linkedin.com/rest/posts' && $r->hasHeader('Authorization', 'Bearer fresh-linkedin-access'));
+    }
+
+    public function test_double_publish_and_a_running_copy_never_send_the_post_twice(): void
+    {
+        Queue::fake();
+        [$user, $business, $base] = $this->tenant();
+        $post = $this->draft($base, $this->connection($user, $business));
+        $id = LinkedInPost::where('public_id', $post['id'])->value('id');
+        $this->fakeLinkedIn();
+
+        // A background run is already working on this post: the click queues it and sends nothing itself.
+        $lock = Cache::lock(PublishLinkedInPost::lockKey($id), 60);
+        $this->assertTrue($lock->get());
+        $this->postJson($base.'/posts/'.$post['id'].'/publish', ['confirm' => true])->assertStatus(202)->assertJsonPath('data.status', 'queued');
+        // A second click while it is queued is refused.
+        $this->postJson($base.'/posts/'.$post['id'].'/publish', ['confirm' => true])->assertStatus(422)->assertJsonPath('error.fields.status.0', fn ($m) => str_contains($m, 'queued'));
+        Http::assertNothingSent();
+        Queue::assertPushedOn(PublishLinkedInPost::QUEUE, PublishLinkedInPost::class);
+        // Without a running worker the dashboard says so after 5 minutes.
+        $this->getJson($base)->assertJsonPath('data.queue.stuck', 0);
+        $this->travel(6)->minutes();
+        $this->getJson($base)->assertJsonPath('data.queue.stuck', 1);
+
+        $lock->release();
+        $this->runQueuedJob($id);
+        $this->runQueuedJob($id); // a duplicate delivery of the job
+        $this->assertSame('published', LinkedInPost::find($id)->status);
+        $this->assertSame(1, $this->postsSent());
+        $this->postJson($base.'/posts/'.$post['id'].'/publish', ['confirm' => true])->assertStatus(422);
+        $this->assertSame(1, $this->postsSent());
+    }
+
+    public function test_company_page_publishing_uses_the_organization_and_needs_the_feature(): void
+    {
+        config(['linkedin.organization_enabled' => true]);
+        [$user, $business, $base] = $this->tenant();
+        $c = $this->connection($user, $business, ['scopes' => ['openid', 'profile', 'w_member_social', 'w_organization_social', 'r_organization_social', 'rw_organization_admin']]);
+        $page = LinkedInDestination::create(['public_id' => (string) Str::ulid(), 'business_id' => $business->id, 'connection_id' => $c->id,
+            'type' => 'organization', 'urn' => 'urn:li:organization:5515715', 'name' => 'Dhanode Test Page', 'role' => 'ADMINISTRATOR', 'is_active' => true]);
+        $this->fakeLinkedIn();
+        $post = $this->draft($base, $c, ['destination_id' => $page->public_id, 'commentary' => 'From our company page']);
+        $this->postJson($base.'/posts/'.$post['id'].'/publish', ['confirm' => true])->assertOk()->assertJsonPath('data.status', 'published');
+        Http::assertSent(fn ($r) => $r->url() === 'https://api.linkedin.com/rest/posts' && $r['author'] === 'urn:li:organization:5515715');
+
+        // Without LinkedIn's company page approval switched on, nothing is sent for a page.
+        $again = $this->draft($base, $c, ['destination_id' => $page->public_id, 'commentary' => 'Second page post']);
+        config(['linkedin.organization_enabled' => false]);
+        $this->postJson($base.'/posts/'.$again['id'].'/publish', ['confirm' => true])->assertStatus(422);
+        $this->assertSame(1, $this->postsSent());
+    }
+
+    public function test_chosen_post_type_is_saved_checked_and_kept_when_a_file_is_replaced(): void
+    {
+        [$user, $business, $base] = $this->tenant();
+        $c = $this->connection($user, $business);
+
+        // A video post without its video is saved as a draft but cannot be published.
+        $video = $this->draft($base, $c, ['post_type' => 'video']);
+        $this->assertSame('video', $this->getJson($base.'/posts/'.$video['id'])->json('data.post_type'));
+        $this->postJson($base.'/posts/'.$video['id'].'/publish', ['confirm' => true])->assertStatus(422)->assertJsonFragment(['A video post needs exactly one MP4 video.']);
+        $this->postJson($base.'/posts', ['commentary' => 'x', 'post_type' => 'multi_image', 'destination_id' => $this->destination($c)->public_id])->assertCreated();
+
+        // A photo post cannot become a video post while the photo is attached.
+        $photo = $this->draft($base, $c, ['post_type' => 'image']);
+        $media = $this->attach($base, $photo['id'], UploadedFile::fake()->image('one.png'))['media'];
+        $this->putJson($base.'/posts/'.$photo['id'], ['commentary' => 'Still a photo', 'post_type' => 'video'])->assertStatus(422)->assertJsonPath('error.fields.post_type.0', fn ($m) => str_contains($m, 'Remove the attached files first'));
+        // Removing the photo to replace it keeps the chosen type.
+        $after = $this->deleteJson($base.'/posts/'.$photo['id'].'/media/'.$media[0]['id'])->assertOk()->json('data');
+        $this->assertSame('image', $after['post_type']);
+        $this->assertSame([], $after['media']);
+        $this->attach($base, $photo['id'], UploadedFile::fake()->image('two.png'));
+
+        // The mobile app calls several photos "image": the server stores it as a multi-image post.
+        $this->attach($base, $photo['id'], UploadedFile::fake()->image('three.png'));
+        $this->putJson($base.'/posts/'.$photo['id'], ['commentary' => 'Two photos', 'post_type' => 'image'])->assertOk()->assertJsonPath('data.post_type', 'multi_image');
+        // A wrong file for the chosen type is refused before anything reaches LinkedIn.
+        $doc = $this->draft($base, $c, ['post_type' => 'document']);
+        $this->post($base.'/posts/'.$doc['id'].'/media', ['file' => UploadedFile::fake()->image('x.png')], ['Accept' => 'application/json'])->assertStatus(422);
+        Http::assertNothingSent();
+    }
+
+    public function test_uploaded_photo_preview_is_served_only_to_its_business(): void
+    {
+        [$user, $business, $base] = $this->tenant();
+        $post = $this->draft($base, $this->connection($user, $business), ['post_type' => 'image']);
+        $media = $this->attach($base, $post['id'], UploadedFile::fake()->image('shop.png', 40, 30))['media'][0];
+        $url = $base.'/posts/'.$post['id'].'/media/'.$media['id'].'/file';
+        $file = $this->get($url, ['Accept' => 'application/json'])->assertOk();
+        $this->assertSame('image/png', $file->headers->get('Content-Type'));
+        $this->assertSame('nosniff', $file->headers->get('X-Content-Type-Options'));
+
+        [, , $otherBase] = $this->tenant();
+        $this->get($otherBase.'/posts/'.$post['id'].'/media/'.$media['id'].'/file', ['Accept' => 'application/json'])->assertNotFound();
+        $this->assertContains($this->get($url, ['Accept' => 'application/json'])->status(), [403, 404]);
+    }
+
+    public function test_linkedin_jobs_use_their_own_queue_and_the_scheduler_runs_a_worker_for_it(): void
+    {
+        $this->assertSame('linkedin', (new PublishLinkedInPost(1))->queue);
+        $this->assertSame('linkedin', (new \App\Jobs\SyncLinkedInAnalytics(1))->queue);
+        $event = collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())->first(fn ($e) => $e->description === 'work-linkedin-queue');
+        $this->assertNotNull($event);
+        $this->assertStringContainsString('queue:work', $event->command);
+        $this->assertStringContainsString('--queue=linkedin', $event->command);
+        $this->assertStringContainsString('--stop-when-empty-for=', $event->command);
+        $this->assertSame('* * * * *', $event->expression);
     }
 }

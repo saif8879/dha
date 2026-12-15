@@ -123,6 +123,29 @@ class LinkedInPostController extends Controller
         return ApiResponse::success(LinkedInPresenter::post($post->fresh(['destination', 'media'])), 'File removed.');
     }
 
+    /** The stored file of an attachment, for the preview in the composer. Never served from a public URL. */
+    public function mediaFile(Request $r)
+    {
+        $bid = LinkedInController::authorizeLinkedIn($r, 'linkedin.view');
+        $post = $this->find($r, $bid);
+        $media = LinkedInMedia::where('post_id', $post->id)->where('public_id', $r->route('media'))->firstOrFail();
+        try {
+            $path = app(\App\Services\LinkedIn\LinkedInMediaUploader::class)->localFile($media);
+        } catch (\Throwable) {
+            abort(404);
+        }
+        $types = ['image' => ['image/jpeg', 'image/png', 'image/gif'], 'video' => ['video/mp4', 'application/mp4'], 'document' => ['application/pdf']];
+        $mime = in_array($media->mime, $types[$media->kind] ?? [], true) ? $media->mime : 'application/octet-stream';
+        $name = Str::ascii(preg_replace('/[^\w.\- ]+/u', '_', (string) ($media->original_name ?: 'file')) ?: 'file');
+
+        return response()->file($path, [
+            'Content-Type' => $mime,
+            'Content-Disposition' => ($mime === 'application/octet-stream' ? 'attachment' : 'inline').'; filename="'.$name.'"',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, max-age=300',
+        ]);
+    }
+
     public function approve(Request $r)
     {
         $bid = LinkedInController::authorizeLinkedIn($r, 'linkedin.create');
@@ -134,9 +157,7 @@ class LinkedInPostController extends Controller
     {
         $bid = LinkedInController::authorizeLinkedIn($r, 'linkedin.create');
         $r->validate(['confirm' => 'accepted']);
-        $post = $this->posts->publishNow($this->find($r, $bid), $r->user()->id);
-
-        return ApiResponse::success(LinkedInPresenter::post($post->load(['destination', 'media'])), 'Sending to LinkedIn. The post shows as published only after LinkedIn confirms it.', 202);
+        return $this->publishResult($this->posts->publishNow($this->find($r, $bid), $r->user()->id));
     }
 
     public function schedule(Request $r)
@@ -183,7 +204,20 @@ class LinkedInPostController extends Controller
     {
         $bid = LinkedInController::authorizeLinkedIn($r, 'linkedin.create');
 
-        return ApiResponse::success(LinkedInPresenter::post($this->posts->retry($this->find($r, $bid), $r->user()->id)->load(['destination', 'media'])), 'Trying again.', 202);
+        return $this->publishResult($this->posts->retry($this->find($r, $bid), $r->user()->id));
+    }
+
+    /** The real outcome of Publish Now or Retry: published only when LinkedIn returned the post id. */
+    private function publishResult(LinkedInPost $post)
+    {
+        $data = LinkedInPresenter::post($post->load(['destination', 'media']), true);
+
+        return match ($post->status) {
+            'published' => ApiResponse::success($data, 'Published on LinkedIn.'),
+            'failed' => ApiResponse::success($data, 'Not published. '.$post->last_error),
+            'verification_required' => ApiResponse::success($data, (string) $post->last_error),
+            default => ApiResponse::success($data, $post->last_error ?: 'Sending to LinkedIn in the background. The post shows as published only after LinkedIn confirms it.', 202),
+        };
     }
 
     public function verify(Request $r)
