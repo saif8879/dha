@@ -78,7 +78,7 @@ class LinkedInController extends Controller
             'analytics' => $analytics,
             'settings' => ['automation_paused' => $settings->automation_paused, 'paused_at' => $settings->paused_at?->toIso8601String(), 'timezone' => $settings->timezone,
                 'utm_tracking' => $settings->utm_tracking, 'utm_campaign' => $settings->utm_campaign, 'reminder_minutes' => $settings->reminder_minutes],
-            'scheduler' => ['last_run_at' => LinkedInScheduler::lastRun()?->toIso8601String(), 'healthy' => LinkedInScheduler::healthy()],
+            'scheduler' => LinkedInScheduler::status(),
             // Posts waiting for the background worker longer than a few minutes: shown so a stopped worker is noticed.
             'queue' => ['stuck' => (clone $posts)->whereIn('status', ['queued', 'publishing'])->where('updated_at', '<', now()->subMinutes(5))->count()],
             'lead_source_id' => DB::table('lead_sources')->whereNull('business_id')->where('code', 'linkedin')->value('id'),

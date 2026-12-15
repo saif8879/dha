@@ -171,7 +171,7 @@ class OperationsSupportController extends Controller
             'Waiting for a person to check' => (clone $posts)->where('status', 'verification_required')->count(),
             'Scheduled now' => (clone $posts)->whereIn('status', ['scheduled', 'in_queue', 'queued'])->count(),
             'LinkedIn API errors (7 days)' => DB::table('linkedin_publish_attempts')->whereIn('outcome', ['failed', 'retry', 'uncertain'])->where('started_at', '>=', now()->subDays(7))->count(),
-            'Scheduler' => \App\Services\LinkedIn\LinkedInScheduler::healthy() ? 'Running' : 'Not running',
+            'Scheduler' => $this->linkedInScheduler(),
         ];
         $rows = DB::table('linkedin_publish_attempts')->join('linkedin_posts', 'linkedin_posts.id', '=', 'linkedin_publish_attempts.post_id')
             ->leftJoin('businesses', 'businesses.id', '=', 'linkedin_posts.business_id')
@@ -184,6 +184,20 @@ class OperationsSupportController extends Controller
             ['started_at' => 'Time', 'business_name' => 'Business', 'outcome' => 'Result', 'http_status' => 'HTTP', 'error_code' => 'Code', 'message' => 'Message'],
             $this->links() + ['Connected apps' => route('super-admin.operations-support.integration-connections-monitor')],
             'Run "php artisan linkedin:check" on the server for a full setup check. Access tokens are never shown.', $metrics);
+    }
+
+    /** The LinkedIn scheduler state in words, with the last error for platform staff only. */
+    private function linkedInScheduler(): string
+    {
+        $status = \App\Services\LinkedIn\LinkedInScheduler::status();
+        $ran = fn (?string $at) => $at ? 'last ran '.\Illuminate\Support\Carbon::parse($at)->diffForHumans() : 'never ran on this server';
+
+        return match ($status['state']) {
+            'running' => 'Running',
+            'failing' => 'LinkedIn step failing: '.(\App\Services\LinkedIn\LinkedInScheduler::lastError()['message'] ?? 'see php artisan linkedin:check'),
+            'linkedin_stopped' => 'Laravel scheduler runs, but the LinkedIn step '.$ran($status['last_run_at']).' (old code in the cron folder?)',
+            default => 'Not running: the Laravel scheduler '.$ran($status['platform_last_run_at']).'. Add the schedule:run cron (see php artisan linkedin:check)',
+        };
     }
 
     // 250: Outgoing Webhook Failures. The address can hold a key, so only its saved name is shown.

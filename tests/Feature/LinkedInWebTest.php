@@ -72,7 +72,8 @@ class LinkedInWebTest extends TestCase
         $page = '/super-admin/operations-support/linkedin-monitor';
         $this->actingAs($owner)->get($page)->assertForbidden();
         $admin = User::create(['public_id' => (string) Str::ulid(), 'name' => 'Platform', 'email' => 'platform@example.test', 'status' => 'active', 'platform_role' => 'super_admin']);
-        $this->actingAs($admin)->get($page)->assertOk()->assertSee('LinkedIn Publishing')->assertSee('Access ends within 7 days')->assertDontSee('monitor-secret-token');
+        $this->actingAs($admin)->get($page)->assertOk()->assertSee('LinkedIn Publishing')->assertSee('Access ends within 7 days')->assertDontSee('monitor-secret-token')
+            ->assertSee('Not running: the Laravel scheduler never ran on this server');
     }
 
     public function test_leads_store_linkedin_profile_and_find_duplicates_by_it(): void

@@ -41,7 +41,18 @@ A worker started before a deployment keeps running the old code.
 
 ## Check it
 
-- `php artisan linkedin:check` reports the settings, the scheduler and the queue.
+- `php artisan linkedin:check` reports the settings, the scheduler and the queue. When the scheduler does not run,
+  it prints the exact cron line for this server.
+- **Scheduler: not running** on the LinkedIn page means no cron runs `php artisan schedule:run`. Add, as the user
+  that runs the website (for example `crontab -u www-data -e`):
+
+  ```
+  * * * * * cd /path/to/live/release && php artisan schedule:run >> /dev/null 2>&1
+  ```
+
+  Check it with `php artisan schedule:list`, then wait one minute and run `php artisan linkedin:check`.
+  "LinkedIn step not running" means the cron runs another copy of Dhanode; "LinkedIn step failing" means
+  `linkedin:dispatch` stops with an error that `linkedin:check` prints.
 - In LinkedIn Automation, open **Overview**. A warning appears when posts have been waiting in the queue for
   more than a few minutes.
 - If a post stays in **Publishing soon**, compare the queue connection of the web app and the worker, and

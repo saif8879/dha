@@ -5,6 +5,7 @@ namespace App\Services\LinkedIn;
 use App\Jobs\PublishLinkedInPost;
 use App\Models\LinkedInPost;
 use App\Models\LinkedInSchedule;
+use App\Services\Platform\SchedulerHeartbeat;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,46 @@ class LinkedInScheduler
     public static function healthy(): bool
     {
         return ($last = self::lastRun()) !== null && $last->diffInMinutes(now(), true) < 5;
+    }
+
+    /** Set by linkedin:dispatch when its last run failed; removed by the next run that works. */
+    public const ERROR_KEY = 'linkedin:scheduler:last-error';
+
+    /**
+     * Why publishing on time does or does not work, from the two heartbeats:
+     *  - running:          the LinkedIn step ran in the last 5 minutes and did not fail;
+     *  - failing:          it runs, but its last run stopped with an error (details in linkedin:check);
+     *  - linkedin_stopped: the server's scheduler runs, but the LinkedIn step does not;
+     *  - not_running:      the server's scheduler does not run at all (no working cron for schedule:run).
+     *
+     * @return array{state: string, healthy: bool, last_run_at: ?string, platform_last_run_at: ?string, error_at: ?string}
+     */
+    public static function status(): array
+    {
+        $healthy = self::healthy();
+        $error = Cache::get(self::ERROR_KEY);
+        $failed = is_array($error) && is_string($error['at'] ?? null);
+
+        return [
+            'state' => match (true) {
+                $healthy && ! $failed => 'running',
+                $healthy => 'failing',
+                SchedulerHeartbeat::running() => 'linkedin_stopped',
+                default => 'not_running',
+            },
+            'healthy' => $healthy,
+            'last_run_at' => self::lastRun()?->toIso8601String(),
+            'platform_last_run_at' => SchedulerHeartbeat::lastRun()?->toIso8601String(),
+            'error_at' => $failed ? $error['at'] : null,
+        ];
+    }
+
+    /** The failure of the last run, for linkedin:check only (it may name tables or classes). */
+    public static function lastError(): ?array
+    {
+        $error = Cache::get(self::ERROR_KEY);
+
+        return is_array($error) && is_string($error['at'] ?? null) ? $error : null;
     }
 
     /** @return array{posts: int, slots: int, recovered: int, missed: int} */

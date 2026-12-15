@@ -71,7 +71,16 @@ After changing settings, run `php artisan config:cache` and then `php artisan li
   - `linkedin:check-tokens` daily at 09:00: warns before access ends and marks expired accounts.
   - `linkedin:sync-analytics` every 6 hours, only when analytics is switched on.
 
-The LinkedIn page and the platform monitor show "Scheduler has not run recently" when `linkedin:dispatch` has not run for 5 minutes. The LinkedIn overview also warns when posts have waited in the queue for more than 5 minutes, which means no `linkedin` worker is running. `php artisan linkedin:check` prints the `linkedin` queue size and the number of waiting posts.
+The LinkedIn page, the mobile app and the platform monitor say why scheduled posts wait. They compare two times saved in the cache: the Laravel scheduler's own heartbeat (`scheduler-heartbeat`, every minute) and the time `linkedin:dispatch` last ran.
+
+| Shown | Meaning | Fix |
+|---|---|---|
+| Not running | Neither ran in the last 5 minutes: no cron runs `schedule:run` | Add the cron line above to the crontab of the user that runs the website (for example `crontab -u www-data -e`), in the folder of the live release |
+| LinkedIn step not running | The scheduler runs, but `linkedin:dispatch` does not | The cron runs an older copy of Dhanode (another folder or release), or `php artisan schedule:list` does not show `linkedin:dispatch` |
+| LinkedIn step failing | `linkedin:dispatch` runs but stopped with an error | `php artisan linkedin:check` prints the error; often a migration that was not run |
+
+The website and the cron must read the same cache (`CACHE_STORE`; with AWS Secrets Manager the cron needs the same AWS settings as the website). Otherwise the page shows "Not running" while the cron works. After adding the cron, wait a minute and run `php artisan linkedin:check`: all three scheduler lines should say OK.
+The LinkedIn overview also warns when posts have waited in the queue for more than 5 minutes, which means no `linkedin` worker is running. `php artisan linkedin:check` prints the `linkedin` queue size and the number of waiting posts.
 
 ## 4. How it works
 

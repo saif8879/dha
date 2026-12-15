@@ -282,6 +282,15 @@ void main() {
     expect(liResultMessage({'status': 'verification_required'}), contains('Check LinkedIn before trying again'));
   });
 
+  test('scheduler message says why scheduled posts wait, also for older servers', () {
+    expect(liSchedulerText({'state': 'running', 'healthy': true}, 'Asia/Kolkata'), 'Scheduler running. Times are in Asia/Kolkata.');
+    expect(liSchedulerText({'state': 'not_running', 'healthy': false}, 'Asia/Kolkata'), contains('not running'));
+    expect(liSchedulerText({'state': 'linkedin_stopped', 'healthy': false}, 'Asia/Kolkata'), contains('not its LinkedIn step'));
+    expect(liSchedulerText({'state': 'failing', 'healthy': true}, 'Asia/Kolkata'), contains('failed'));
+    expect(liSchedulerText({'healthy': false}, 'Asia/Kolkata'), contains('not running'));
+    expect(liSchedulerText({'healthy': true}, 'Asia/Kolkata'), startsWith('Scheduler running'));
+  });
+
   testWidgets('calendar, AI writer and analytics tabs render on a small phone', (tester) async {
     await _pump(tester);
     for (final tab in ['Calendar', 'AI Writer', 'Analytics']) {
