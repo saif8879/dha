@@ -242,6 +242,9 @@ final class ExportMap
             'marketing/social_accounts.csv' => $of('social_accounts', 'Connected social accounts (no access keys).', [
                 'only' => ['id', 'public_id', 'provider', 'provider_account_id', 'account_name', 'account_type', 'status', 'connected_at', 'last_synced_at', 'created_at'],
             ]),
+            'marketing/google_imports.csv' => $of('google_sync_sources', 'Google import schedules and last sync times.', [
+                'only' => ['public_id', 'enabled', 'synced_at', 'created_at'],
+            ]),
             'marketing/connected_apps.csv' => $of('integration_connections', 'Other connected apps (no access keys).', [
                 'only' => ['id', 'public_id', 'provider', 'connection_name', 'status', 'connected_at', 'last_synced_at', 'created_at'],
             ]),

@@ -6,7 +6,7 @@
   .ov { align-items: center; padding: 24px; }
   .sheet { border-radius: 26px; transform: translateY(24px) scale(0.97); }
 }
-.mx { position: absolute; top: 14px; right: 14px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: #f1f5f9; display: grid; place-items: center; cursor: pointer; color: var(--ink); }
+.mx { position: absolute; z-index: 2; top: 14px; right: 14px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: #f1f5f9; display: grid; place-items: center; cursor: pointer; color: var(--ink); }
 .step { display: grid; gap: 14px; text-align: center; animation: pop 0.45s var(--ease) both; }
 .step h3 { font-size: 24px; }
 .step .btn { width: 100%; }

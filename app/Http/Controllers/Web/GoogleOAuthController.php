@@ -27,7 +27,7 @@ final class GoogleOAuthController extends Controller
         if (! GoogleOAuth::configured($flow)) {
             return $this->failure($flow, 'Google connection is not configured yet.');
         }
-        if ($flow === 'visitor' && ($request->session()->get('demo_calendar.until', 0) <= now()->timestamp
+        if (in_array($flow, ['visitor', 'booking'], true) && ($request->session()->get('demo_calendar.until', 0) <= now()->timestamp
             || $request->query('request') !== $request->session()->get('demo_calendar.id'))) {
             return $this->failure($flow, 'The reminder link has expired.');
         }
@@ -37,9 +37,19 @@ final class GoogleOAuthController extends Controller
 
     public function callback(Request $request, string $flow): RedirectResponse
     {
+        if ($flow === 'visitor' && is_string($request->query('state'))
+            && hash_equals((string) $request->session()->get('google_oauth.booking.state'), $request->query('state'))) {
+            $flow = 'booking';
+        }
         $account = $this->google->finish($request, $flow);
         if (! $account) {
             return $this->failure($flow, 'Google authorization was cancelled, expired or incomplete. Please try again.');
+        }
+
+        if ($flow === 'booking') {
+            $request->session()->put('demo_calendar.email', $account['email']);
+
+            return redirect()->route('website.demo.slots');
         }
 
         return match ($flow) {
@@ -72,7 +82,7 @@ final class GoogleOAuthController extends Controller
             DB::table('businesses')->where('id', $business)->lockForUpdate()->first();
             $key = [
                 'business_id' => $business, 'branch_id' => $request->session()->get('active_branch_id'),
-                'provider' => 'google_'.$flow, 'connection_name' => $account['email'],
+                'provider' => 'google_'.$flow, 'connection_name' => $account['email'], 'connected_by' => $request->user()->id,
             ];
             $values = [
                 'credentials_encrypted' => Crypt::encryptString(json_encode($account, JSON_THROW_ON_ERROR)),
@@ -99,9 +109,10 @@ final class GoogleOAuthController extends Controller
             'user_id' => $request->user()->id,
             'credentials_encrypted' => Crypt::encryptString(json_encode($account, JSON_THROW_ON_ERROR)),
             'created_at' => now(), 'updated_at' => now(),
-        ]], ['user_id'], ['credentials_encrypted', 'updated_at']);
+            'availability' => null,
+        ]], ['user_id'], ['credentials_encrypted', 'updated_at', 'availability']);
 
-        return redirect()->route(self::DEMOS)->with('success', 'Google Calendar connected.');
+        return redirect()->route(self::DEMOS)->with('success', 'Google Calendar connected. Publish availability in Google Calendar and demo slots.');
     }
 
     private function reminder(Request $request, string $token): RedirectResponse
@@ -139,7 +150,7 @@ final class GoogleOAuthController extends Controller
         }
 
         return redirect()->route(match ($flow) {
-            'visitor' => 'website.demo.google.result',
+            'visitor', 'booking' => 'website.demo.google.result',
             'calendar' => self::DEMOS,
             'ads', 'sheets' => 'admin.integrations-system.connect-integration',
         })->with('error', $message);

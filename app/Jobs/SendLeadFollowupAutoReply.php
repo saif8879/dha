@@ -5,6 +5,8 @@ namespace App\Jobs;
 use App\Models\LeadFollowup;
 use App\Models\User;
 use App\Models\WhatsappConversation;
+use App\Services\Crm\FollowupService;
+use App\Services\Google\GoogleWelcome;
 use App\Services\WhatsApp\ConversationService;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -72,7 +74,8 @@ class SendLeadFollowupAutoReply implements ShouldBeUniqueUntilProcessing, Should
         }
 
         try {
-            $conversation = WhatsappConversation::query()
+            $google = str_starts_with((string) $followup->request_key, 'google:');
+            $conversation = $google ? app(GoogleWelcome::class)->conversation($followup, $lead) : WhatsappConversation::query()
                 ->where('business_id', $followup->business_id)
                 ->where('lead_id', $followup->lead_id)
                 ->whereHas('whatsappAccount', fn ($query) => $query
@@ -81,6 +84,13 @@ class SendLeadFollowupAutoReply implements ShouldBeUniqueUntilProcessing, Should
                 ->latest('last_message_at')
                 ->latest('id')
                 ->first();
+            if ($google && ! $conversation) {
+                $followup->update(['status' => 'cancelled', 'auto_reply_status' => 'cancelled', 'auto_reply_enabled' => false,
+                    'auto_reply_error' => 'Google source, WhatsApp account or customer consent is no longer valid.']);
+                app(FollowupService::class)->syncNext($lead->id);
+
+                return;
+            }
             if (! $conversation) {
                 throw new RuntimeException('No connected WhatsApp conversation is linked to this lead.');
             }
@@ -91,14 +101,17 @@ class SendLeadFollowupAutoReply implements ShouldBeUniqueUntilProcessing, Should
             }
             $sender = User::find($followup->assigned_to);
             $message = $conversations->sendText($conversation, $messageText, null, $sender);
-            DB::transaction(function () use ($followup, $message, $messageText): void {
+            DB::transaction(function () use ($followup, $message, $messageText, $google): void {
                 LeadFollowup::whereKey($followup->id)->update([
                     'auto_reply_status' => 'sent',
                     'auto_reply_message_id' => $message->id,
                     'auto_reply_sent_at' => now(),
                     'auto_reply_error' => null,
                     'updated_at' => now(),
-                ]);
+                ] + ($google ? ['status' => 'completed', 'completed_at' => now(), 'auto_reply_enabled' => false] : []));
+                if ($google) {
+                    app(FollowupService::class)->syncNext($followup->lead_id);
+                }
                 DB::table('lead_activities')->insert([
                     'public_id' => (string) Str::ulid(),
                     'business_id' => $followup->business_id,

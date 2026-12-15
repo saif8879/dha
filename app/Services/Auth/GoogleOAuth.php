@@ -10,9 +10,15 @@ use Illuminate\Support\Str;
 
 final class GoogleOAuth
 {
+    private static function client(string $flow): array
+    {
+        // Booking uses the visitor callback to verify the invitee's email only.
+        return $flow === 'booking' ? ['scope' => null] + config('google.visitor') : config("google.$flow");
+    }
+
     public static function configured(string $flow): bool
     {
-        $client = config("google.$flow");
+        $client = self::client($flow);
 
         return filled($client['client_id']) && filled($client['client_secret'])
             && filter_var($client['redirect_uri'], FILTER_VALIDATE_URL);
@@ -20,7 +26,7 @@ final class GoogleOAuth
 
     public function start(Request $request, string $flow): RedirectResponse
     {
-        $client = config("google.$flow");
+        $client = self::client($flow);
         $state = Str::random(64);
         $verifier = Str::random(64);
         $request->session()->put("google_oauth.$flow", [
@@ -55,7 +61,7 @@ final class GoogleOAuth
             $context['business'] = $request->session()->get('active_business_id');
             $context['branch'] = $request->session()->get('active_branch_id');
         }
-        if ($flow === 'visitor') {
+        if (in_array($flow, ['visitor', 'booking'], true)) {
             $context['demo'] = $request->session()->get('demo_calendar');
         }
 
@@ -78,7 +84,7 @@ final class GoogleOAuth
             return null;
         }
 
-        $client = config("google.$flow");
+        $client = self::client($flow);
         try {
             $response = Http::asForm()->acceptJson()->withoutRedirecting()->timeout(12)
                 ->post('https://oauth2.googleapis.com/token', [
@@ -113,7 +119,7 @@ final class GoogleOAuth
                 'email' => Str::lower($profile->json('email')),
                 'hd' => $profile->json('hd'),
             ];
-            if ($flow === 'login') {
+            if (in_array($flow, ['login', 'booking'], true)) {
                 return $identity;
             }
 

@@ -7,6 +7,9 @@
     :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Connected apps' => '/admin/integrations-system/integration-connections', 'Connect' => '#']"
 />
 
+@if(app(\App\Services\Auth\RbacService::class)->isBusinessAdmin(auth()->id(), (int) session('active_business_id')))
+    <a class="btn btn-outline-primary mb-3" href="{{ route('google.sync.index') }}">Manage Google imports and campaigns</a>
+@endif
 <div class="row g-4">
     @foreach([
         ['WhatsApp', 'bi-whatsapp text-success', 'Receive and answer customer messages.', route('admin.whatsapp.connect-whatsapp-account')],

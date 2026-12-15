@@ -26,6 +26,7 @@ const maskPhone = (cc, d) => `+${cc} ${d.slice(0, 2)}${'•'.repeat(Math.max(d.l
 export default function DemoModal({ open, onClose }) {
   const [step, setStep] = useState(1);
   const [calendar, setCalendar] = useState(null);
+  const [booking, setBooking] = useState(null);
   const [form, setForm] = useState({ name: '', business: '', cc: '91', phone: '', industry: INDUSTRY_OPTIONS[0] });
   const [err, setErr] = useState('');
   const [bad, setBad] = useState(null);
@@ -138,6 +139,7 @@ export default function DemoModal({ open, onClose }) {
     try {
       const result = await submitDemo({ name: form.name.trim(), business: form.business.trim(), cc: form.cc, phone: digits, industry: form.industry });
       setCalendar(result.calendar);
+      setBooking(result.booking);
       await sleep(1500);
       if (openRef.current) setStep(3);
     } catch (x) {
@@ -304,8 +306,9 @@ export default function DemoModal({ open, onClose }) {
               <span className="okc"><Icon name="check" /></span>
             </Burst>
             <h3 id="demo-title">Demo request received</h3>
-            <p className="sub">Our team will call you on {fmtPhone(form.cc, digits)} to fix a time that suits you.</p>
+            <p className="sub">{booking ? 'Choose a time using your Google email, or wait for our team to call you.' : 'Our team will call you on ' + fmtPhone(form.cc, digits) + ' to fix a time that suits you.'}</p>
             <p className="acc"><Icon name="check" />Mobile number verified</p>
+            {booking && <a className="btn pri" href={booking}>Choose a Google Meet time</a>}
             {calendar && <a className="lnk" href={calendar}>Add a follow-up reminder to Google Calendar for tomorrow</a>}
             <button type="button" className="btn pri" onClick={onClose}>Done</button>
           </div>

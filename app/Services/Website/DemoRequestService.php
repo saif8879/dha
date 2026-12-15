@@ -36,29 +36,54 @@ class DemoRequestService
     }
 
     /** @param array{name: string, business?: ?string, industry: string} $data */
-    public function save(array $data, string $countryCode, string $phone): void
+    public function save(array $data, string $countryCode, string $phone): array
     {
-        $saved = $this->attempt('CRM', function () use ($data, $countryCode, $phone) {
+        $lead = $this->attempt('CRM', function () use ($data, $countryCode, $phone) {
             $target = $this->crmTarget();
 
-            return $target && $this->createLead($target, $data, $countryCode, $phone);
+            return $target ? $this->createLead($target, $data, $countryCode, $phone) : false;
         });
 
         // Keep a durable copy when there is no CRM lead, even if the mailer falls back to logging.
-        if (! $saved) {
-            $saved = $this->attempt('inbox', fn () => DB::table('website_demo_requests')->insert([
+        $inbox = null;
+        if (! $lead) {
+            $inbox = $this->attempt('inbox', fn () => DB::table('website_demo_requests')->insertGetId([
                 'name' => $data['name'], 'business' => $data['business'] ?? null,
                 'mobile' => $countryCode.$phone, 'industry' => $data['industry'], 'created_at' => now(),
             ]));
         }
 
         $mailed = $this->attempt('email', fn () => $this->mail($data, $countryCode, $phone));
-        if (! $saved && ! $mailed) {
+        if (! $lead && ! $inbox && ! $mailed) {
             throw new HttpException(503, 'We could not save your request. Please try again, or call us.');
         }
+
+        return compact('lead', 'inbox');
     }
 
-    private function attempt(string $destination, callable $deliver): bool
+    public function recordBooking(array $target, string $time): void
+    {
+        // Google already confirmed the invitation. A failed local update must not prompt a second booking.
+        $this->attempt('booking history', function () use ($target, $time) {
+            if (! empty($target['inbox'])) {
+                return DB::table('website_demo_requests')->where('id', $target['inbox'])->update(['booked_for' => $time]);
+            }
+            if (! empty($target['lead'])) {
+                $lead = DB::table('leads')->where('id', $target['lead'])->whereNull('deleted_at')->first(['id', 'business_id']);
+                if ($lead) {
+                    return DB::table('lead_activities')->insert([
+                        'public_id' => (string) Str::ulid(), 'business_id' => $lead->business_id, 'lead_id' => $lead->id,
+                        'activity_type' => 'meeting', 'subject' => 'Google Meet demo booked', 'description' => $time,
+                        'activity_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+                    ]);
+                }
+            }
+
+            return false;
+        });
+    }
+
+    private function attempt(string $destination, callable $deliver): int|bool
     {
         try {
             return $deliver();

@@ -117,7 +117,9 @@ class ConnectionRecordsService
         return $this->page('Connected Apps', 'Apps and accounts connected to this business.',
             $whatsapp->concat($social)->concat($other)->map(fn ($row) => $this->labels($this->dates($row, ['connected_at']), ['status']))->values(),
             ['app' => 'App', 'account' => 'Account', 'status' => 'Status', 'connected_at' => 'Connected on'],
-            ['Connect an app' => route('admin.integrations-system.connect-integration')]);
+            ['Connect an app' => route('admin.integrations-system.connect-integration')]
+            + (app(\App\Services\Auth\RbacService::class)->isBusinessAdmin(auth()->id(), $businessId)
+                ? ['Google imports' => route('google.sync.index')] : []));
     }
 
     public function webhooks(int $businessId): View

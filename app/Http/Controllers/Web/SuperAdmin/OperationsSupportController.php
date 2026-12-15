@@ -26,9 +26,9 @@ class OperationsSupportController extends Controller
         $rows = DB::table('website_demo_requests')->latest('id')->paginate(25)
             ->through(fn ($row) => $this->dates($row, ['created_at']));
 
-        return $this->platformPage('Demo Requests', 'Verified website requests that did not create a CRM lead. Call the visitor to arrange a demo.', $rows,
-            ['created_at' => 'Received', 'name' => 'Name', 'mobile' => 'Verified mobile', 'business' => 'Business', 'industry' => 'Industry'],
-            GoogleOAuth::configured('calendar') ? ['Connect Google Calendar' => route('admin.demo-bookings.google.connect')] : []);
+        return $this->platformPage('Demo Requests', 'Verified requests outside the CRM. Call visitors who have not booked a time.', $rows,
+            ['created_at' => 'Received', 'name' => 'Name', 'mobile' => 'Verified mobile', 'business' => 'Business', 'industry' => 'Industry', 'booked_for' => 'Booked for'],
+            GoogleOAuth::configured('calendar') ? ['Google Calendar and demo slots' => route('admin.demo-bookings.google.settings')] : []);
     }
 
     public function contactMessages(): View

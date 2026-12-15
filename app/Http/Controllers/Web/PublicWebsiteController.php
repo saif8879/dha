@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Services\Auth\GoogleOAuth;
+use App\Services\Google\DemoCalendar;
 use App\Services\Billing\PlanCatalogService;
 use App\Services\Platform\FeatureReadiness;
 use App\Services\Website\ContactMessageService;
@@ -88,14 +89,17 @@ class PublicWebsiteController extends Controller
         $verified = $request->session()->get(self::VERIFIED);
         abort_unless($verified && $verified['phone'] === $countryCode.$phone && $verified['until'] >= now()->timestamp, 422, 'Please verify your mobile number again.');
 
-        $demo->save($data, $countryCode, $phone);
+        $target = $demo->save($data, $countryCode, $phone);
         $request->session()->forget(self::VERIFIED); // One verified number, one request.
 
         if (GoogleOAuth::configured('visitor')) {
             $id = bin2hex(random_bytes(16));
-            $request->session()->put('demo_calendar', ['id' => $id, 'until' => now()->addMinutes(10)->timestamp]);
+            $host = app(DemoCalendar::class)->host();
+            $request->session()->put('demo_calendar', ['id' => $id, 'until' => now()->addMinutes(10)->timestamp,
+                'host' => $host?->id, 'target' => $target]);
 
-            return response()->json(['ok' => true, 'calendar' => route('website.demo.google.connect', ['request' => $id], false)]);
+            return response()->json(['ok' => true, 'calendar' => route('website.demo.google.connect', ['request' => $id], false),
+                'booking' => $host ? route('website.demo.google.booking', ['request' => $id], false) : null]);
         }
 
         return response()->json(['ok' => true]);

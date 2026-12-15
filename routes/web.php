@@ -60,9 +60,22 @@ use App\Http\Controllers\Web\SuperAdmin\PlatformDashboardController;
 use App\Http\Controllers\Web\SuperAdmin\UserAccessController;
 use App\Http\Controllers\Web\SuperAdmin\WhatsappMetaOpsController;
 use App\Http\Controllers\Web\GoogleOAuthController;
+use App\Http\Controllers\Web\GoogleSyncController;
+use App\Http\Controllers\Web\DemoCalendarController;
 use App\Http\Controllers\Web\PublicWebsiteController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+
+Route::prefix('integrations/google')->name('google.sync.')
+    ->middleware(['auth', 'web.session', 'business.context', 'web.permission:settings.update', 'throttle:40,1,google-sync'])
+    ->controller(GoogleSyncController::class)->group(function (): void {
+        Route::get('/', 'index')->name('index');
+        Route::post('accounts/{account}/inspect', 'inspect')->name('inspect');
+        Route::post('accounts/{account}/sources', 'save')->name('save');
+        Route::delete('accounts/{account}', 'disconnect')->name('disconnect');
+        Route::post('sources/{id}', 'action')->name('action');
+        Route::post('sources/{id}/campaign', 'campaign')->name('campaign');
+    });
 
 Route::middleware('throttle:25,1,google-oauth')->group(function (): void {
     Route::middleware('guest')->group(function (): void {
@@ -78,11 +91,17 @@ Route::middleware('throttle:25,1,google-oauth')->group(function (): void {
         }
     });
     Route::middleware(['super-admin', 'web.session'])->group(function (): void {
+        Route::get('/admin/demo-bookings/google/settings', [DemoCalendarController::class, 'settings'])->name('admin.demo-bookings.google.settings');
+        Route::post('/admin/demo-bookings/google/settings', [DemoCalendarController::class, 'update'])->name('admin.demo-bookings.google.update');
         Route::get('/admin/demo-bookings/google/connect', [GoogleOAuthController::class, 'start'])
             ->defaults('flow', 'calendar')->name('admin.demo-bookings.google.connect');
         Route::get('/admin/demo-bookings/google/callback', [GoogleOAuthController::class, 'callback'])
             ->defaults('flow', 'calendar')->name('admin.demo-bookings.google.callback');
     });
+    Route::get('/website/demo/google/booking', [GoogleOAuthController::class, 'start'])
+        ->defaults('flow', 'booking')->name('website.demo.google.booking');
+    Route::get('/website/demo/google/slots', [DemoCalendarController::class, 'slots'])->name('website.demo.slots');
+    Route::post('/website/demo/google/slots', [DemoCalendarController::class, 'book'])->name('website.demo.book');
     Route::get('/website/demo/google/connect', [GoogleOAuthController::class, 'start'])
         ->defaults('flow', 'visitor')->name('website.demo.google.connect');
     Route::get('/website/demo/google/callback', [GoogleOAuthController::class, 'callback'])
