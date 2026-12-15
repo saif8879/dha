@@ -7,6 +7,7 @@ use App\Services\Auth\GoogleOAuth;
 use App\Services\Platform\PlatformAuditLogger;
 use App\Services\Privacy\PrivacyRequestMonitor;
 use App\Services\Support\SupportDesk;
+use App\Services\Website\ContactMessageService;
 use App\Services\WebParity\ListsPlatformRecords;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -28,6 +29,19 @@ class OperationsSupportController extends Controller
         return $this->platformPage('Demo Requests', 'Verified website requests that did not create a CRM lead. Call the visitor to arrange a demo.', $rows,
             ['created_at' => 'Received', 'name' => 'Name', 'mobile' => 'Verified mobile', 'business' => 'Business', 'industry' => 'Industry'],
             GoogleOAuth::configured('calendar') ? ['Connect Google Calendar' => route('admin.demo-bookings.google.connect')] : []);
+    }
+
+    public function contactMessages(): View
+    {
+        $rows = DB::table('website_contact_messages')->latest('id')->paginate(25)
+            ->through(function ($row) {
+                $row->topic = ContactMessageService::TOPICS[$row->topic] ?? $row->topic;
+
+                return $this->dates($row, ['created_at']);
+            });
+
+        return $this->platformPage('Contact Messages', 'Messages sent from the contact page of the website. Reply by email or phone.', $rows,
+            ['created_at' => 'Received', 'name' => 'Name', 'email' => 'Email', 'phone' => 'Phone', 'business' => 'Business', 'topic' => 'Topic', 'message' => 'Message']);
     }
 
     // 243: Support Ticket Queue

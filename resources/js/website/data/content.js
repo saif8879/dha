@@ -3,12 +3,13 @@
  * Items marked "SAMPLE" are demo data shown with a "Sample" label on the page.
  */
 
+/* `page` marks the link of the page that is open. Home page sections start with "/#" so they work from every page. */
 export const NAV_LINKS = [
-  { href: '#features', label: 'Features' },
-  { href: '#how', label: 'How it works' },
-  { href: '#industries', label: 'Industries' },
-  { href: '#pricing', label: 'Pricing' },
-  { href: '#faq', label: 'FAQ' },
+  { href: '/#features', label: 'Features' },
+  { href: '/#how', label: 'How it works' },
+  { href: '/#industries', label: 'Industries' },
+  { href: '/pricing', label: 'Pricing', page: 'pricing' },
+  { href: '/contact', label: 'Contact', page: 'contact' },
 ];
 
 export const LOGIN_URL = '/login';
@@ -135,6 +136,41 @@ export const ADDONS = [
   { name: 'Extra business', price: '₹499' },
 ];
 
+/* ===== Pricing page (/pricing) ===== */
+export const PRICING_TICKS = ['Credits included in every plan', 'Top up credits anytime', 'Free demo before you buy'];
+
+export const PRICING_INCLUDES = [
+  { icon: 'inbox', h: 'One inbox for every channel', p: 'WhatsApp, Instagram DM, Messenger, Meta lead ads and website forms in one place.' },
+  { icon: 'bot', h: 'AI trained on your business', p: 'Replies in English, Hindi or Hinglish once its training reaches 100%.' },
+  { icon: 'kanban', h: 'CRM with stages and owners', p: 'Every lead has a stage, tags, an owner and the full chat history.' },
+  { icon: 'bell', h: 'Follow-up reminders', p: 'Follow-ups go out on time, so deals do not go cold.' },
+  { icon: 'lock', h: 'OTP login and roles', p: 'Your team signs in with a one-time code and sees only what you allow.' },
+  { icon: 'log', h: 'Activity log', p: 'See who changed records, exported leads or ordered credits, and when.' },
+];
+
+export const CREDIT_STEPS = [
+  { n: '01', h: 'Your plan includes credits', p: 'Every plan comes with credits that cover normal use.' },
+  { n: '02', h: 'Heavy use spends credits', p: 'Bulk WhatsApp campaigns and AI images use credits from your balance.' },
+  { n: '03', h: 'Top up when you need more', p: 'Buy more credits anytime. Credits can be used only in Dhanode and have no cash value.' },
+];
+
+export const PRICING_FAQS = [
+  { q: 'What are credits?', a: 'Your plan includes credits for normal use. Heavy use, like bulk campaigns or AI images, uses extra credits that you can top up anytime.' },
+  { q: 'Do I see the full price before I pay?', a: 'Yes. The price, the billing period and the included credits are shown before you pay.' },
+  { q: 'Can I add more team members or branches?', a: 'Yes. Add team members, branches and separate businesses from one account. Add-on prices are shown above.' },
+  { q: 'Which plan is right for me?', a: 'Book a free demo. We will look at how many leads you get and which channels you use, and suggest a plan.' },
+  { q: 'What if a charge looks wrong?', a: 'Write to us with the order number and we will check it.' },
+  { q: 'Can I stop using Dhanode?', a: 'Yes. You can stop using Dhanode and ask for account deletion at any time.' },
+];
+
+/* ===== Contact page (/contact) ===== */
+export const CONTACT_HELP = [
+  { icon: 'spark', h: 'See Dhanode at work', p: 'Book a free demo and we will call you to fix a time.', demo: true, cta: 'Book free demo' },
+  { icon: 'ucheck', h: 'Already a customer?', p: 'Sign in and open Support to create a ticket. You can follow the answer there.', href: '/login', cta: 'Sign in' },
+  { icon: 'lock', h: 'Your data', p: 'Read how we handle data, or ask us to delete your account.', href: '/privacy-policy', cta: 'Privacy policy' },
+];
+export const CONTACT_MAP_URL = 'https://www.google.com/maps/search/?api=1&query=Wakad%2C%20Pune%2C%20Maharashtra%20411057';
+
 export const FAQS = [
   { q: 'What exactly does Dhanode do?', a: 'It captures leads from your ads and channels, replies instantly with trained AI, puts every lead in a CRM, assigns it to your team and keeps following up until the deal is won or lost.' },
   { q: 'How is your AI different from a normal chatbot?', a: 'We train your AI on your business: products, prices, FAQs, policies and handover rules. It starts talking to customers only when training reaches 100%, and our team helps you through it.' },
@@ -152,7 +188,7 @@ export const INDUSTRY_OPTIONS = [
 
 /* Only pages that exist. Add About and Blog here once those pages are written. */
 export const FOOTER_COMPANY = [
-  { href: '#faq', label: 'FAQ' },
+  { href: '/#faq', label: 'FAQ' },
   { href: '/contact', label: 'Contact' },
 ];
 export const FOOTER_LEGAL = [

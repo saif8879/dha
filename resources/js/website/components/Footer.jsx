@@ -14,7 +14,7 @@ export default function Footer() {
           </div>
           <nav aria-label="Product">
             <b>Product</b>
-            {NAV_LINKS.filter((l) => l.href !== '#faq').map((l) => (
+            {NAV_LINKS.filter((l) => l.page !== 'contact').map((l) => (
               <a key={l.href} href={l.href}>{l.label}</a>
             ))}
           </nav>

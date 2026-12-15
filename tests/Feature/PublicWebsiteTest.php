@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\Auth\OtpDeliveryService;
+use App\Services\Website\ContactMessageService;
 use Database\Seeders\BillingPlanSeeder;
 use Database\Seeders\LanguageSeeder;
 use Database\Seeders\LeadConfigurationSeeder;
@@ -31,20 +32,110 @@ class PublicWebsiteTest extends TestCase
         config(['services.website.leads_business_id' => null, 'mail.website_enquiry_address' => null]);
     }
 
-    public function test_home_page_shows_the_paid_plans_from_the_plans_table(): void
+    public function test_the_pricing_page_shows_the_paid_plans_from_the_plans_table(): void
     {
         $this->seed(BillingPlanSeeder::class);
         DB::table('plans')->where('code', 'starter')->update(['price_minor' => 123450]);
 
-        $this->withoutVite()->get('/')->assertOk()->assertInertia(fn ($page) => $page->component('Website/Home')
+        $this->withoutVite()->get('/pricing')->assertOk()->assertInertia(fn ($page) => $page->component('Website/Pricing')
             ->has('plans', 3)
             ->where('plans.0.code', 'starter')->where('plans.0.symbol', '₹')->where('plans.0.amount', 1234.5)
             ->where('plans.1.featured', true)->has('plans.1.features.0'));
     }
 
-    public function test_old_page_links_go_to_the_matching_section(): void
+    public function test_the_home_page_no_longer_carries_the_price_list(): void
     {
-        foreach (['features' => '/#features', 'pricing' => '/#pricing', 'about' => '/', 'blogs' => '/', 'contact' => '/#contact', 'demo' => '/#demo'] as $page => $target) {
+        $this->seed(BillingPlanSeeder::class);
+
+        $this->withoutVite()->get('/')->assertOk()->assertInertia(fn ($page) => $page->component('Website/Home')->missing('plans')->has('ready'));
+        $this->assertStringNotContainsString('Pricing', file_get_contents(resource_path('js/website/App.jsx')));
+        $this->assertStringContainsString("href: '/pricing'", file_get_contents(resource_path('js/website/data/content.js')));
+    }
+
+    public function test_the_contact_page_lists_the_topics_and_works_without_javascript(): void
+    {
+        $this->withoutVite()->get('/contact')->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Website/Contact')->has('topics', count(ContactMessageService::TOPICS))->where('topics.0.code', 'sales'))
+            ->assertSee('<noscript>', false)->assertSee(config('company.phone'))->assertSee(config('company.email'));
+    }
+
+    public function test_a_contact_message_is_kept_for_the_team(): void
+    {
+        $message = ['name' => ' Priya Sharma ', 'email' => 'priya@example.test', 'phone' => '+91 98765 43210', 'business' => 'Asha Homes',
+            'topic' => 'sales', 'message' => 'We get 300 leads a month from Meta ads. Which plan fits?'];
+
+        $this->postJson('/contact', $message)->assertOk()->assertJson(['ok' => true]);
+
+        $this->assertDatabaseHas('website_contact_messages', ['name' => 'Priya Sharma', 'email' => 'priya@example.test', 'phone' => '+91 98765 43210', 'topic' => 'sales']);
+
+        $inbox = '/super-admin/operations-support/contact-messages';
+        $user = User::create(['public_id' => (string) Str::ulid(), 'name' => 'Viewer', 'email' => 'viewer@example.test', 'status' => 'active']);
+        $this->actingAs($user)->get($inbox)->assertForbidden();
+        $user->update(['platform_role' => 'super_admin']);
+        $this->actingAs($user)->get($inbox)->assertOk()->assertSee('Priya Sharma')->assertSee('priya@example.test')
+            ->assertSee('Sales and pricing')->assertSee('We get 300 leads a month from Meta ads. Which plan fits?');
+    }
+
+    public function test_a_contact_message_is_emailed_with_a_reply_address_when_mail_is_set_up(): void
+    {
+        config(['mail.default' => 'smtp', 'mail.mailers.smtp.transport' => 'smtp', 'mail.website_enquiry_address' => 'sales@example.test']);
+        $body = null;
+        Mail::shouldReceive('raw')->once()->andReturnUsing(function (string $text, callable $build) use (&$body) {
+            $body = $text;
+            $mail = Mockery::mock();
+            $mail->shouldReceive('to')->once()->with('sales@example.test')->andReturnSelf();
+            $mail->shouldReceive('replyTo')->once()->with('ravi@example.test', 'Ravi')->andReturnSelf();
+            $mail->shouldReceive('subject')->once()->with('Dhanode website message: Help with my account')->andReturnSelf();
+            $build($mail);
+
+            return true;
+        });
+
+        $this->postJson('/contact', ['name' => 'Ravi', 'email' => 'ravi@example.test', 'topic' => 'support', 'message' => 'I cannot find the Support page.'])->assertOk();
+
+        $this->assertStringContainsString('I cannot find the Support page.', $body);
+        $this->assertDatabaseHas('website_contact_messages', ['email' => 'ravi@example.test', 'phone' => null, 'business' => null]);
+    }
+
+    public function test_a_contact_message_needs_valid_details(): void
+    {
+        $this->postJson('/contact', ['name' => 'P', 'email' => 'not-an-email', 'phone' => 'call me', 'topic' => 'jobs', 'message' => 'Hi'])
+            ->assertJsonValidationErrors(['name', 'email', 'phone', 'topic', 'message']);
+        $this->assertDatabaseCount('website_contact_messages', 0);
+    }
+
+    public function test_a_contact_message_from_a_bot_is_dropped_quietly(): void
+    {
+        $this->postJson('/contact', ['name' => 'Bot', 'email' => 'bot@example.test', 'topic' => 'sales', 'message' => 'Buy cheap followers now!', 'website' => 'https://spam.example'])
+            ->assertOk();
+        $this->assertDatabaseCount('website_contact_messages', 0);
+    }
+
+    public function test_contact_messages_are_limited_per_network(): void
+    {
+        $message = ['name' => 'Ravi', 'email' => 'ravi@example.test', 'topic' => 'other', 'message' => 'Just checking how this works.'];
+        foreach (range(1, 5) as $try) {
+            $this->postJson('/contact', $message)->assertOk();
+        }
+        $this->postJson('/contact', $message)->assertTooManyRequests();
+        $this->assertDatabaseCount('website_contact_messages', 5);
+    }
+
+    public function test_a_contact_message_that_cannot_be_kept_or_emailed_is_refused(): void
+    {
+        DB::listen(function ($query): void {
+            if (str_contains($query->sql, 'website_contact_messages')) {
+                throw new \RuntimeException('Inbox unavailable');
+            }
+        });
+
+        $this->postJson('/contact', ['name' => 'Ravi', 'email' => 'ravi@example.test', 'topic' => 'other', 'message' => 'Just checking how this works.'])
+            ->assertStatus(503)->assertJson(['message' => 'We could not send your message. Please try again, or write to us by email.']);
+    }
+
+    public function test_old_page_links_go_to_the_matching_page_or_section(): void
+    {
+        foreach (['features' => '/#features', 'pricing' => '/pricing', 'about' => '/', 'blogs' => '/', 'contact' => '/contact', 'demo' => '/#demo'] as $page => $target) {
             $this->assertStringEndsWith($target, (string) $this->get('/website/'.$page)->assertRedirect()->headers->get('Location'));
         }
     }

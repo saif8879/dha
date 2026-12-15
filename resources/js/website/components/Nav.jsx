@@ -6,7 +6,7 @@ import Icon from './Icon.jsx';
 import HomeLogo from './HomeLogo.jsx';
 import './Nav.css';
 
-export default function Nav() {
+export default function Nav({ page }) {
   const [scrolled, setScrolled] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -41,7 +41,7 @@ export default function Nav() {
           <HomeLogo className="brand" width={116} height={121} onClick={close} />
           <nav className="links" aria-label="Main">
             {NAV_LINKS.map((l) => (
-              <a key={l.href} href={l.href}>{l.label}</a>
+              <a key={l.href} href={l.href} aria-current={l.page && l.page === page ? 'page' : undefined}>{l.label}</a>
             ))}
           </nav>
           <div className="acts">
@@ -57,7 +57,7 @@ export default function Nav() {
       </header>
       <nav className={`mnav${menu ? ' open' : ''}`} id="mnav" aria-label="Mobile" inert={!menu}>
         {NAV_LINKS.map((l) => (
-          <a key={l.href} href={l.href} onClick={close}>{l.label}</a>
+          <a key={l.href} href={l.href} onClick={close} aria-current={l.page && l.page === page ? 'page' : undefined}>{l.label}</a>
         ))}
         <a href={LOGIN_URL} onClick={close}>Log in</a>
         <DemoButton className="btn pri" onClick={close}>

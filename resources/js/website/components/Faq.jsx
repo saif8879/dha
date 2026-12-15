@@ -57,17 +57,17 @@ function FaqItem({ q, a, i }) {
   );
 }
 
-export default function Faq() {
+export default function Faq({ items = FAQS, id = 'faq', title = <>Questions, <span className="s">answered</span></>, lede = 'Still unsure? Book a demo and ask us directly.' }) {
   return (
-    <section className="band faq" id="faq">
+    <section className="band faq" id={id}>
       <div className="wrap fin">
         <Reveal className="head">
           <span className="tag">FAQ</span>
-          <h2>Questions, <span className="s">answered</span></h2>
-          <p>Still unsure? Book a demo and ask us directly.</p>
+          <h2>{title}</h2>
+          <p>{lede}</p>
         </Reveal>
         <div className="qs">
-          {FAQS.map((f, i) => (
+          {items.map((f, i) => (
             <FaqItem key={f.q} q={f.q} a={f.a} i={i} />
           ))}
         </div>
