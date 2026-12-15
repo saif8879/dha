@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\ExecuteScheduledAiGeneration;
 use App\Jobs\ImportWebsiteKnowledge;
+use App\Jobs\PollVideoGeneration;
 use App\Jobs\PublishYouTubeVideo;
 use App\Models\AiGeneration;
 use App\Models\AiModel;
@@ -15,6 +17,8 @@ use App\Models\GeneratedAsset;
 use App\Models\User;
 use App\Models\YouTubeConnection;
 use App\Models\YouTubePost;
+use App\Services\AI\MarketingVideoService;
+use App\Services\AI\MediaTrainingGateService;
 use App\Services\AI\PublicWebsiteReader;
 use App\Services\AI\TrainingLanguagePreference;
 use App\Services\YouTube\YouTubePublisher;
@@ -24,6 +28,7 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -126,6 +131,54 @@ class YouTubeWebsiteTrainingTest extends TestCase
         $this->putJson($base.'/training-sessions/'.$session->public_id.'/language', ['language' => 'Hinglish'])->assertOk()->assertJsonPath('data.language', 'Hinglish');
         $this->assertSame('Hinglish', $session->fresh()->conversation_language);
         $this->assertDatabaseCount('business_training_answers', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_scheduler_worker_consumes_existing_video_and_delayed_polls_without_resubmitting(): void
+    {
+        [$user, $business] = $this->tenant();
+        $worker = collect(Schedule::events())->firstWhere('description', 'work-ai-generation-queue');
+        $this->assertNotNull($worker);
+        $this->assertTrue($worker->runInBackground);
+        $this->assertTrue($worker->withoutOverlapping);
+        $this->assertStringContainsString('queue:work --queue=ai-generation ', $worker->command);
+        $this->assertFalse($worker->filtersPass($this->app));
+        config(['queue.default' => 'database']);
+        $this->assertFalse($worker->filtersPass($this->app));
+        $id = DB::table('scheduled_jobs')->insertGetId([
+            'business_id' => $business->id, 'job_type' => 'ai_video_generation',
+            'scheduled_at' => now(), 'status' => 'queued', 'attempts' => 0,
+            'payload' => json_encode(['requested_by' => $user->id]),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $asset = $this->asset($business);
+        $asset->update(['status' => 'processing']);
+        $asset->aiGeneration->update(['request_metadata' => ['scheduled_job_id' => $id]]);
+        $this->mock(MediaTrainingGateService::class)->shouldReceive('ensureEligible')->once()->andReturn([]);
+        $videos = $this->mock(MarketingVideoService::class);
+        $videos->shouldReceive('start')->once()->andReturnUsing(function () use ($asset) {
+            PollVideoGeneration::dispatch($asset->public_id)->delay(now()->addSeconds(10));
+
+            return ['asset_id' => $asset->public_id, 'status' => 'processing'];
+        });
+        $videos->shouldReceive('status')->twice()->andReturn(
+            ['status' => 'processing'],
+            ['asset_id' => $asset->public_id, 'status' => 'ready', 'video_url' => '/clip.mp4']
+        );
+        ExecuteScheduledAiGeneration::dispatch($id);
+        $this->assertTrue($worker->filtersPass($this->app));
+        $run = fn () => $this->artisan('queue:work', ['--queue' => 'ai-generation', '--once' => true, '--sleep' => 0])->assertSuccessful()->run();
+        $run();
+        $this->assertDatabaseHas('scheduled_jobs', ['id' => $id, 'status' => 'processing']);
+        $this->assertSame(1, Queue::delayedSize('ai-generation'));
+        $this->assertTrue($worker->filtersPass($this->app));
+        $this->travel(11)->seconds();
+        $run();
+        $this->assertSame(1, Queue::delayedSize('ai-generation'));
+        $this->travel(16)->seconds();
+        $run();
+        $this->assertDatabaseHas('scheduled_jobs', ['id' => $id, 'status' => 'completed', 'attempts' => 1]);
+        $this->assertFalse($worker->filtersPass($this->app));
         Http::assertNothingSent();
     }
 

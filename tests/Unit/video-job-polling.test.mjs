@@ -32,11 +32,28 @@ for (const name of ['video-generation', 'motion-studio']) {
             { status: 'processing' },
             { id: 42, status: 'completed', result: { video_url: '/clip.mp4' } },
         ]);
-        const result = await submit(path, {}, 'test');
+        const stages = [];
+        const result = await submit(path, {}, 'test', job => stages.push(job.status));
+        assert.deepEqual(stages, ['queued', 'queued', 'processing']);
         assert.equal(result.result.video_url, '/clip.mp4');
         assert.deepEqual(calls, [['POST', path], ...Array(3).fill(['GET', path + '/42'])]);
     });
 }
+
+test('both studios show the actual queue stage and allow leaving only after submission', () => {
+    const status = readFileSync(new URL('../../resources/views/admin/ai-content/_video-job-status.blade.php', import.meta.url), 'utf8');
+    const elements = { videoJobStatus: { classList: { toggle() {} } }, videoJobStage: {}, videoJobHint: {}, videoJobLink: {} };
+    const ui = { document: { getElementById: id => elements[id] } };
+    runInNewContext(status.split('<script>')[1].split('</script>')[0], ui);
+    ui.showVideoJobStatus({ status: 'submitting' });
+    assert.equal(elements.videoJobLink.hidden, true);
+    ui.showVideoJobStatus({ status: 'queued' });
+    assert.equal(elements.videoJobStage.textContent, 'Video queued');
+    assert.equal(elements.videoJobLink.hidden, false);
+    ui.showVideoJobStatus({ status: 'processing' });
+    assert.equal(elements.videoJobStage.textContent, 'Processing your video');
+    ui.showVideoJobStatus(null);
+});
 
 test('invalid enqueue IDs never produce a status request or a second submission', async () => {
     for (const job_id of [undefined, null, 'undefined', 'null', 0, -1, true, [], '1/2', 3.5]) {

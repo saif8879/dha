@@ -8,6 +8,7 @@ use App\Services\Platform\SchedulerHeartbeat;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schedule;
 
 // Super Admin uses this to see that the server really runs the schedule.
@@ -30,6 +31,20 @@ Schedule::call(function (): void {
             }
         });
 })->name('dispatch-scheduled-ai-generations')->everyMinute()->withoutOverlapping();
+
+// A worker listening only to "default" cannot pick up submissions or delayed video polls.
+// Consume the existing messages, never redispatch a paid generation from scheduled_jobs.
+Schedule::command('queue:work --queue=ai-generation --sleep=1 --stop-when-empty-for=22 --max-time=55 --timeout=900 --memory=512')
+    ->name('work-ai-generation-queue')
+    ->everyMinute()
+    ->when(function (): bool {
+        $driver = config('queue.connections.'.config('queue.default').'.driver');
+
+        // Include delayed polls and reservations left behind by a crashed worker.
+        return in_array($driver, ['database', 'redis'], true) && Queue::size('ai-generation') > 0;
+    })
+    ->withoutOverlapping(20)
+    ->runInBackground();
 
 Schedule::call(function (): void {
     DB::table('lead_followups')

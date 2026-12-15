@@ -36,6 +36,7 @@ window.DhanodeAi = (() => {
       throw new Error('Missing or invalid video job ID. Check Scheduled Work before submitting again.');
     }
     const statusUrl = `${path}/${jobId}`;
+    onProgress?.(submitted);
     for (let attempt = 0; attempt < 240; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 5000));
       const current = await web(statusUrl);
