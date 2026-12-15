@@ -129,6 +129,34 @@ class YouTubeWebsiteTrainingTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_video_status_keeps_the_job_id_for_repeat_polls_before_publishing(): void
+    {
+        [$user, $business] = $this->tenant();
+        $this->actingAs($user, 'web');
+        $id = DB::table('scheduled_jobs')->insertGetId([
+            'business_id' => $business->id, 'job_type' => 'ai_video_generation',
+            'scheduled_at' => now(), 'status' => 'queued', 'attempts' => 0,
+            'payload' => json_encode(['requested_by' => $user->id]),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        foreach (['video-generation', 'motion-studio'] as $studio) {
+            $base = "/admin/ai-content/{$studio}/jobs/";
+            $nextId = $id;
+            foreach (['queued', 'processing', 'completed', 'failed'] as $status) {
+                DB::table('scheduled_jobs')->where('id', $id)->update(['status' => $status]);
+                $nextId = $this->getJson($base.$nextId)->assertOk()
+                    ->assertJsonPath('id', $id)->assertJsonPath('job_id', $id)
+                    ->assertJsonPath('status', $status)->json('job_id');
+            }
+            foreach (['undefined', 'null', '0', '-1', '9223372036854775808'] as $invalid) {
+                $this->getJson($base.$invalid)->assertNotFound();
+            }
+        }
+        DB::table('scheduled_jobs')->where('id', $id)->update(['job_type' => 'ai_image_generation']);
+        $this->getJson('/admin/ai-content/video-generation/jobs/'.$id)->assertNotFound();
+    }
+
     public function test_web_youtube_can_connect_without_a_video_and_returns_to_the_correct_admin_page(): void
     {
         [$user, $business] = $this->tenant();

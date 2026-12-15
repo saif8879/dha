@@ -111,21 +111,25 @@ class VideoGenerationController extends Controller
         return response()->json(['status' => $start->isFuture() ? 'scheduled' : 'queued', 'schedule_count' => count($ids), 'job_id' => $ids[0] ?? null, 'job_ids' => $ids, 'occurrences' => count($ids), 'scheduled_at' => $start->toIso8601String()], 202);
     }
 
-    public function status(int $job)
+    public function status(string $job)
     {
-        $row = DB::table('scheduled_jobs')->where('id', $job)->where('business_id', $this->business()->id)->first();
+        abort_unless(filter_var($job, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false, 404);
+        $row = DB::table('scheduled_jobs')->where('id', $job)->where('business_id', $this->business()->id)
+            ->where('job_type', 'ai_video_generation')->first();
         abort_unless($row, 404);
         $p = json_decode((string) $row->payload, true) ?: [];
         abort_unless((int) ($p['requested_by'] ?? 0) === auth()->id(), 403);
         $result = $p['result'] ?? null;
         if ($row->reference_id) {
-            $asset = DB::table('generated_assets')->where('public_id', $row->reference_id)->first();
+            $asset = DB::table('generated_assets')->where('business_id', $row->business_id)
+                ->where('asset_type', 'video')->where('public_id', $row->reference_id)->first();
             if ($asset) {
                 $result = ['asset_id' => $asset->public_id, 'status' => $asset->status, 'video_url' => $asset->file_path ? url('/storage/'.$asset->file_path) : null, 'thumbnail_url' => $asset->thumbnail_path ? url('/storage/'.$asset->thumbnail_path) : null, 'error' => data_get(json_decode((string) $asset->metadata, true), 'error')];
             }
         }
 
-        return response()->json(['id' => $row->id, 'status' => $row->status, 'progress' => match ($row->status) {
+        // Already-open studio tabs still read job_id from every status response.
+        return response()->json(['id' => $row->id, 'job_id' => $row->id, 'status' => $row->status, 'progress' => match ($row->status) {
             'pending' => 0,'queued' => 8,'processing' => 60,'completed' => 100,'failed' => 100,default => 5
         }, 'result' => $result, 'error' => $row->status === 'failed' ? $row->error_message : null]);
     }

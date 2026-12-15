@@ -32,6 +32,27 @@ try{cfg=await A.api(`/businesses/${A.business}/motion-studio/configuration`);mot
 motionModes.onclick=e=>{const b=e.target.closest('[data-mode]');if(!b)return;mode=b.dataset.mode;selected=[];document.querySelectorAll('.mode-btn').forEach(x=>x.classList.toggle('active',x===b));renderSources()};clearSources.onclick=()=>{selected=[];renderSources()};motionModel.onchange=renderModel;
 enhanceMotion.onclick=async()=>{if(!motionPrompt.value.trim())return fail(new Error('Enter a motion prompt first.'));enhanceMotion.disabled=true;try{const d=await A.post(`/businesses/${A.business}/video-prompts/enhance`,payload(),`motion-enhance-${Date.now()}`);motionPrompt.value=d.prompt||d.enhanced_prompt;alertBox.innerHTML='<div class="alert alert-success">Prompt enhanced.</div>'}catch(e){fail(e)}finally{buttons()}};
 reviewMotion.onclick=async()=>{if(!motionPrompt.value.trim())return fail(new Error('Motion prompt is required.'));reviewMotion.disabled=true;try{quote=await A.post(`/businesses/${A.business}/motion-studio/quote`,payload(),`motion-quote-${Date.now()}`);quoteDetails.innerHTML=`<dl class="row mb-0"><dt class="col-5">Model</dt><dd class="col-7">${A.escape(quote.model)}</dd><dt class="col-5">Duration</dt><dd class="col-7">${quote.duration_seconds}s · ${A.escape(quote.resolution)}</dd><dt class="col-5">References</dt><dd class="col-7">${quote.input_count}</dd><dt class="col-5">Final charge</dt><dd class="col-7 fw-bold">${quote.credits_required} credits</dd></dl><small class="text-muted">Quote valid for 5 minutes. Inputs are locked after confirmation.</small>`;modal().show()}catch(e){fail(e)}finally{buttons()}};
-confirmMotion.onclick=async()=>{confirmMotion.disabled=true;modal().hide();const isScheduled=!!schedule();if(!isScheduled)busy(true);try{let d=await A.webPost('/admin/ai-content/motion-studio/jobs',payload(),`motion-confirm-${quote.quote_id}`);if(d.status==='scheduled'){alertBox.innerHTML=`<div class="alert alert-success">Motion scheduled for ${new Date(d.scheduled_at).toLocaleString()}.</div>`;return}for(let i=0;i<240&&!['completed','failed'].includes(d.status);i++){await new Promise(r=>setTimeout(r,5000));d=await A.web('/admin/ai-content/motion-studio/jobs/'+d.job_id)}if(d.status!=='completed'||!d.result?.video_url)throw new Error(d.error||'Motion generation did not complete.');const v=d.result;motionResult.innerHTML=`<div class="w-100"><video src="${A.escape(v.video_url)}" poster="${A.escape(v.thumbnail_url||'')}" controls playsinline class="w-100 rounded-4"></video><a href="${A.escape(v.video_url)}" download class="btn btn-light w-100 mt-3"><i class="bi bi-download"></i> Download</a></div>`}catch(e){fail(e)}finally{busy(false);confirmMotion.disabled=false}}})();
+confirmMotion.onclick = async () => {
+  confirmMotion.disabled = true;
+  modal().hide();
+  alertBox.innerHTML = '';
+  if (!schedule()) busy(true);
+  try {
+    const d = await A.submitVideoJob('/admin/ai-content/motion-studio/jobs', payload(), `motion-confirm-${quote.quote_id}`);
+    if (d.status === 'scheduled') {
+      alertBox.innerHTML = `<div class="alert alert-success">Motion scheduled for ${new Date(d.scheduled_at).toLocaleString()}.</div>`;
+      return;
+    }
+    if (d.status !== 'completed' || !d.result?.video_url) throw new Error(d.error || 'Motion generation did not complete.');
+    const v = d.result;
+    motionResult.innerHTML = `<div class="w-100"><video src="${A.escape(v.video_url)}" poster="${A.escape(v.thumbnail_url||'')}" controls playsinline class="w-100 rounded-4"></video><a href="${A.escape(v.video_url)}" download class="btn btn-light w-100 mt-3"><i class="bi bi-download"></i> Download</a></div>`;
+  } catch (e) {
+    fail(e);
+  } finally {
+    busy(false);
+    confirmMotion.disabled = false;
+  }
+};
+})();
 </script>
 @endsection

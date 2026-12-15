@@ -544,10 +544,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('ai-content/image-library/{asset}/download', [ImageGenerationController::class, 'download'])->name('ai-content.image-library.download');
         Route::get('ai-content/video-generation', [AiContentController::class, 'videoGen'])->middleware('web.permission:videos.view')->name('ai-content.video-generation');
         Route::post('ai-content/video-generation/jobs', [VideoGenerationController::class, 'enqueue'])->defaults('experience', 'video')->middleware('web.permission:videos.create')->name('ai-content.video-generation.jobs.store');
-        Route::get('ai-content/video-generation/jobs/{job}', [VideoGenerationController::class, 'status'])->middleware('web.permission:videos.view')->name('ai-content.video-generation.jobs.show');
+        Route::get('ai-content/video-generation/jobs/{job}', [VideoGenerationController::class, 'status'])->whereNumber('job')->middleware('web.permission:videos.view')->name('ai-content.video-generation.jobs.show');
         Route::get('ai-content/motion-studio', [AiContentController::class, 'motionStudio'])->middleware('web.permission:videos.view')->name('ai-content.motion-studio');
         Route::post('ai-content/motion-studio/jobs', [VideoGenerationController::class, 'enqueue'])->defaults('experience', 'motion')->middleware('web.permission:videos.create')->name('ai-content.motion-studio.jobs.store');
-        Route::get('ai-content/motion-studio/jobs/{job}', [VideoGenerationController::class, 'status'])->middleware('web.permission:videos.view')->name('ai-content.motion-studio.jobs.show');
+        Route::get('ai-content/motion-studio/jobs/{job}', [VideoGenerationController::class, 'status'])->whereNumber('job')->middleware('web.permission:videos.view')->name('ai-content.motion-studio.jobs.show');
         Route::get('ai-content/product-catalog', [AiContentController::class, 'productCatalog'])->name('ai-content.product-catalog');
         Route::get('ai-training/business-qa', [KnowledgeCommerceController::class, 'qa'])->name('ai-training.business-qa');
         Route::post('ai-training/business-qa', [KnowledgeCommerceController::class, 'saveQa'])->name('ai-training.business-qa.store');
