@@ -45,6 +45,7 @@ use Illuminate\Support\Facades\Route;
 
 require __DIR__.'/api_voice.php';
 require __DIR__.'/api_youtube.php';
+require __DIR__.'/api_linkedin.php';
 Route::post('/businesses/{business}/knowledge-sources/website', [\App\Http\Controllers\Api\V1\WebsiteKnowledgeController::class, 'store'])->middleware(['auth:sanctum', 'tenant', 'throttle:10,1']);
 Route::put('/businesses/{business}/training-sessions/{session}/language', [AiTrainingController::class, 'language'])->middleware(['auth:sanctum', 'tenant']);
 

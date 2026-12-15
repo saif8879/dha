@@ -454,6 +454,7 @@ class CustomersController extends Controller
     {
         $businessId = $this->businessId();
         $saved = $ignoreId ? DB::table('customers')->where('business_id', $businessId)->where('id', $ignoreId)->value('mobile') : null;
+        $request->merge(['linkedin_profile_url' => \App\Rules\LinkedInProfileUrl::normalize($request->input('linkedin_profile_url'))]);
 
         return $request->validate([
             'first_name' => ['required', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'],
@@ -463,6 +464,7 @@ class CustomersController extends Controller
             'mobile' => ['required', new MobileNumber($request->input('mobile_country_code'), $saved), Rule::unique('customers', 'mobile')->where('business_id', $businessId)->ignore($ignoreId)],
             'lifecycle_status' => ['required', 'in:active,inactive,at_risk,blocked'],
             'address' => ['nullable', 'string', 'max:2000'],
+            'linkedin_profile_url' => ['nullable', 'string', 'max:300', new \App\Rules\LinkedInProfileUrl],
             'whatsapp_opt_in' => ['nullable', 'boolean'],
         ]);
     }
@@ -474,7 +476,7 @@ class CustomersController extends Controller
         return ['first_name' => trim($data['first_name']), 'last_name' => trim((string) ($data['last_name'] ?? '')) ?: null,
             'email' => filled($data['email'] ?? null) ? strtolower(trim($data['email'])) : null,
             'mobile_country_code' => $data['mobile_country_code'] ?? '+91', 'mobile' => $data['mobile'],
-            'lifecycle_status' => $data['lifecycle_status'], 'address' => $data['address'] ?? null,
+            'lifecycle_status' => $data['lifecycle_status'], 'address' => $data['address'] ?? null, 'linkedin_profile_url' => $data['linkedin_profile_url'] ?? null,
             'whatsapp_opt_in' => $optedIn, 'whatsapp_opt_in_at' => $optedIn ? now() : null,
             'whatsapp_opt_out_at' => $optedIn ? null : now()];
     }

@@ -16,12 +16,15 @@ class LeadDuplicateService
         ?string $mobile,
         ?int $excludeLeadId = null,
         int $limit = 5,
+        ?string $linkedinUrl = null,
     ): array {
         $email = $this->email($email);
         $mobile = $this->mobile($mobile);
         $countryCode = trim((string) $countryCode) ?: null;
+        $linkedin = \App\Rules\LinkedInProfileUrl::normalize($linkedinUrl);
+        $hasLinkedIn = $linkedin !== null && Schema::hasColumn('leads', 'linkedin_profile_url');
 
-        if ($email === null && $mobile === null) {
+        if ($email === null && $mobile === null && ! $hasLinkedIn) {
             return [];
         }
 
@@ -31,12 +34,15 @@ class LeadDuplicateService
             ->where('leads.business_id', $businessId)
             ->whereNull('leads.deleted_at')
             ->when($excludeLeadId, fn ($query) => $query->where('leads.id', '!=', $excludeLeadId))
-            ->where(function ($query) use ($email, $mobile, $countryCode): void {
+            ->where(function ($query) use ($email, $mobile, $countryCode, $hasLinkedIn, $linkedin): void {
                 if ($email !== null) {
                     $query->whereRaw('LOWER(TRIM(leads.email)) = ?', [$email]);
                 }
+                if ($hasLinkedIn) {
+                    $query->orWhere('leads.linkedin_profile_url', $linkedin);
+                }
                 if ($mobile !== null) {
-                    $method = $email !== null ? 'orWhere' : 'where';
+                    $method = $email !== null || $hasLinkedIn ? 'orWhere' : 'where';
                     $query->{$method}(function ($scope) use ($mobile, $countryCode): void {
                         $scope->where('leads.mobile', $mobile);
                         if ($countryCode !== null) {
@@ -59,11 +65,15 @@ class LeadDuplicateService
                 'leads.mobile_country_code',
                 'leads.mobile',
                 'leads.company_name',
+                ...($hasLinkedIn ? ['leads.linkedin_profile_url'] : []),
                 'leads.created_at',
                 'statuses.name as status_name',
             ])
-            ->map(function (object $lead) use ($email, $mobile, $countryCode): array {
+            ->map(function (object $lead) use ($email, $mobile, $countryCode, $hasLinkedIn, $linkedin): array {
                 $reasons = [];
+                if ($hasLinkedIn && ($lead->linkedin_profile_url ?? null) === $linkedin) {
+                    $reasons[] = 'linkedin';
+                }
                 if ($email !== null && $this->email($lead->email) === $email) {
                     $reasons[] = 'email';
                 }

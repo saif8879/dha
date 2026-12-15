@@ -28,6 +28,7 @@ class StoreLeadRequest extends FormRequest
             'email' => $email !== '' ? $email : null,
             'mobile' => $mobile !== '' ? $mobile : null,
             'mobile_country_code' => $countryCode,
+            'linkedin_profile_url' => \App\Rules\LinkedInProfileUrl::normalize($this->input('linkedin_profile_url')),
         ]);
     }
 
@@ -45,6 +46,7 @@ class StoreLeadRequest extends FormRequest
             'mobile' => ['required', new MobileNumber($this->input('mobile_country_code'))],
             'email' => ['nullable', 'email', 'max:190'],
             'company_name' => ['nullable', 'string', 'max:190'],
+            'linkedin_profile_url' => ['nullable', 'string', 'max:300', new \App\Rules\LinkedInProfileUrl],
             'requirement' => ['required', 'string', 'max:5000'],
             'branch_id' => ['nullable', 'string', 'max:26'],
             'pipeline_id' => ['nullable', 'string', 'max:26'],

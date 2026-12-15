@@ -50,6 +50,11 @@
     class="nav-link {{ request()->is('admin/meta-ads*') ? 'active' : '' }}">
     <i class="bi bi-meta"></i> Meta Ads
 </a>
+@if($menuAllows('linkedin.view'))
+<a href="{{ route('admin.linkedin') }}" class="nav-link {{ request()->routeIs('admin.linkedin') ? 'active' : '' }}">
+    <i class="bi bi-linkedin"></i> LinkedIn Automation @unless(\App\Services\LinkedIn\LinkedInOAuthService::configured())<span class="badge bg-secondary ms-auto">Setup required</span>@endunless
+</a>
+@endif
 
 <div class="nav-section">Management</div>
 @if($menuAllows('voice.view'))

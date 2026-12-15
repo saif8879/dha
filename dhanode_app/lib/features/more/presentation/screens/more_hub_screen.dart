@@ -323,6 +323,16 @@ class MoreHubScreen extends ConsumerWidget {
               route: '/whatsapp/msgking',
               icon: 'campaign',
               sortOrder: 35),
+        if (user?.hasPermission('linkedin.view') ?? false)
+          const MobileNavigationItem(
+              code: 'more_linkedin',
+              surface: 'more',
+              section: 'Marketing',
+              title: 'LinkedIn',
+              subtitle: 'Connect, write, schedule and track LinkedIn posts',
+              route: '/linkedin',
+              icon: 'campaign',
+              sortOrder: 37),
         const MobileNavigationItem(
             code: 'more_personal_details',
             surface: 'more',

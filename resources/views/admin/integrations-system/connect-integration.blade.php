@@ -11,6 +11,7 @@
     @foreach([
         ['WhatsApp', 'bi-whatsapp text-success', 'Receive and answer customer messages.', route('admin.whatsapp.connect-whatsapp-account')],
         ['Facebook and Instagram', 'bi-facebook text-primary', 'Run Meta ads and receive their leads.', route('admin.meta-ads.connect-facebook-instagram')],
+        ['LinkedIn', 'bi-linkedin text-primary', 'Publish and schedule posts on your LinkedIn profile or company page.', route('admin.linkedin').'#accounts'],
         ['Google Sheets', 'bi-file-earmark-spreadsheet text-secondary', 'Copy leads to a sheet.', null],
         ['Zapier', 'bi-lightning text-secondary', 'Use Dhanode with other apps.', null],
         ['Shopify', 'bi-bag text-secondary', 'Bring in orders from your shop.', null],

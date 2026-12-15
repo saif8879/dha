@@ -35,6 +35,7 @@ class YouTubePublisher
         if (! $size || $size > 200 * 1024 * 1024) {
             throw new \RuntimeException('Video must be smaller than 200 MB.');
         }
+        // Laravel appends headers on reuse. Clone the authenticated request for each upload step.
         $client = $this->client($connection);
         if (! $post->upload_session) {
             if ($post->publish_at && $post->publish_at->lte(now())) {
@@ -44,7 +45,7 @@ class YouTubePublisher
             if ($post->publish_at) {
                 $status['publishAt'] = $post->publish_at->toIso8601String();
             }
-            $response = $client->withHeaders(['X-Upload-Content-Type' => 'video/mp4', 'X-Upload-Content-Length' => (string) $size])
+            $response = (clone $client)->withHeaders(['X-Upload-Content-Type' => 'video/mp4', 'X-Upload-Content-Length' => (string) $size])
                 ->post('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', [
                     'snippet' => ['title' => $post->title, 'description' => $post->description], 'status' => $status,
                 ])->throw();
@@ -56,7 +57,9 @@ class YouTubePublisher
             $offset = 0;
         } else {
             // Query the existing session after an ambiguous response; never blindly create another video.
-            $response = $client->withOptions(['allow_redirects' => false])->withHeaders(['Content-Range' => 'bytes */'.$size])->withBody('', 'video/mp4')->put($post->upload_session);
+            $response = (clone $client)->withOptions(['allow_redirects' => false])
+                ->withHeaders(['Content-Range' => 'bytes */'.$size])
+                ->withBody('', 'video/mp4')->put($post->upload_session);
             if ($response->successful() && $response->json('id')) {
                 $this->complete($post, $response->json());
 
@@ -79,7 +82,8 @@ class YouTubePublisher
                 }
                 $bytes = fread($stream, min(8 * 1024 * 1024, $size - $offset));
                 $end = $offset + strlen($bytes) - 1;
-                $response = $client->withOptions(['allow_redirects' => false])->withHeaders(['Content-Range' => "bytes {$offset}-{$end}/{$size}"])
+                $response = (clone $client)->withOptions(['allow_redirects' => false])
+                    ->withHeaders(['Content-Range' => "bytes {$offset}-{$end}/{$size}"])
                     ->withBody($bytes, 'video/mp4')->put($post->upload_session);
                 if ($response->successful() && $response->json('id')) {
                     $this->complete($post, $response->json());

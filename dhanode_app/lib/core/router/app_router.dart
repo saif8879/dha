@@ -14,6 +14,7 @@ import '../../features/whatsapp/presentation/screens/dynamic_whatsapp_link_scree
 import '../../features/whatsapp/presentation/screens/dynamic_ai_reply_settings_screen.dart';
 import '../../features/whatsapp/presentation/screens/msgking_workspace_screen.dart';
 import '../../features/voice/presentation/voice_calling_screen.dart';
+import '../../features/linkedin/presentation/linkedin_screen.dart';
 import '../../features/auth/presentation/screens/verify_otp_screen.dart';
 import '../../features/auth/presentation/screens/onboarding_screens.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
@@ -370,6 +371,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/voice-calling',
         builder: (context, state) => const VoiceCallingScreen(),
+      ),
+      GoRoute(
+        path: '/linkedin',
+        builder: (context, state) => const LinkedInScreen(),
       ),
       GoRoute(
         path: '/whatsapp/inbox',

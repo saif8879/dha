@@ -22,6 +22,11 @@ class MemberNotifier
         'hot_lead' => ['Hot lead', 'A lead becomes hot.'],
         'warm_lead' => ['Warm lead', 'A lead becomes warm.'],
         'cold_lead' => ['Cold lead', 'A lead becomes cold.'],
+        'linkedin_connection' => ['LinkedIn account changes', 'A LinkedIn account is connected, disconnected, expiring or must be reconnected.'],
+        'linkedin_post_result' => ['LinkedIn post results', 'A LinkedIn post is published, fails, or needs a check on LinkedIn.'],
+        'linkedin_post_upcoming' => ['LinkedIn post coming up', 'A scheduled LinkedIn post goes out soon.'],
+        'linkedin_approval' => ['LinkedIn approval needed', 'AI-written LinkedIn posts wait for your approval.'],
+        'linkedin_automation' => ['LinkedIn automation', 'LinkedIn automation is paused, resumed or has an empty queue.'],
     ];
 
     /** Every alert is on until the person switches it off. The newest choice wins, from the web or the app. */
@@ -91,7 +96,7 @@ class MemberNotifier
     }
 
     /** Active members who may use this part of the business, with their role. */
-    private static function members(int $businessId, ?int $branchId, string $permission)
+    public static function members(int $businessId, ?int $branchId, string $permission)
     {
         $owner = (int) DB::table('businesses')->where('id', $businessId)->value('owner_user_id');
         $rbac = app(RbacService::class);

@@ -83,6 +83,7 @@ class LeadController extends Controller
             $data['email'] ?? null,
             $data['mobile_country_code'] ?? '+91',
             $data['mobile'] ?? null,
+            linkedinUrl: $data['linkedin_profile_url'] ?? null,
         );
 
         $id = DB::table('leads')->insertGetId([
@@ -91,7 +92,7 @@ class LeadController extends Controller
             'assigned_to' => $assignedTo, 'created_by' => $request->user()->id,
             'first_name' => trim($data['first_name']), 'last_name' => $data['last_name'] ?? null,
             'email' => $data['email'] ?? null, 'mobile_country_code' => $data['mobile_country_code'] ?? '+91', 'mobile' => $data['mobile'] ?? null,
-            'company_name' => $data['company_name'] ?? null, 'requirement' => $data['requirement'],
+            'company_name' => $data['company_name'] ?? null, 'requirement' => $data['requirement'], 'linkedin_profile_url' => $data['linkedin_profile_url'] ?? null,
             'budget_min_minor' => isset($data['budget_min']) ? (int) round($data['budget_min'] * 100) : null,
             'budget_max_minor' => isset($data['budget_max']) ? (int) round($data['budget_max'] * 100) : null,
             'currency' => strtoupper($data['currency'] ?? $business->currency_code ?? 'INR'), 'location_text' => $data['location'] ?? null,
@@ -352,6 +353,7 @@ class LeadController extends Controller
             'mobile_country_code' => $lead->mobile_country_code,
             'email' => $lead->email,
             'company_name' => $lead->company_name,
+            'linkedin_profile_url' => $lead->linkedin_profile_url ?? null,
             'requirement' => $lead->requirement,
             'notes' => $lead->requirement ?: data_get($metadata, 'analysis.summary'),
             'budget_min' => $budgetMin,

@@ -67,6 +67,7 @@ class LeadsController extends Controller
             $data['email'] ?? null,
             $data['mobile_country_code'] ?? '+91',
             $data['mobile'] ?? null,
+            linkedinUrl: $data['linkedin_profile_url'] ?? null,
         );
         [$pipelineId, $stageId, $statusId] = $this->pipelineDefaults($businessId, $data['branch_id'] ?? null, $data['status_id'] ?? null);
         $sourceId = $data['source_id'] ?? DB::table('lead_sources')->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $businessId))->where('is_active', true)
@@ -529,9 +530,10 @@ class LeadsController extends Controller
             'email' => $email !== '' ? $email : null,
             'mobile' => $mobile !== '' ? $mobile : null,
             'mobile_country_code' => $countryCode,
+            'linkedin_profile_url' => \App\Rules\LinkedInProfileUrl::normalize($request->input('linkedin_profile_url')),
         ]);
 
-        $data = $request->validate(['first_name' => ['required', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'], 'last_name' => ['nullable', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'], 'email' => ['nullable', 'email', 'max:190'], 'mobile_country_code' => ['nullable', 'regex:/^\+[1-9][0-9]{0,3}$/'], 'mobile' => ['required', new MobileNumber($countryCode, $lead?->mobile)], 'company_name' => ['nullable', 'string', 'max:190'], 'requirement' => [$lead ? 'nullable' : 'required', 'string', 'max:5000'], 'branch_id' => ['nullable', 'integer', 'exists:branches,id'], 'status_id' => ['nullable', 'integer', 'exists:lead_statuses,id'], 'source_id' => ['nullable', 'integer', 'exists:lead_sources,id'], 'budget_min' => ['nullable', 'numeric', 'min:0'], 'budget_max' => ['nullable', 'numeric', 'gte:budget_min'], 'currency' => ['nullable', 'string', 'size:3'], 'location' => ['nullable', 'string', 'max:255'], 'expected_purchase_at' => ['nullable', 'date', 'after_or_equal:today'], 'priority' => ['required', 'in:LOW,NORMAL,HIGH,CRITICAL']]);
+        $data = $request->validate(['linkedin_profile_url' => ['nullable', 'string', 'max:300', new \App\Rules\LinkedInProfileUrl], 'first_name' => ['required', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'], 'last_name' => ['nullable', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'], 'email' => ['nullable', 'email', 'max:190'], 'mobile_country_code' => ['nullable', 'regex:/^\+[1-9][0-9]{0,3}$/'], 'mobile' => ['required', new MobileNumber($countryCode, $lead?->mobile)], 'company_name' => ['nullable', 'string', 'max:190'], 'requirement' => [$lead ? 'nullable' : 'required', 'string', 'max:5000'], 'branch_id' => ['nullable', 'integer', 'exists:branches,id'], 'status_id' => ['nullable', 'integer', 'exists:lead_statuses,id'], 'source_id' => ['nullable', 'integer', 'exists:lead_sources,id'], 'budget_min' => ['nullable', 'numeric', 'min:0'], 'budget_max' => ['nullable', 'numeric', 'gte:budget_min'], 'currency' => ['nullable', 'string', 'size:3'], 'location' => ['nullable', 'string', 'max:255'], 'expected_purchase_at' => ['nullable', 'date', 'after_or_equal:today'], 'priority' => ['required', 'in:LOW,NORMAL,HIGH,CRITICAL']]);
         $businessId = $this->businessId();
         if (! empty($data['branch_id'])) {
             if (! DB::table('branches')->where('business_id', $businessId)->where('id', $data['branch_id'])->whereNull('deleted_at')->exists()) {
@@ -555,7 +557,7 @@ class LeadsController extends Controller
 
     private function leadValues(array $data): array
     {
-        return ['branch_id' => $data['branch_id'] ?? null, 'first_name' => trim($data['first_name']), 'last_name' => $data['last_name'] ?? null, 'email' => $data['email'] ?? null, 'mobile_country_code' => $data['mobile_country_code'] ?? '+91', 'mobile' => $data['mobile'] ?? null, 'company_name' => $data['company_name'] ?? null, 'requirement' => $data['requirement'] ?? null, 'budget_min_minor' => isset($data['budget_min']) ? (int) round($data['budget_min'] * 100) : null, 'budget_max_minor' => isset($data['budget_max']) ? (int) round($data['budget_max'] * 100) : null, 'currency' => strtoupper($data['currency'] ?? 'INR'), 'location_text' => $data['location'] ?? null, 'expected_purchase_at' => $data['expected_purchase_at'] ?? null, 'priority' => $data['priority']];
+        return ['branch_id' => $data['branch_id'] ?? null, 'first_name' => trim($data['first_name']), 'last_name' => $data['last_name'] ?? null, 'email' => $data['email'] ?? null, 'mobile_country_code' => $data['mobile_country_code'] ?? '+91', 'mobile' => $data['mobile'] ?? null, 'company_name' => $data['company_name'] ?? null, 'requirement' => $data['requirement'] ?? null, 'linkedin_profile_url' => $data['linkedin_profile_url'] ?? null, 'budget_min_minor' => isset($data['budget_min']) ? (int) round($data['budget_min'] * 100) : null, 'budget_max_minor' => isset($data['budget_max']) ? (int) round($data['budget_max'] * 100) : null, 'currency' => strtoupper($data['currency'] ?? 'INR'), 'location_text' => $data['location'] ?? null, 'expected_purchase_at' => $data['expected_purchase_at'] ?? null, 'priority' => $data['priority']];
     }
 
     private function pipelineDefaults(int $businessId, ?int $branchId, ?int $requestedStatus): array
