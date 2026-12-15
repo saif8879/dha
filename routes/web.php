@@ -58,9 +58,36 @@ use App\Http\Controllers\Web\SuperAdmin\PlatformAccessController;
 use App\Http\Controllers\Web\SuperAdmin\PlatformDashboardController;
 use App\Http\Controllers\Web\SuperAdmin\UserAccessController;
 use App\Http\Controllers\Web\SuperAdmin\WhatsappMetaOpsController;
+use App\Http\Controllers\Web\GoogleOAuthController;
 use App\Http\Controllers\Web\PublicWebsiteController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+
+Route::middleware('throttle:25,1,google-oauth')->group(function (): void {
+    Route::middleware('guest')->group(function (): void {
+        Route::get('/auth/google/login', [GoogleOAuthController::class, 'start'])->defaults('flow', 'login')->name('google.redirect');
+        Route::get('/auth/google/callback', [GoogleOAuthController::class, 'callback'])->defaults('flow', 'login')->name('google.callback');
+    });
+    Route::middleware(['auth', 'web.session', 'business.context', 'web.permission:settings.update'])->group(function (): void {
+        foreach (['ads', 'sheets'] as $flow) {
+            Route::get("/integrations/google-$flow/redirect", [GoogleOAuthController::class, 'start'])
+                ->defaults('flow', $flow)->name("integrations.google-$flow.redirect");
+            Route::get("/integrations/google-$flow/callback", [GoogleOAuthController::class, 'callback'])
+                ->defaults('flow', $flow)->name("integrations.google-$flow.callback");
+        }
+    });
+    Route::middleware(['super-admin', 'web.session'])->group(function (): void {
+        Route::get('/admin/demo-bookings/google/connect', [GoogleOAuthController::class, 'start'])
+            ->defaults('flow', 'calendar')->name('admin.demo-bookings.google.connect');
+        Route::get('/admin/demo-bookings/google/callback', [GoogleOAuthController::class, 'callback'])
+            ->defaults('flow', 'calendar')->name('admin.demo-bookings.google.callback');
+    });
+    Route::get('/website/demo/google/connect', [GoogleOAuthController::class, 'start'])
+        ->defaults('flow', 'visitor')->name('website.demo.google.connect');
+    Route::get('/website/demo/google/callback', [GoogleOAuthController::class, 'callback'])
+        ->defaults('flow', 'visitor')->name('website.demo.google.callback');
+    Route::view('/website/demo/google/result', 'website.google-result')->name('website.demo.google.result');
+});
 
 Route::view('/payments/instamojo/callback', 'payments.instamojo-return')->name('payments.instamojo.callback');
 Route::view('/payments/razorpay/callback', 'payments.razorpay-return')->name('payments.razorpay.callback');

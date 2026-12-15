@@ -327,6 +327,7 @@ final class ExportMap
             'api_refresh_tokens' => $secret,
             'otp_requests' => $secret,
             'social_oauth_states' => $secret,
+            'google_calendar_connections' => $secret,
             'ai_provider_credentials' => $secret,
             'msgking_integrations' => $secret,
             'api_idempotency_keys' => 'Saved copies of API answers; internal and may hold keys.',

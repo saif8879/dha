@@ -19,6 +19,11 @@
     <button type="submit" class="entry-submit"><span data-button-label>Send OTP</span><i class="bi bi-arrow-right" aria-hidden="true"></i></button>
     <p class="entry-security"><i class="bi bi-lock" aria-hidden="true"></i><span>Your OTP is valid for 5 minutes and should never be shared.</span></p>
 </form>
+@if(\App\Services\Auth\GoogleOAuth::configured('login'))
+    <a href="{{ route('google.redirect') }}" class="btn btn-outline-secondary w-100 mt-3">
+        <i class="bi bi-google me-2" aria-hidden="true"></i>Continue with Google
+    </a>
+@endif
 <footer class="entry-footer">
     <p>Don’t have an account? <a href="{{ route('admin.registration-onboarding.registration-start') }}" class="entry-link">Create account</a></p>
     <a href="{{ route('admin.authentication.forgot-recover-access') }}" class="entry-link entry-help">Need help?</a>

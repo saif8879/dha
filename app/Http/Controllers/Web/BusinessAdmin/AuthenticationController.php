@@ -254,32 +254,7 @@ class AuthenticationController extends Controller
         ]);
     }
 
-    // Login user
-    Auth::login($user);
-
-    $request->session()->regenerate();
-
-    $this->auth->recordWebSession($user, $request);
-
-    $request->session()->forget([
-        'login_user_id',
-        'login_channel',
-        'login_otp_request_id'
-    ]);
-
-    $profile = DB::table('registration_profiles')
-        ->where('user_id', $user->id)
-        ->first();
-
-    if (! $user->onboarding_completed_at && $profile) {
-        return redirect(
-            $this->resumeRoute((int) $profile->onboarding_step)
-        );
-    }
-
-    return redirect()->intended(
-        route('admin.dashboard.owner-dashboard')
-    );
+    return $this->auth->completeLogin($user, $request);
 }
 
     public function logout(Request $request): RedirectResponse
@@ -437,16 +412,5 @@ class AuthenticationController extends Controller
         ]);
 
         return back()->with('success', 'Language and layout preferences saved.');
-    }
-
-    private function resumeRoute(int $step): string
-    {
-        return match (true) {
-            $step < 4 => route('admin.registration-onboarding.organization-setup'),
-            $step < 5 => route('admin.registration-onboarding.customer-source-selection'),
-            $step < 6 => route('admin.registration-onboarding.active-dhanode-tools'),
-            $step < 8 => route('admin.registration-onboarding.discovery-source-company-role'),
-            default => route('admin.registration-onboarding.registration-complete'),
-        };
     }
 }

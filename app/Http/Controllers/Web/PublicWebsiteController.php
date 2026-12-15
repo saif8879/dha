@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Services\Auth\GoogleOAuth;
 use App\Services\Billing\PlanCatalogService;
 use App\Services\Platform\FeatureReadiness;
 use App\Services\Website\DemoRequestService;
@@ -57,6 +58,13 @@ class PublicWebsiteController extends Controller
 
         $demo->save($data, $countryCode, $phone);
         $request->session()->forget(self::VERIFIED); // One verified number, one request.
+
+        if (GoogleOAuth::configured('visitor')) {
+            $id = bin2hex(random_bytes(16));
+            $request->session()->put('demo_calendar', ['id' => $id, 'until' => now()->addMinutes(10)->timestamp]);
+
+            return response()->json(['ok' => true, 'calendar' => route('website.demo.google.connect', ['request' => $id], false)]);
+        }
 
         return response()->json(['ok' => true]);
     }

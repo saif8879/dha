@@ -3,8 +3,10 @@
 namespace App\Services\Auth;
 
 use App\Models\User;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
@@ -212,6 +214,32 @@ class WebAuthenticationService
             ->where('businesses.status', '!=', 'suspended')->whereNull('businesses.deleted_at')->exists();
 
         return $hasBusiness ? route('admin.dashboard.owner-dashboard') : null;
+    }
+
+    /** Shared by OTP and Google after the required identity checks have passed. */
+    public function completeLogin(User $user, Request $request): RedirectResponse
+    {
+        Auth::login($user);
+        $request->session()->regenerate();
+        $this->recordWebSession($user, $request);
+        $request->session()->forget(['login_user_id', 'login_channel', 'login_otp_request_id', 'login_unknown']);
+
+        if (! $user->onboarding_completed_at) {
+            $profile = DB::table('registration_profiles')->where('user_id', $user->id)->first();
+            if ($profile) {
+                $step = (int) $profile->onboarding_step;
+
+                return redirect()->route('admin.registration-onboarding.'.match (true) {
+                    $step < 4 => 'organization-setup',
+                    $step < 5 => 'customer-source-selection',
+                    $step < 6 => 'active-dhanode-tools',
+                    $step < 8 => 'discovery-source-company-role',
+                    default => 'registration-complete',
+                });
+            }
+        }
+
+        return redirect()->intended(route('admin.dashboard.owner-dashboard'));
     }
 
     public function recordWebSession(User $user, Request $request): string

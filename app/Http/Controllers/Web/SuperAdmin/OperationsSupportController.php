@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web\SuperAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Services\Auth\GoogleOAuth;
 use App\Services\Platform\PlatformAuditLogger;
 use App\Services\Privacy\PrivacyRequestMonitor;
 use App\Services\Support\SupportDesk;
@@ -25,7 +26,8 @@ class OperationsSupportController extends Controller
             ->through(fn ($row) => $this->dates($row, ['created_at']));
 
         return $this->platformPage('Demo Requests', 'Verified website requests that did not create a CRM lead. Call the visitor to arrange a demo.', $rows,
-            ['created_at' => 'Received', 'name' => 'Name', 'mobile' => 'Verified mobile', 'business' => 'Business', 'industry' => 'Industry']);
+            ['created_at' => 'Received', 'name' => 'Name', 'mobile' => 'Verified mobile', 'business' => 'Business', 'industry' => 'Industry'],
+            GoogleOAuth::configured('calendar') ? ['Connect Google Calendar' => route('admin.demo-bookings.google.connect')] : []);
     }
 
     // 243: Support Ticket Queue
