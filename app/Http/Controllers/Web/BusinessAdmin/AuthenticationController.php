@@ -99,7 +99,7 @@ class AuthenticationController extends Controller
             ]);
         }
         if (! $request->session()->has(['login_user_id', 'login_channel', 'login_otp_request_id'])) {
-            return redirect()->route('admin.authentication.login-email-or-mobile');
+            return redirect()->route('login');
         }
 
         $userId = (int) $request->session()->get('login_user_id');
@@ -134,7 +134,7 @@ class AuthenticationController extends Controller
         $user = User::find($request->session()->get('login_user_id'));
         $channel = (string) $request->session()->get('login_channel');
         if (! $user || $user->status !== 'active' || ! in_array($channel, ['email', 'mobile'], true)) {
-            return redirect()->route('admin.authentication.login-email-or-mobile')->withErrors(['login' => 'Login session expired.']);
+            return redirect()->route('login')->withErrors(['login' => 'Login session expired.']);
         }
 
         $destination = $channel === 'email' ? $user->email : $user->mobile;
@@ -160,7 +160,7 @@ class AuthenticationController extends Controller
     //     $channel = $request->session()->get('login_channel');
     //     $requestId = (int) $request->session()->get('login_otp_request_id');
     //     if (! $user || $user->status !== 'active' || ! $requestId || ! in_array($channel, ['email', 'mobile'], true)) {
-    //         return redirect()->route('admin.authentication.login-email-or-mobile')->withErrors(['login' => 'Login session expired.']);
+    //         return redirect()->route('login')->withErrors(['login' => 'Login session expired.']);
     //     }
     //     $rules = ['otp' => ['required', 'digits:6']];
     //     if ($user->two_factor_confirmed_at) {
@@ -206,7 +206,7 @@ class AuthenticationController extends Controller
         ! in_array($channel, ['email', 'mobile'], true)
     ) {
         return redirect()
-            ->route('admin.authentication.login-email-or-mobile')
+            ->route('login')
             ->withErrors([
                 'login' => 'Login session expired.'
             ]);
@@ -266,7 +266,7 @@ class AuthenticationController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('admin.authentication.login-email-or-mobile');
+        return redirect()->route('login');
     }
 
     public function showForgotForm(): View

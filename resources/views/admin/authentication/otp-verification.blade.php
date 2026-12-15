@@ -29,7 +29,7 @@
     <button id="resend-otp" class="btn btn-link auth-link p-0" type="submit" disabled>Resend code</button>
     <span id="resend-countdown" class="small text-muted ms-1" aria-live="polite"></span>
 </form>
-<div class="text-center mt-2 small text-muted">OTP remains valid for 5 minutes. Need a different contact? <a class="auth-link" href="{{ route('admin.authentication.login-email-or-mobile') }}">Go back</a></div>
+<div class="text-center mt-2 small text-muted">OTP remains valid for 5 minutes. Need a different contact? <a class="auth-link" href="{{ route('login') }}">Go back</a></div>
 <script>
 (() => {
     const input = document.getElementById('otp');

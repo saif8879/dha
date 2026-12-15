@@ -28,7 +28,7 @@ class WebLoginFixedCodeTest extends TestCase
         });
         $this->app->instance(OtpDeliveryService::class, $delivery);
 
-        $this->post('/authentication/login-email-or-mobile', ['login' => $user->email])
+        $this->post('/login', ['login' => $user->email])
             ->assertRedirect('/admin/authentication/otp-verification');
         $this->assertMatchesRegularExpression('/^\d{6}$/', (string) $sent);
 

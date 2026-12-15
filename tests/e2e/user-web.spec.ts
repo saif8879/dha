@@ -50,6 +50,7 @@ test.describe('public user entry', () => {
                 waitUntil: 'domcontentloaded',
             });
             expect(response?.status()).toBeLessThan(500);
+            if (path !== '/') await expect(page).toHaveURL(/\/login$/);
             await expect(page.locator('body')).not.toBeEmpty();
             expect(errors).toEqual([]);
         });
@@ -57,14 +58,15 @@ test.describe('public user entry', () => {
         page,
     }) => {
         await page.goto('/admin/dashboard/owner-dashboard');
-        await expect(page).toHaveURL(/login-email-or-mobile/);
+        await expect(page).toHaveURL(/\/login$/);
     });
     test('premium login presents branded responsive authentication UI', async ({ page }) => {
-        await page.goto('/authentication/login-email-or-mobile');
-        await expect(page.locator('.auth-shell')).toBeVisible();
-        await expect(page.locator('.auth-brand')).toContainText('Dhanode');
-        await expect(page.getByRole('heading', { name: 'Sign in to Dhanode' })).toBeVisible();
-        await expect(page.getByRole('button', { name: /Send verification OTP/i })).toBeVisible();
+        await page.goto('/login');
+        await expect(page.locator('.entry-card')).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Dhanode home' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Send OTP' })).toBeVisible();
+        await expect(page.locator('form[data-otp-form]')).toHaveAttribute('action', /\/login$/);
         await expect(page.locator('input[name="login"]')).toHaveAttribute('autocomplete', 'username');
     });
     test('registration start presents progress and accessible account form', async ({ page }) => {

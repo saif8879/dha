@@ -10,7 +10,7 @@ class LoginAddressesTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const USER_LOGIN = '/authentication/login-email-or-mobile';
+    private const USER_LOGIN = '/login';
 
     private const ADMIN_LOGIN = '/admin/ganpatibappa.morya2027';
 
@@ -28,10 +28,11 @@ class LoginAddressesTest extends TestCase
             ->assertSee('action="'.url(self::ADMIN_LOGIN).'"', false);
     }
 
-    public function test_old_user_address_and_short_login_lead_to_the_new_user_page(): void
+    public function test_old_user_addresses_redirect_directly_to_login(): void
     {
-        foreach (['/admin/authentication/login-email-or-mobile', '/login'] as $old) {
-            $this->get($old)->assertRedirect(self::USER_LOGIN);
+        foreach (['/admin/authentication/login-email-or-mobile', '/authentication/login-email-or-mobile'] as $old) {
+            $this->get($old)->assertMovedPermanently()->assertRedirect(self::USER_LOGIN);
+            $this->get($old.'?ref=demo')->assertRedirect('/login?ref=demo');
         }
         $this->get('/admin/authentication/forgot-recover-access')->assertOk()->assertSee('href="'.url(self::USER_LOGIN).'"', false);
     }
@@ -45,6 +46,6 @@ class LoginAddressesTest extends TestCase
     public function test_signed_out_visitors_are_sent_to_the_matching_sign_in_page(): void
     {
         $this->get('/admin/dashboard')->assertRedirect(self::ADMIN_LOGIN);
-        $this->followingRedirects()->get('/admin/dashboard/owner-dashboard')->assertOk()->assertSee('Email or mobile number');
+        $this->get('/admin/dashboard/owner-dashboard')->assertRedirect(self::USER_LOGIN);
     }
 }

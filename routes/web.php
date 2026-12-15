@@ -108,14 +108,15 @@ Route::prefix('website')->name('website.')->group(function (): void {
     Route::post('demo/request', [PublicWebsiteController::class, 'requestDemo'])->middleware('throttle:10,10,website-demo-request')->name('demo.request');
 });
 
-// The user sign-in page sits outside /admin, which is where the platform admins sign in.
-// Its route name is unchanged, so every route() link keeps working.
-Route::get('/authentication/login-email-or-mobile', [AuthenticationController::class, 'showLoginForm'])->name('admin.authentication.login-email-or-mobile');
+Route::get('/login', [AuthenticationController::class, 'showLoginForm'])->name('login');
+Route::post('/login', [AuthenticationController::class, 'login'])
+    ->middleware('throttle:30,1,web-login')->name('admin.authentication.login-email-or-mobile');
+
+// Redirect bookmarks, but accept OTP requests from forms opened before the change.
+foreach (['/authentication/login-email-or-mobile', '/admin/authentication/login-email-or-mobile'] as $oldLogin) {
+    Route::get($oldLogin, fn (Request $request) => redirect()->route('login', $request->query(), 301));
+}
 Route::post('/authentication/login-email-or-mobile', [AuthenticationController::class, 'login'])->middleware('throttle:30,1,web-login');
-// Saved links to the old user address and the short /login address both lead to the page above.
-Route::redirect('/admin/authentication/login-email-or-mobile', '/authentication/login-email-or-mobile');
-Route::redirect('/login', '/authentication/login-email-or-mobile')
-    ->name('login');
 
 Route::view('/privacy-policy', 'website.privacy-policy')->name('website.privacy');
 Route::view('/terms', 'website.terms')->name('website.terms');

@@ -16,7 +16,7 @@ class GoogleOAuthTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const LOGIN = '/authentication/login-email-or-mobile';
+    private const LOGIN = '/login';
 
     private const DEMOS = '/super-admin/operations-support/demo-requests';
 

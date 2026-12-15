@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test.use({ storageState: { cookies: [], origins: [] } });
 
 for (const [name, path, heading] of [
-    ['login', '/authentication/login-email-or-mobile', 'Sign in'],
+    ['login', '/login', 'Sign in'],
     ['registration', '/admin/registration-onboarding/registration-start', 'Create account'],
 ] as const) {
     test(`${name}: centered Dhanode entry card and working navigation`, async ({ page }, info) => {

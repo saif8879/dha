@@ -165,7 +165,7 @@ class WebRegistrationController extends Controller
             return back()->withErrors(['otp' => 'Invalid or expired OTP code.']);
         }
         if ($request->session()->pull('registration_taken')) {
-            return redirect()->route('admin.authentication.login-email-or-mobile')->with('status', 'You already have a Dhanode account with these details. Please sign in.');
+            return redirect()->route('login')->with('status', 'You already have a Dhanode account with these details. Please sign in.');
         }
         $user->forceFill([$data['channel'].'_verified_at' => now()])->save();
         DB::table('registration_profiles')->where('user_id', $user->id)->update(['onboarding_step' => 3, 'completed_steps' => json_encode(['contact_verification']), 'updated_at' => now()]);

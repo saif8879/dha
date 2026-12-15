@@ -400,7 +400,7 @@ class ThirdReportGapsTest extends TestCase
 
     public function test_signed_in_people_skip_the_sign_in_pages(): void
     {
-        $pages = ['/authentication/login-email-or-mobile', '/admin/registration-onboarding/registration-start'];
+        $pages = ['/login', '/admin/registration-onboarding/registration-start'];
         foreach ([...$pages, '/admin/ganpatibappa.morya2027'] as $url) {
             $this->get($url)->assertOk();
         }
@@ -412,7 +412,7 @@ class ThirdReportGapsTest extends TestCase
         $this->actingAs($this->admin())->get('/admin/ganpatibappa.morya2027')->assertRedirect(route('platform-admin.dashboard'));
         // Somebody without a working business is not sent in circles and can use another account.
         DB::table('businesses')->update(['status' => 'suspended']);
-        $this->web()->get('/authentication/login-email-or-mobile')->assertOk();
+        $this->web()->get('/login')->assertOk();
     }
 
     public function test_sign_in_and_menu_controls_have_names_and_times_are_in_ist(): void

@@ -33,7 +33,7 @@ async function discover(browser) {
     try {
       const response = await page.goto(baseUrl + path, { waitUntil: 'domcontentloaded', timeout: 30000 });
       if (!response || response.status() >= 400) continue;
-      if (/\/authentication\/(?:login-email-or-mobile|otp-verification)$/.test(new URL(page.url()).pathname)) throw new Error('Authenticated session redirected to login');
+      if (/\/(?:login|authentication\/otp-verification)$/.test(new URL(page.url()).pathname)) throw new Error('Authenticated session redirected to login');
       const links = await page.locator('a[href]').evaluateAll((nodes) => nodes.map((node) => node.href));
       for (const link of links) {
         const candidate = normalize(link);
@@ -80,7 +80,7 @@ async function verify(browser, pages, profile, options) {
       finalUrl = page.url();
       title = await page.title();
       overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2);
-      if (/\/authentication\/(?:login-email-or-mobile|otp-verification)$/.test(new URL(finalUrl).pathname)) error = 'Redirected to authentication';
+      if (/\/(?:login|authentication\/otp-verification)$/.test(new URL(finalUrl).pathname)) error = 'Redirected to authentication';
     } catch (failure) {
       error = failure.message;
     }

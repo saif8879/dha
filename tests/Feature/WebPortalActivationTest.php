@@ -42,7 +42,7 @@ class WebPortalActivationTest extends TestCase
             ->with('email', $user->email, Mockery::pattern('/^\d{6}$/'), 'login');
         $this->app->instance(OtpDeliveryService::class, $delivery);
 
-        $this->post('/authentication/login-email-or-mobile', ['login' => $user->email])
+        $this->post('/login', ['login' => $user->email])
             ->assertRedirect('/admin/authentication/otp-verification');
 
         $this->assertDatabaseHas('otp_requests', [
@@ -57,7 +57,7 @@ class WebPortalActivationTest extends TestCase
         [$user] = $this->businessMember();
 
         $this->actingAs($user)->post('/admin/authentication/logout')
-            ->assertRedirect('/authentication/login-email-or-mobile');
+            ->assertRedirect('/login');
 
         $this->assertGuest();
     }

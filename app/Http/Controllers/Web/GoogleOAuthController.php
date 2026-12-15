@@ -16,7 +16,7 @@ use Illuminate\Support\Str;
 
 final class GoogleOAuthController extends Controller
 {
-    private const SIGN_IN = 'admin.authentication.login-email-or-mobile';
+    private const SIGN_IN = 'login';
 
     private const DEMOS = 'super-admin.operations-support.demo-requests';
 

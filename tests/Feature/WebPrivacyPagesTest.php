@@ -121,7 +121,7 @@ class WebPrivacyPagesTest extends TestCase
         $this->get(self::EXPORTS)->assertOk();
         $this->post(self::EXPORTS, ['request_key' => (string) Str::uuid()])->assertRedirect(self::EXPORTS);
         $this->assertDatabaseHas('data_exports', ['requested_by' => $user->id]);
-        $this->post('/admin/authentication/logout')->assertRedirect('/authentication/login-email-or-mobile');
+        $this->post('/admin/authentication/logout')->assertRedirect('/login');
         $this->assertGuest();
     }
 
