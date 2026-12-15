@@ -3,7 +3,7 @@ import { useScrollFrame } from '../lib/hooks.js';
 import { NAV_LINKS, LOGIN_URL } from '../data/content.js';
 import { DemoButton } from './DemoContext.jsx';
 import Icon from './Icon.jsx';
-import logo from '../assets/logo-full.webp';
+import HomeLogo from './HomeLogo.jsx';
 import './Nav.css';
 
 export default function Nav() {
@@ -38,9 +38,7 @@ export default function Nav() {
       <div className="prog" ref={progRef} />
       <header className={`nav${scrolled || menu ? ' scrolled' : ''}${hidden ? ' hide' : ''}`}>
         <div className="wrap">
-          <a className="brand" href="#top" aria-label="Dhanode home">
-            <img src={logo} alt="" width="116" height="121" />
-          </a>
+          <HomeLogo className="brand" width={116} height={121} onClick={close} />
           <nav className="links" aria-label="Main">
             {NAV_LINKS.map((l) => (
               <a key={l.href} href={l.href}>{l.label}</a>
