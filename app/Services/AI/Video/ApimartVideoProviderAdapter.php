@@ -9,7 +9,7 @@ use RuntimeException;
 
 class ApimartVideoProviderAdapter implements VideoProviderAdapter
 {
-    private const CREDENTIAL_SLOTS = ['omni', 'seedance25', 'seedance20', 'kling', 'grok', 'minimax'];
+    private const CREDENTIAL_SLOTS = ['omni', 'seedance25', 'seedance20', 'kling', 'grok', 'minimax', 'seedance25flash', 'kling4', 'veo', 'wan', 'pixverse', 'vidu'];
 
     public function supports(AiModel $model): bool
     {
@@ -59,8 +59,9 @@ class ApimartVideoProviderAdapter implements VideoProviderAdapter
 
     public function status(AiModel $model, string $operation): array
     {
+        $path = $this->payloadFamily($model) === 'kling4' ? '/v1/videos/generations/' : '/v1/tasks/';
         $response = $this->request($model)
-            ->get('/v1/tasks/'.urlencode($operation), ['language' => 'en'])
+            ->get($path.urlencode($operation), ['language' => 'en'])
             ->throw()
             ->json();
         $raw = data_get($response, 'data', $response);
@@ -109,13 +110,35 @@ class ApimartVideoProviderAdapter implements VideoProviderAdapter
         $duration = (int) ($parameters['durationSeconds'] ?? 5);
         $audio = (bool) ($parameters['generateAudio'] ?? false);
 
-        return match ($this->payloadFamily($model)) {
+        $family = $this->payloadFamily($model);
+
+        return match ($family) {
             'veo' => [
                 'model' => $apiModel,
                 'prompt' => $prompt,
                 'duration' => $duration,
                 'aspect_ratio' => $ratio,
                 'resolution' => $resolution,
+            ],
+            'veo_official', 'omni12', 'kling4', 'pixverse', 'vidu' => [
+                'model' => $apiModel,
+                'prompt' => $prompt,
+                'duration' => $duration,
+                'resolution' => $resolution,
+                'aspect_ratio' => $ratio,
+            ] + match ($family) {
+                'veo_official' => ['generate_audio' => $audio],
+                'pixverse', 'vidu' => ['audio' => $audio],
+                default => [],
+            },
+            'wan' => [
+                'model' => $apiModel,
+                'prompt' => $prompt,
+                'duration' => $duration,
+                'resolution' => strtoupper($resolution),
+                'size' => $ratio,
+                'audio' => $audio,
+                'prompt_extend' => false,
             ],
             'omni', 'omni_ext' => [
                 'model' => $apiModel,
@@ -177,6 +200,41 @@ class ApimartVideoProviderAdapter implements VideoProviderAdapter
             return $payload;
         }
 
+        $references = ($parameters['inputMode'] ?? 'standard') === 'any_frame';
+        if (in_array($family, ['omni12', 'veo_official', 'kling4', 'vidu'], true) && ! $references) {
+            $payload['first_frame_image'] = $images[0]['url'];
+            if (isset($images[1])) {
+                $payload['last_frame_image'] = $images[1]['url'];
+            }
+            if (in_array($family, ['kling4', 'vidu'], true)) {
+                unset($payload['aspect_ratio']);
+            }
+
+            return $payload;
+        }
+        if (in_array($family, ['omni12', 'kling4'], true)) {
+            $payload['omni_reference_task_type'] = 'reference';
+            $payload['image_urls'] = array_column($images, 'url');
+
+            return $payload;
+        }
+        if ($family === 'pixverse') {
+            if ($references) {
+                $payload['image_references'] = array_map(fn ($image) => ['url' => $image['url']], $images);
+            } else {
+                unset($payload['aspect_ratio']);
+                $payload['image_urls'] = [$images[0]['url']];
+            }
+
+            return $payload;
+        }
+        if (in_array($family, ['wan', 'vidu'], true) || ($family === 'grok' && ! $references)) {
+            $payload['image_with_roles'] = array_map(fn ($image) => [
+                'url' => $image['url'], 'role' => $image['role'] === 'any_frame' ? 'reference_image' : $image['role'],
+            ], $images);
+
+            return $payload;
+        }
         if ($family === 'minimax') {
             $payload['first_frame_image'] = $images[0]['url'];
 
@@ -197,7 +255,7 @@ class ApimartVideoProviderAdapter implements VideoProviderAdapter
 
             return $payload;
         }
-        if ($family === 'kling' && ($parameters['inputMode'] ?? 'standard') === 'start_end') {
+        if ($family === 'kling' && ! $references) {
             $payload['image_with_roles'] = array_map(
                 fn (array $image) => ['url' => $image['url'], 'role' => $image['role'] === 'any_frame' ? 'reference' : $image['role']],
                 $images
@@ -294,10 +352,15 @@ class ApimartVideoProviderAdapter implements VideoProviderAdapter
 
         return match (true) {
             str_contains($code, 'veo') => 'veo',
+            str_contains($code, 'kling-v4') => 'kling4',
+            str_contains($code, 'kling') => 'kling',
             str_contains($code, 'omni') => 'omni',
+            str_contains($code, 'seedance-2-5-flash') => 'seedance25flash',
             str_contains($code, 'seedance-2.5') => 'seedance25',
             str_contains($code, 'seedance-2.0') => 'seedance20',
-            str_contains($code, 'kling') => 'kling',
+            str_starts_with($code, 'wan') => 'wan',
+            str_starts_with($code, 'vidu') => 'vidu',
+            str_starts_with($code, 'pixverse') => 'pixverse',
             str_contains($code, 'grok') => 'grok',
             str_contains($code, 'minimax'), str_contains($code, 'hailuo') => 'minimax',
             default => 'legacy',
@@ -314,10 +377,16 @@ class ApimartVideoProviderAdapter implements VideoProviderAdapter
         $code = strtolower($model->code);
 
         return match (true) {
+            $code === 'veo3.1-fast-official' => 'veo_official',
+            $code === 'gemini-omni-1.2-flash-ext' => 'omni12',
+            $code === 'kling-v4' => 'kling4',
+            $code === 'wan3.0-video' => 'wan',
+            $code === 'viduq4-preview' => 'vidu',
+            $code === 'pixverse-v7' => 'pixverse',
             str_contains($code, 'veo') => 'veo',
+            str_contains($code, 'kling') => 'kling',
             str_contains($code, 'omni') => 'omni',
             str_contains($code, 'seedance') => 'seedance',
-            str_contains($code, 'kling') => 'kling',
             str_contains($code, 'grok') => 'grok',
             str_contains($code, 'minimax'), str_contains($code, 'hailuo') => 'minimax',
             default => 'generic',

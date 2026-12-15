@@ -61,8 +61,10 @@ class VideoGenerationController extends Controller
         $data['reference_asset_ids'] = ($data['input_mode'] ?? 'standard') === 'standard'
             ? array_values(array_diff($references, [$data['source_asset_id']])) : $references;
         $caps = $model['capabilities'];
-        $duration = (int) ($data['duration_seconds'] ?? $caps['durations'][0]);
-        abort_unless(in_array($duration, $caps['durations'], true) || ($duration === -1 && ($caps['auto_duration'] ?? false)), 422, 'Select a supported duration for this model.');
+        $data['resolution'] ??= in_array('720p', $caps['resolutions'], true) ? '720p' : $caps['resolutions'][0];
+        $durations = ((array) $caps['duration_by_resolution'])[$data['resolution']] ?? $caps['durations'];
+        $duration = (int) ($data['duration_seconds'] ?? $durations[0]);
+        abort_unless(in_array($duration, $durations, true) || ($duration === -1 && ($caps['auto_duration'] ?? false)), 422, 'Select a supported duration for this model.');
         abort_unless(in_array($data['resolution'] ?? '720p', $caps['resolutions'], true), 422, 'Select a supported resolution for this model.');
         abort_unless(in_array($data['aspect_ratio'], $caps['ratios'], true), 422, 'Select a supported aspect ratio for this model.');
         abort_unless(in_array($data['input_mode'] ?? 'standard', $caps['modes'], true), 422, 'Select a supported reference mode for this model.');

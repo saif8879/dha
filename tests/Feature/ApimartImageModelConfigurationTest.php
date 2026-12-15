@@ -18,6 +18,7 @@ class ApimartImageModelConfigurationTest extends TestCase
             ->orderBy('id')->get();
 
         $this->assertCount(5, $models);
+        $this->assertSame('seedream-5-0-pro', $models->firstWhere('name', 'Seedream 5.0 Pro')->settings['api_model']);
         $this->assertEqualsCanonicalizing(
             ['ChatGPT 2.5', 'ChatGPT 2', 'Nano Banana Pro', 'Nano Banana 2', 'Seedream 5.0 Pro'],
             $models->pluck('name')->all()

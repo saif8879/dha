@@ -17,6 +17,7 @@ class ApimartImageProviderAdapter
         'gemini-3-pro-image-preview' => 'nano_banana_pro',
         'gemini-3.1-flash-image-preview' => 'nano_banana_2',
         'doubao-seedream-5-0-lite' => 'seedream50pro',
+        'seedream-5-0-pro' => 'seedream50pro',
     ];
 
     public function configured(AiModel $model): bool

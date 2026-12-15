@@ -48,13 +48,13 @@ class VideoRequestControlsTest extends TestCase
             'default_language_id' => DB::table('languages')->value('id'), 'timezone' => 'Asia/Kolkata', 'date_format' => 'd-m-Y', 'status' => 'active']);
         CreditWallet::create(['business_id' => $this->business->id, 'balance' => 100, 'reserved_balance' => 0,
             'lifetime_purchased' => 100, 'lifetime_consumed' => 0, 'version' => 1]);
-        $this->model = AiModel::where('code', 'gemini-omni-1.1-flash-ext')->firstOrFail();
+        $this->model = AiModel::where('code', 'gemini-omni-1.2-flash-ext')->firstOrFail();
         config(['services.apimart.keys.omni' => 'test-key']);
     }
 
     public function test_unsupported_duration_and_ratio_are_rejected_before_provider_submission(): void
     {
-        foreach ([['duration_seconds' => 5], ['aspect_ratio' => '1:1']] as $override) {
+        foreach ([['duration_seconds' => 11], ['aspect_ratio' => '1:1']] as $override) {
             try {
                 app(MarketingVideoService::class)->start($this->business, $this->user, array_merge($this->input(), $override));
                 $this->fail('Unsupported settings must not reach the provider.');
@@ -71,9 +71,9 @@ class VideoRequestControlsTest extends TestCase
     {
         $config = app(MarketingVideoService::class)->configuration($this->business);
         $model = collect($config['models'])->firstWhere('id', $this->model->id);
-        $this->assertSame('Omni Flash 1.1 Ext', $model['name']);
-        $this->assertSame('gemini-omni-1.1-flash-ext', $model['code']);
-        $this->assertSame([4, 6, 8, 10], $model['capabilities']['durations']);
+        $this->assertSame('Omni Flash 1.2 Ext', $model['name']);
+        $this->assertSame('gemini-omni-1.2-flash-ext', $model['code']);
+        $this->assertSame(range(4, 10), $model['capabilities']['durations']);
         $this->assertSame(['16:9', '9:16'], $model['capabilities']['ratios']);
         $this->assertSame('from_prompt', $model['capabilities']['camera_motions'][0]);
         $this->assertSame('omni', data_get($this->model->settings, 'credential_key'));
@@ -140,7 +140,7 @@ class VideoRequestControlsTest extends TestCase
         $this->mock(VideoOutputVerifier::class)->shouldReceive('assertAvailable');
         Http::fake(['https://api.apimart.test/v1/videos/generations' => Http::response(['data' => [['task_id' => 'contract-task']]])]);
         $prompt = "  Product launch.\nCamera: slow orbit.  ";
-        foreach (['gemini-omni-1.1-flash-ext' => [4, 6, 8, 10], 'seedance-2.5' => array_merge(range(4, 30), [-1])] as $code => $durations) {
+        foreach (['gemini-omni-1.2-flash-ext' => range(4, 10), 'seedance-2.5' => array_merge(range(4, 30), [-1])] as $code => $durations) {
             $this->model = AiModel::where('code', $code)->firstOrFail();
             foreach ($durations as $duration) {
                 foreach ($this->model->settings['resolutions'] as $quality) {

@@ -197,6 +197,7 @@ class ContentController extends Controller
         $business = $request->attributes->get('business');
         $configuration = $this->marketingVideos->configuration($business);
         $configuration['input_modes'] = [
+            ['code' => 'standard', 'name' => 'Prompt / first frame', 'description' => 'Start with a prompt and an optional opening image.'],
             ['code' => 'start_end', 'name' => 'Start & End Frames', 'description' => 'Direct the opening and closing composition.'],
             ['code' => 'any_frame', 'name' => 'Any Frame References', 'description' => 'Use ordered campaign references throughout the motion.'],
         ];
@@ -214,7 +215,8 @@ class ContentController extends Controller
         abort_unless($model, 422, 'Selected video model is unavailable.');
         $this->marketingVideos->ensureAvailable((int) $model->id);
         $settings = json_decode((string) $model->settings, true) ?: [];
-        $durations = $settings['durations'] ?? (str_contains(strtolower($model->code), 'veo') ? [8] : range((int) ($settings['duration_min'] ?? 4), (int) ($settings['duration_max'] ?? 8)));
+        abort_unless(in_array($data['input_mode'], $settings['modes'] ?? ['start_end', 'any_frame'], true), 422, 'Selected input mode is not supported by this model.');
+        $durations = $settings['duration_by_resolution'][$data['resolution']] ?? $settings['durations'] ?? (str_contains(strtolower($model->code), 'veo') ? [8] : range((int) ($settings['duration_min'] ?? 4), (int) ($settings['duration_max'] ?? 8)));
         abort_unless(in_array((int) $data['duration_seconds'], array_map('intval', $durations), true) || ((int) $data['duration_seconds'] === -1 && ($settings['auto_duration'] ?? false)), 422, 'Selected model supports '.implode(', ', $durations).'-second videos only.');
         abort_unless(in_array($data['aspect_ratio'], $settings['ratios'] ?? ['16:9', '9:16'], true), 422, 'Selected aspect ratio is not supported by this model.');
         abort_unless(in_array($data['resolution'], $settings['resolutions'] ?? ['720p'], true), 422, 'Selected resolution is not supported by this model.');
@@ -250,8 +252,8 @@ class ContentController extends Controller
             $valid = DB::table('generated_assets')->where('business_id', $business->id)->where('asset_type', 'image')->where('status', 'ready')->whereIn('public_id', $references)->pluck('public_id')->all();
             abort_unless(count($valid) === count($references), 422, 'One or more reference images are unavailable.');
         }
-        $data['reference_asset_ids'] = $references;
         $data['source_asset_id'] = $data['start_asset_id'] ?? ($references[0] ?? null);
+        $data['reference_asset_ids'] = $data['input_mode'] === 'standard' ? array_slice($references, 1) : $references;
         unset($data['start_asset_id'], $data['end_asset_id'], $data['quote_id']);
         if (filled($data['scheduled_at'] ?? null)) {
             return $this->scheduleGeneration($request, $business, 'ai_video_generation', $data);
@@ -266,8 +268,8 @@ class ContentController extends Controller
         return $request->validate([
             'quote_id' => [$confirming ? 'required' : 'nullable', 'string', 'max:26'],
             'prompt' => ['required_without:scheduled_at', 'nullable', 'string', 'max:20000'], 'model_id' => ['required', 'integer', 'exists:ai_models,id'],
-            'input_mode' => ['required', 'in:start_end,any_frame'], 'aspect_ratio' => ['required', 'in:16:9,4:3,1:1,3:4,9:16,21:9,adaptive'],
-            'resolution' => ['required', 'in:360p,480p,720p,1080p,4k'], 'duration_seconds' => ['required', 'integer', 'in:-1,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30'],
+            'input_mode' => ['required', 'in:standard,start_end,any_frame'], 'aspect_ratio' => ['required', 'in:16:9,4:3,1:1,3:4,9:16,21:9,adaptive'],
+            'resolution' => ['required', 'in:360p,480p,720p,768p,1080p,4k'], 'duration_seconds' => ['required', 'integer', 'in:-1,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30'],
             'generate_audio' => ['nullable', 'boolean'], 'camera_motion' => ['nullable', 'in:from_prompt,360_orbit,fpv_first_person,micro_zoom,cyber_rain,volumetric_layers'], 'start_asset_id' => ['nullable', 'string', 'max:26'],
             'end_asset_id' => ['nullable', 'string', 'max:26'], 'reference_asset_ids' => ['nullable', 'array', 'max:30'],
             'reference_asset_ids.*' => ['string', 'max:26'], 'branch_id' => ['nullable', 'string', 'max:26'],
