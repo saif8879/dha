@@ -9,6 +9,7 @@ use App\Services\Crm\LeadDuplicateService;
 use App\Services\WebParity\BusinessRecordsService;
 use App\Services\WebParity\WorkspaceReportService;
 use App\Services\Crm\CallSummaryService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -58,7 +59,7 @@ class LeadsController extends Controller
         return view('admin.leads.create-lead', $this->formOptions());
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $data = $this->validateLead($request);
         $businessId = $this->businessId();
@@ -95,6 +96,14 @@ class LeadsController extends Controller
         ]);
         $this->activity($id, 'lead_created', 'Lead created', 'Lead added from the web CRM.');
         app(\App\Services\Crm\LeadNotificationService::class)->changed($id);
+
+        // The quick form on the dashboard stays on the page and links to the new lead.
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $duplicates ? 'Lead created. It may be a duplicate: open it to compare.' : 'Lead created successfully.',
+                'duplicate' => (bool) $duplicates, 'url' => route('admin.leads.lead-details', $id),
+            ], 201);
+        }
 
         return redirect()->route('admin.leads.lead-details', $id)->with(
             $duplicates ? 'warning' : 'success',

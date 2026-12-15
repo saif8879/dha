@@ -1,87 +1,45 @@
 {{-- The desktop sidebar and the mobile menu both use this list, so they always show the same items. --}}
 @php($menuAllows = fn (string $permission) => app(\App\Services\Auth\RbacService::class)->allows($webPermissionCodes ?? [], $permission))
 @inject('featureReady', 'App\Services\Platform\FeatureReadiness')
-<div class="nav-section">Main</div>
-<a href="/admin/dashboard/owner-dashboard"
-    class="nav-link {{ request()->is('admin/dashboard*') ? 'active' : '' }}">
-    <i class="bi bi-grid-1x2"></i> Dashboard
-</a>
+<div class="nav-section"><span>Main</span></div>
+<x-workspace.nav-item href="/admin/dashboard/owner-dashboard" icon="layout-grid" :active="request()->is('admin/dashboard*')">Dashboard</x-workspace.nav-item>
 
-<div class="nav-section">Core Apps</div>
-<a href="/admin/leads/lead-list" class="nav-link {{ request()->is('admin/leads*') ? 'active' : '' }}">
-    <i class="bi bi-funnel"></i> Leads CRM
-</a>
+<div class="nav-section"><span>Core Apps</span></div>
+<x-workspace.nav-item href="/admin/leads/lead-list" icon="filter" :active="request()->is('admin/leads*')">Leads CRM</x-workspace.nav-item>
 @if($menuAllows('analytics.view'))
-<a href="{{ route('admin.business-reports.index') }}" class="nav-link {{ request()->is('admin/business-reports*') ? 'active' : '' }}">
-    <i class="bi bi-bar-chart-line"></i> Reports
-</a>
+<x-workspace.nav-item :href="route('admin.business-reports.index')" icon="chart-column-increasing" :active="request()->is('admin/business-reports*')">Reports</x-workspace.nav-item>
 @endif
-<a href="/admin/customers/customer-list"
-    class="nav-link {{ request()->is('admin/customers*') ? 'active' : '' }}">
-    <i class="bi bi-people"></i> Customers
-</a>
-<a href="/admin/whatsapp/whatsapp-inbox"
-    class="nav-link {{ request()->is('admin/whatsapp/whatsapp-inbox') ? 'active' : '' }}">
-    <i class="bi bi-whatsapp"></i> WhatsApp Inbox
-</a>
-<a href="/admin/whatsapp/whatsapp-accounts"
-    class="nav-link {{ request()->is('admin/whatsapp/whatsapp-accounts') ? 'active' : '' }}">
-    <i class="bi bi-phone"></i> WhatsApp Accounts
-</a>
-<a href="{{ route('admin.whatsapp.msgking') }}"
-    class="nav-link {{ request()->is('admin/whatsapp/msgking*') ? 'active' : '' }}">
-    <i class="bi bi-megaphone"></i> Bulk WhatsApp
-</a>
-<a href="/admin/whatsapp/connect-whatsapp-account"
-    class="nav-link {{ request()->is('admin/whatsapp/connect-whatsapp-account') ? 'active' : '' }}">
-    <i class="bi bi-qr-code-scan"></i> Connect WhatsApp
-</a>
-<a href="/admin/ai-training/training-session" class="nav-link {{ request()->is('admin/ai-training/training-session') ? 'active' : '' }}"><i class="bi bi-robot"></i> AI Training</a>
-<a href="/admin/ai-training/business-qa" class="nav-link {{ request()->is('admin/ai-training/business-qa') ? 'active' : '' }}"><i class="bi bi-chat-square-text"></i> Business Q&amp;A</a>
-<a href="/admin/ai-training/ai-provider-settings" class="nav-link {{ request()->is('admin/ai-training/ai-provider-settings') ? 'active' : '' }}"><i class="bi bi-cpu"></i> AI Model Setup</a>
-<a href="/admin/ai-content/product-catalog" class="nav-link {{ request()->is('admin/ai-content/product-catalog') ? 'active' : '' }}"><i class="bi bi-box-seam"></i> Product Catalog</a>
-<a href="/admin/ai-content/brand-ambassadors" class="nav-link {{ request()->is('admin/ai-content/brand-ambassadors') ? 'active' : '' }}"><i class="bi bi-person-bounding-box"></i> Brand Ambassadors</a>
-<a href="/admin/ai-content/image-generation" class="nav-link {{ request()->is('admin/ai-content/image-generation') ? 'active' : '' }}"><i class="bi bi-image"></i> AI Image Generator</a>
-<a href="/admin/ai-content/video-generation" class="nav-link {{ request()->is('admin/ai-content/video-generation') ? 'active' : '' }}"><i class="bi bi-camera-video"></i> AI Video Generator @unless($featureReady->video())<span class="badge bg-secondary ms-auto">Coming soon</span>@endunless</a>
-<a href="/admin/ai-content/motion-studio" class="nav-link {{ request()->is('admin/ai-content/motion-studio') ? 'active' : '' }}"><i class="bi bi-film"></i> AI Motion Studio @unless($featureReady->video())<span class="badge bg-secondary ms-auto">Coming soon</span>@endunless</a>
-<a href="/admin/ai-content/generated-assets" class="nav-link {{ request()->is('admin/ai-content/generated-assets') ? 'active' : '' }}"><i class="bi bi-collection"></i> AI Library</a>
-<a href="/admin/ai-content/content-projects" class="nav-link {{ request()->is('admin/ai-content/content-projects') ? 'active' : '' }}"><i class="bi bi-magic"></i> AI Content Studio</a>
-<a href="/admin/meta-ads/campaign-list"
-    class="nav-link {{ request()->is('admin/meta-ads*') ? 'active' : '' }}">
-    <i class="bi bi-meta"></i> Meta Ads
-</a>
+<x-workspace.nav-item href="/admin/customers/customer-list" icon="users" :active="request()->is('admin/customers*')">Customers</x-workspace.nav-item>
+<x-workspace.nav-item href="/admin/whatsapp/whatsapp-inbox" icon="whatsapp" :active="request()->is('admin/whatsapp/whatsapp-inbox')">WhatsApp Inbox</x-workspace.nav-item>
+<x-workspace.nav-item href="/admin/whatsapp/whatsapp-accounts" icon="smartphone" :active="request()->is('admin/whatsapp/whatsapp-accounts')">WhatsApp Accounts</x-workspace.nav-item>
+<x-workspace.nav-item :href="route('admin.whatsapp.msgking')" icon="megaphone" :active="request()->is('admin/whatsapp/msgking*')">Bulk WhatsApp</x-workspace.nav-item>
+<x-workspace.nav-item href="/admin/whatsapp/connect-whatsapp-account" icon="qr-code" :active="request()->is('admin/whatsapp/connect-whatsapp-account')">Connect WhatsApp</x-workspace.nav-item>
+<x-workspace.nav-item href="/admin/ai-training/training-session" icon="bot" :active="request()->is('admin/ai-training/training-session')">AI Training</x-workspace.nav-item>
+<x-workspace.nav-item href="/admin/ai-training/business-qa" icon="message-square-text" :active="request()->is('admin/ai-training/business-qa')">Business Q&amp;A</x-workspace.nav-item>
+<x-workspace.nav-item href="/admin/ai-training/ai-provider-settings" icon="cpu" :active="request()->is('admin/ai-training/ai-provider-settings')">AI Model Setup</x-workspace.nav-item>
+<x-workspace.nav-item href="/admin/ai-content/product-catalog" icon="package" :active="request()->is('admin/ai-content/product-catalog')">Product Catalog</x-workspace.nav-item>
+
+<div class="nav-section"><span>AI Studio &amp; Ads</span></div>
+<x-workspace.nav-item href="/admin/ai-content/brand-ambassadors" icon="contact-round" :active="request()->is('admin/ai-content/brand-ambassadors')">Brand Ambassadors</x-workspace.nav-item>
+<x-workspace.nav-item href="/admin/ai-content/image-generation" icon="image" :active="request()->is('admin/ai-content/image-generation')">AI Image Generator</x-workspace.nav-item>
+<x-workspace.nav-item :soon="! $featureReady->video()" href="/admin/ai-content/video-generation" icon="video" :active="request()->is('admin/ai-content/video-generation')">AI Video Generator</x-workspace.nav-item>
+<x-workspace.nav-item :soon="! $featureReady->video()" href="/admin/ai-content/motion-studio" icon="clapperboard" :active="request()->is('admin/ai-content/motion-studio')">AI Motion Studio</x-workspace.nav-item>
+<x-workspace.nav-item href="/admin/ai-content/generated-assets" icon="library" :active="request()->is('admin/ai-content/generated-assets')">AI Library</x-workspace.nav-item>
+<x-workspace.nav-item href="/admin/ai-content/content-projects" icon="wand-sparkles" :active="request()->is('admin/ai-content/content-projects')">AI Content Studio</x-workspace.nav-item>
+<x-workspace.nav-item href="/admin/meta-ads/campaign-list" icon="meta" :active="request()->is('admin/meta-ads*')">Meta Ads</x-workspace.nav-item>
 @if($menuAllows('linkedin.view'))
-<a href="{{ route('admin.linkedin') }}" class="nav-link {{ request()->routeIs('admin.linkedin') ? 'active' : '' }}">
-    <i class="bi bi-linkedin"></i> LinkedIn Automation @unless(\App\Services\LinkedIn\LinkedInOAuthService::configured())<span class="badge bg-secondary ms-auto">Setup required</span>@endunless
-</a>
+<x-workspace.nav-item :badge="\App\Services\LinkedIn\LinkedInOAuthService::configured() ? null : 'Setup required'" :href="route('admin.linkedin')" icon="linkedin" :active="request()->routeIs('admin.linkedin')">LinkedIn Automation</x-workspace.nav-item>
 @endif
 
-<div class="nav-section">Management</div>
+<div class="nav-section"><span>Management</span></div>
 @if($menuAllows('voice.view'))
-    <a href="{{ route('admin.voice-calling') }}" class="nav-link {{ request()->routeIs('admin.voice-calling') ? 'active' : '' }}"><i class="bi bi-telephone-outbound"></i> Voice Calling @unless($featureReady->voice())<span class="badge bg-secondary ms-auto">Coming soon</span>@endunless</a>
+<x-workspace.nav-item :soon="! $featureReady->voice()" :href="route('admin.voice-calling')" icon="phone-outgoing" :active="request()->routeIs('admin.voice-calling')">Voice Calling</x-workspace.nav-item>
 @endif
-<a href="/admin/business-setup/business-profile"
-    class="nav-link {{ request()->is('admin/business-setup*') ? 'active' : '' }}">
-    <i class="bi bi-building"></i> Business Profile
-</a>
-<a href="/admin/branches/branch-list"
-    class="nav-link {{ request()->is('admin/branches*') ? 'active' : '' }}">
-    <i class="bi bi-diagram-3"></i> Branches
-</a>
-<a href="/admin/team-access/employee-list"
-    class="nav-link {{ request()->is('admin/team-access*') ? 'active' : '' }}">
-    <i class="bi bi-shield-lock"></i> Team & Access
-</a>
+<x-workspace.nav-item href="/admin/business-setup/business-profile" icon="building-2" :active="request()->is('admin/business-setup*')">Business Profile</x-workspace.nav-item>
+<x-workspace.nav-item href="/admin/branches/branch-list" icon="network" :active="request()->is('admin/branches*')">Branches</x-workspace.nav-item>
+<x-workspace.nav-item href="/admin/team-access/employee-list" icon="shield-check" :active="request()->is('admin/team-access*')">Team &amp; Access</x-workspace.nav-item>
 @if($menuAllows('billing.view'))
-<a href="{{ route('admin.billing-credits.credit-wallet') }}" class="nav-link {{ request()->is('admin/billing-credits/credit-*') ? 'active' : '' }}">
-    <i class="bi bi-wallet2"></i> Credit Wallet
-</a>
+<x-workspace.nav-item :href="route('admin.billing-credits.credit-wallet')" icon="wallet" :active="request()->is('admin/billing-credits/credit-*')">Credit Wallet</x-workspace.nav-item>
 @endif
-<a href="/admin/billing-credits/current-plan"
-    class="nav-link {{ request()->is('admin/billing-credits*') && !request()->is('admin/billing-credits/credit-*') ? 'active' : '' }}">
-    <i class="bi bi-credit-card"></i> Billing & Plans
-</a>
-<a href="/admin/integrations-system/integration-connections"
-    class="nav-link {{ request()->is('admin/integrations-system*') ? 'active' : '' }}">
-    <i class="bi bi-gear"></i> System Settings
-</a>
+<x-workspace.nav-item href="/admin/billing-credits/current-plan" icon="credit-card" :active="request()->is('admin/billing-credits*') && ! request()->is('admin/billing-credits/credit-*')">Billing &amp; Plans</x-workspace.nav-item>
+<x-workspace.nav-item href="/admin/integrations-system/integration-connections" icon="settings" :active="request()->is('admin/integrations-system*')">System Settings</x-workspace.nav-item>

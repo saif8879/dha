@@ -7,7 +7,7 @@
     <style>
         body{font-family:Arial,sans-serif;background:#f1f5f9;margin:0;padding:24px;color:#0f172a}
         .card{max-width:520px;margin:24px auto;background:#fff;padding:28px;border-radius:18px;box-shadow:0 12px 35px rgba(15,23,42,.1)}
-        .brand{color:#0d6efd;font-size:28px;font-weight:800;margin:0 0 8px}
+        .brand{color:#0d6efd;font-size:28px;font-weight:800;margin:18px 0 8px}
         .meta{background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:14px;margin:18px 0}
         label{display:block;font-size:13px;font-weight:700;margin-top:12px}
         input{width:100%;box-sizing:border-box;padding:12px;margin-top:6px;border:1px solid #cbd5e1;border-radius:9px;font-size:15px}
@@ -19,7 +19,8 @@
 </head>
 <body>
 <div class="card">
-    <h1 class="brand">Dhanode Team Invitation</h1>
+    <img src="{{ asset('assets/images/logo-full.png') }}" alt="Dhanode - Click. Connect. Continue." width="140" height="145" style="display:block;margin:0 auto">
+    <h1 class="brand">Team Invitation</h1>
     <p>You have been invited to join this workspace.</p>
     <div class="meta">
         <strong>{{ $invitation->business_name }}</strong><br>

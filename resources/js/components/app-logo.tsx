@@ -9,9 +9,7 @@ export default function AppLogo() {
                 />
             </div>
             <div className="grid min-w-0 flex-1 text-left text-sm group-data-[collapsible=icon]:hidden">
-                <span className="truncate text-[16px] leading-tight font-bold tracking-wide text-sidebar-foreground dark:text-white">
-                    Dhanode
-                </span>
+                <img src="/assets/images/logo-wordmark.png" alt="Dhanode" width="100" height="19" className="dark:brightness-0 dark:invert" />
             </div>
         </div>
     );

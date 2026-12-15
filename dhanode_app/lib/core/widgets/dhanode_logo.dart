@@ -1,6 +1,23 @@
 import 'package:flutter/material.dart';
 import '../theme/app_typography.dart';
 
+/// The "Dhanode" lettering from the logo artwork, shown in one colour.
+class DhanodeWordmark extends StatelessWidget {
+  final double height;
+  final Color color;
+
+  const DhanodeWordmark({super.key, required this.height, required this.color});
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+        'assets/images/dhanode_wordmark.png',
+        height: height,
+        color: color,
+        fit: BoxFit.contain,
+        semanticLabel: 'Dhanode',
+      );
+}
+
 class DhanodeLogoWidget extends StatelessWidget {
   final double size;
   final bool showTagline;
@@ -35,17 +52,12 @@ class DhanodeLogoWidget extends StatelessWidget {
           fit: BoxFit.contain,
         ),
         const SizedBox(height: 6),
-        Text(
-          'Dhanode',
-          style: DhanodeTypography.headlineLarge(context).copyWith(
-            color: titleColor,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.6,
-            fontSize: (size * 0.48).clamp(20.0, 38.0),
-          ),
+        DhanodeWordmark(
+          height: (size * 0.35).clamp(15.0, 28.0),
+          color: titleColor,
         ),
         if (showTagline) ...[
-          const SizedBox(height: 2),
+          const SizedBox(height: 6),
           Text(
             'Click. Connect. Continue.',
             style: DhanodeTypography.labelSmall(context).copyWith(
@@ -165,17 +177,13 @@ class DhanodeHeaderLogo extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              'Dhanode',
-              style: TextStyle(
-                color: isLightOnDark
-                    ? Colors.white
-                    : (isDark ? Colors.white : const Color(0xFF0F172A)),
-                fontWeight: FontWeight.w800,
-                fontSize: 16,
-                letterSpacing: -0.4,
-              ),
+            DhanodeWordmark(
+              height: 13,
+              color: isLightOnDark || isDark
+                  ? Colors.white
+                  : const Color(0xFF0F172A),
             ),
+            const SizedBox(height: 4),
             Text(
               'Click. Connect. Continue.',
               style: TextStyle(

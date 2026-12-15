@@ -2,7 +2,7 @@
     return (
         <div className={`bg-slate-50 text-slate-800 ${className}`}>
             <div className="flex items-center gap-2 border-b border-blue-100 bg-white px-4 py-3">
-                <img src="/assets/images/logo-mark.png" alt="" className="size-5 object-contain" />
+                <img src="/assets/images/logo-mark.png?v=2" alt="" className="size-5 object-contain" />
                 <span className="text-sm font-bold">Dhanode dashboard preview</span>
             </div>
             <div className="grid gap-2 p-3 sm:grid-cols-3">

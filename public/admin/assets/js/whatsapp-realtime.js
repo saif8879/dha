@@ -61,17 +61,25 @@ window.connectWhatsAppInbox = function ({ key, endpoint, port, channel, csrf, re
         };
     }
 
-    window.addEventListener('pagehide', () => {
+    let closed = false;
+    function stop() {
         stopped = true;
         clearTimeout(retry);
         clearTimeout(timeout);
         socket?.close();
-    });
+    }
+    window.addEventListener('pagehide', stop);
     window.addEventListener('pageshow', (event) => {
-        if (event.persisted) {
+        if (event.persisted && !closed) {
             stopped = false;
             connect();
         }
     });
     connect();
+
+    // For a page that changes chats without reloading.
+    return () => {
+        closed = true;
+        stop();
+    };
 };

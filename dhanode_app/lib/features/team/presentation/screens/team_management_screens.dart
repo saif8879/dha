@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/widgets/dhanode_logo.dart';
 
 // ==============================================================================
 // SCREEN 028 (Set 6 - Image 1): Team Availability Screen
@@ -1269,7 +1270,8 @@ class BranchManagerDashboardScreen extends StatelessWidget {
                         const Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Dhanode', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 18)),
+                            DhanodeWordmark(height: 14, color: Colors.white),
+                            SizedBox(height: 4),
                             Text('Click. Connect. Continue.', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
                           ],
                         ),

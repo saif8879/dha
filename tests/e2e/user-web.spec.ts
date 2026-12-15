@@ -38,7 +38,7 @@ test.describe('public user entry', () => {
     for (const path of [
         '/',
         '/login',
-        '/admin/authentication/login-email-or-mobile',
+        '/authentication/login-email-or-mobile',
     ])
         test(`${path} renders without errors`, async ({ page }) => {
             const errors: string[] = [];
@@ -60,7 +60,7 @@ test.describe('public user entry', () => {
         await expect(page).toHaveURL(/login-email-or-mobile/);
     });
     test('premium login presents branded responsive authentication UI', async ({ page }) => {
-        await page.goto('/admin/authentication/login-email-or-mobile');
+        await page.goto('/authentication/login-email-or-mobile');
         await expect(page.locator('.auth-shell')).toBeVisible();
         await expect(page.locator('.auth-brand')).toContainText('Dhanode');
         await expect(page.getByRole('heading', { name: 'Sign in to Dhanode' })).toBeVisible();

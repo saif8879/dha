@@ -64,7 +64,7 @@ const copy: Record<LoginMode, LoginCopy> = {
             'Sign in to manage customer chats, AI replies, team help, and auto tasks.',
         button: 'Open workspace',
         passkey: 'Sign in with passkey',
-        oppositeHref: '/admin/login',
+        oppositeHref: '/admin/dashboard',
         oppositeLabel: 'Admin access',
         oppositeIcon: ShieldCheck,
     },

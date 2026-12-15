@@ -26,6 +26,7 @@
 @endphp
 <body>
 <div class="card">
+    <img src="{{ asset('assets/images/logo-full.png') }}" alt="Dhanode - Click. Connect. Continue." width="132" height="137" style="margin-bottom:22px">
     <div class="icon {{ $isWarning ? 'warning' : '' }}">{{ $isWarning ? '!' : '✓' }}</div>
     <h1 class="{{ $isWarning ? 'warning' : '' }}">{{ $pageTitle }}</h1>
     <p>{{ $pageMessage }}</p>

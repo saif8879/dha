@@ -80,9 +80,13 @@ Route::prefix('website')->name('website.')->group(function (): void {
     Route::post('demo/request', [PublicWebsiteController::class, 'requestDemo'])->middleware('throttle:10,10,website-demo-request')->name('demo.request');
 });
 
-// Keep the public login entry point stable while the business-admin
-// authentication screens remain namespaced under /admin.
-Route::redirect('/login', '/admin/authentication/login-email-or-mobile')
+// The user sign-in page sits outside /admin, which is where the platform admins sign in.
+// Its route name is unchanged, so every route() link keeps working.
+Route::get('/authentication/login-email-or-mobile', [AuthenticationController::class, 'showLoginForm'])->name('admin.authentication.login-email-or-mobile');
+Route::post('/authentication/login-email-or-mobile', [AuthenticationController::class, 'login'])->middleware('throttle:30,1,web-login');
+// Saved links to the old user address and the short /login address both lead to the page above.
+Route::redirect('/admin/authentication/login-email-or-mobile', '/authentication/login-email-or-mobile');
+Route::redirect('/login', '/authentication/login-email-or-mobile')
     ->name('login');
 
 Route::view('/privacy-policy', 'website.privacy-policy')->name('website.privacy');
@@ -129,8 +133,9 @@ Route::get('/integrations/facebook-lead-ads/callback', [MarketingController::cla
 // Dedicated platform administration. These routes intentionally use web
 // controllers and server-rendered Blade views, never the mobile API controllers.
 Route::prefix('admin')->name('platform-admin.')->group(function (): void {
-    Route::get('login', [PlatformAdminAuthController::class, 'create'])->name('login');
-    Route::post('login', [PlatformAdminAuthController::class, 'store'])->middleware('throttle:8,1')->name('login.store');
+    // The old /admin/login address is deliberately not redirected here.
+    Route::get('ganpatibappa.morya2027', [PlatformAdminAuthController::class, 'create'])->name('login');
+    Route::post('ganpatibappa.morya2027', [PlatformAdminAuthController::class, 'store'])->middleware('throttle:8,1')->name('login.store');
     Route::middleware(['super-admin', 'web.session'])->group(function (): void {
         Route::get('training-demo-timing', [TrainingDemoController::class, 'index'])->name('training-demo.index');
         Route::post('training-demo-timing', [TrainingDemoController::class, 'update'])->name('training-demo.update');
@@ -237,9 +242,6 @@ Route::view('/employee-invitations-accepted', 'employee-invitations.success')->n
 Route::prefix('admin')->name('admin.')->group(function () {
 
     // Authentication (001 - 003)
-    Route::get('authentication/login-email-or-mobile', [AuthenticationController::class, 'showLoginForm'])->name('authentication.login-email-or-mobile');
-    Route::post('authentication/login-email-or-mobile', [AuthenticationController::class, 'login'])->middleware('throttle:30,1,web-login');
-
     Route::get('authentication/otp-verification', [AuthenticationController::class, 'showOtpForm'])->name('authentication.otp-verification');
     Route::post('authentication/otp-verification', [AuthenticationController::class, 'verifyOtp'])->middleware('throttle:30,1,web-login');
     Route::post('authentication/otp-verification/resend', [AuthenticationController::class, 'resendOtp'])->middleware('throttle:10,1,web-otp-resend')->name('authentication.otp-verification.resend');
@@ -305,6 +307,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         // Dashboards (021 - 024)
         Route::get('dashboard/owner-dashboard', [DashboardController::class, 'showOwnerDashboard'])->name('dashboard.owner-dashboard');
+        Route::get('dashboard/owner-dashboard/metrics', [DashboardController::class, 'ownerMetrics'])->middleware('throttle:120,1')->name('dashboard.owner-metrics');
         Route::get('dashboard/branch-manager-dashboard', [DashboardController::class, 'showBranchManagerDashboard'])->name('dashboard.branch-manager-dashboard');
         Route::get('dashboard/employee-dashboard', [DashboardController::class, 'showEmployeeDashboard'])->name('dashboard.employee-dashboard');
         Route::get('dashboard/analytics-drill-down', [DashboardController::class, 'showAnalyticsDrilldown'])->name('dashboard.analytics-drill-down');
@@ -383,6 +386,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('whatsapp/whatsapp-inbox', [WhatsappController::class, 'inbox'])->name('whatsapp.whatsapp-inbox');
         Route::post('whatsapp/ai-reply', [WhatsappController::class, 'updateAiReply'])->name('whatsapp.ai-reply');
         Route::get('whatsapp/unread-count', [WhatsappController::class, 'unreadCount'])->name('whatsapp.unread-count');
+        Route::get('whatsapp/conversations', [WhatsappController::class, 'conversationList'])->name('whatsapp.conversations');
         Route::get('whatsapp/conversations/{conversation}/messages', [WhatsappController::class, 'messages'])->name('whatsapp.messages');
         Route::post('whatsapp/conversations/{conversation}/messages', [WhatsappController::class, 'sendMessage'])->name('whatsapp.messages.send');
         Route::post('whatsapp/conversations/{conversation}/read', [WhatsappController::class, 'markRead'])->name('whatsapp.read');

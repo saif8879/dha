@@ -78,7 +78,7 @@ class PlatformAddressesTest extends TestCase
         }
         auth()->logout();
         foreach ($this->addresses($ticket) as $address) {
-            $this->get($address)->assertRedirect('/admin/login');
+            $this->get($address)->assertRedirect('/admin/ganpatibappa.morya2027');
         }
     }
 

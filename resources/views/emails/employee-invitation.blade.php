@@ -1,4 +1,5 @@
 <div style="font-family:Arial;max-width:600px;margin:auto;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden">
+<div style="background:#ffffff;padding:20px 24px"><img src="{{ asset('assets/images/logo-full.png') }}" alt="Dhanode - Click. Connect. Continue." width="132" height="137" style="display:block;border:0;margin:0 auto"></div>
 <div style="background:#0d6efd;color:white;padding:24px"><h1 style="margin:0">Welcome to Dhanode</h1></div>
 <div style="padding:28px">
 <p>Hello {{ $invitee['name'] ?? 'Team Member' }},</p>

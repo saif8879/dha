@@ -24,7 +24,7 @@ export default function LegalPage({ documentTitle, icon: Icon, page }: Props) {
                 <header className="relative z-10 mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
                     <Link href="/" className="flex items-center gap-2">
                         <img
-                            src="/assets/images/logo-mark.png"
+                            src="/assets/images/logo-mark.png?v=2"
                             alt="Dhanode Logo"
                             className="h-20 w-auto object-contain sm:h-28"
                         />

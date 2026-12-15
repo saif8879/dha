@@ -1,4 +1,4 @@
-.hero { position: relative; padding: calc(72px + clamp(36px, 7vw, 84px)) 0 clamp(56px, 7vw, 96px); overflow: hidden; background: radial-gradient(60% 55% at 85% 8%, rgba(11, 108, 255, 0.13), transparent 70%), #fff; }
+.hero { position: relative; padding: calc(var(--nav-top) + clamp(16px, 3vw, 32px)) 0 clamp(56px, 7vw, 96px); overflow: hidden; background: radial-gradient(60% 55% at 85% 8%, rgba(11, 108, 255, 0.13), transparent 70%), #fff; }
 .gridbg { position: absolute; inset: 0; background-image: linear-gradient(#e6ecf6 1px, transparent 1px), linear-gradient(90deg, #e6ecf6 1px, transparent 1px); background-size: 56px 56px; background-position: center top; -webkit-mask-image: radial-gradient(ellipse 85% 65% at 50% 0%, #000 25%, transparent 75%); mask-image: radial-gradient(ellipse 85% 65% at 50% 0%, #000 25%, transparent 75%); pointer-events: none; }
 .beams { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .beam { position: absolute; top: 0; width: 1px; height: 160px; background: linear-gradient(transparent, rgba(11, 108, 255, 0.55), transparent); animation: beam 7s linear infinite; }

@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Recover Access - Dhanode AI Admin</title>
     <!-- Favicon -->
-    <link rel="icon" type="image/png" href="{{ asset('admin/assets/images/fav.png') }}">
-    <link rel="shortcut icon" href="{{ asset('admin/assets/images/fav.png') }}">
+    <link rel="icon" type="image/png" href="{{ asset('admin/assets/images/fav.png') }}?v=2">
+    <link rel="shortcut icon" href="{{ asset('admin/assets/images/fav.png') }}?v=2">
     <link href="{{ asset('admin/assets/vendor/bootstrap.min.css') }}" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('admin/assets/vendor/bootstrap-icons.min.css') }}">
     <style>
@@ -34,7 +34,7 @@
 <body>
     <div class="auth-card">
         <div class="text-center mb-4">
-            <img src="{{ asset('admin/assets/images/logo.png') }}" alt="Dhanode AI" class="mb-3 img-fluid" style="max-height: 44px; object-fit: contain;">
+            <img src="{{ asset('assets/images/logo-full.png') }}" alt="Dhanode - Click. Connect. Continue." width="144" height="150" class="mb-3">
             <h4 class="fw-bold text-navy">Recover Account Access</h4>
             <p class="text-muted small">Enter your email or mobile to receive recovery instructions</p>
         </div>
@@ -52,7 +52,7 @@
         </form>
 
         <div class="text-center pt-2 border-top small">
-            <a href="/admin/authentication/login-email-or-mobile" class="text-decoration-none fw-semibold text-muted"><i class="bi bi-arrow-left me-1"></i> Back to Login</a>
+            <a href="{{ route('admin.authentication.login-email-or-mobile') }}" class="text-decoration-none fw-semibold text-muted"><i class="bi bi-arrow-left me-1"></i> Back to Login</a>
         </div>
     </div>
 </body>

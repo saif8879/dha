@@ -18,7 +18,7 @@ class SecurityHeaders
         // A stricter policy set by a controller (for example on served media files) is kept.
         if (! $response->headers->has('Content-Security-Policy')) {
             $policy = (string) config('launch.security_headers.csp');
-            if ($request->routeIs('admin.whatsapp.whatsapp-inbox') && ! $request->isSecure()
+            if ($request->routeIs('admin.whatsapp.whatsapp-inbox', 'admin.dashboard.owner-dashboard') && ! $request->isSecure()
                 && in_array($request->getHost(), ['localhost', '127.0.0.1'], true)
                 && config('broadcasting.default') === 'reverb') {
                 $port = (int) config('broadcasting.connections.reverb.options.port');

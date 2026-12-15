@@ -1,5 +1,5 @@
 import { CONTACT, FOOTER_COMPANY, FOOTER_LEGAL, NAV_LINKS } from '../data/content.js';
-import logo from '../assets/logo.webp';
+import logo from '../assets/logo-full.webp';
 import './Footer.css';
 
 export default function Footer() {
@@ -9,11 +9,9 @@ export default function Footer() {
       <div className="wrap">
         <div className="fg">
           <div className="fbr">
-            <a className="brand" href="#top">
-              <span className="lt"><img src={logo} alt="" width="28" height="28" /></span>
-              DHANODE
+            <a className="flogo" href="#top">
+              <img src={logo} alt="Dhanode - Click. Connect. Continue." width="132" height="137" />
             </a>
-            <p>Click. Connect. Continue.</p>
             <p>{CONTACT.company}<br />{CONTACT.address}</p>
           </div>
           <nav aria-label="Product">

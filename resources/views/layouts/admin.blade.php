@@ -10,8 +10,8 @@
     <title>{{ $title ?? 'Dhanode AI - Business Admin' }}</title>
 
     <!-- Favicon -->
-    <link rel="icon" type="image/png" href="{{ asset('admin/assets/images/fav.png') }}">
-    <link rel="shortcut icon" href="{{ asset('admin/assets/images/fav.png') }}">
+    <link rel="icon" type="image/png" href="{{ asset('admin/assets/images/fav.png') }}?v=2">
+    <link rel="shortcut icon" href="{{ asset('admin/assets/images/fav.png') }}?v=2">
 
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -252,109 +252,102 @@
     <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-admin.css') }}">
     @stack('styles')
     <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v=1">
-    <script defer src="{{ asset('admin/assets/js/dhanode-workspace.js') }}?v=1"></script>
+    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-crm.css') }}?v={{ filemtime(public_path('admin/assets/css/dhanode-crm.css')) }}">
+    @stack('page-styles')
+    <script defer src="{{ asset('admin/assets/js/dhanode-workspace.js') }}?v={{ filemtime(public_path('admin/assets/js/dhanode-workspace.js')) }}"></script>
 </head>
 
-<body class="dn-workspace layout-{{ $uiPreferences->layout_density ?? 'comfortable' }} layout-{{ $uiPreferences->sidebar_mode ?? 'expanded' }}">
+@php($sidebarMode = $uiPreferences->sidebar_mode ?? 'expanded')
+@php($canTrainAi = app(\App\Services\Auth\RbacService::class)->allows($webPermissionCodes ?? [], 'ai_training.view'))
+<body class="dn-workspace dn-crm layout-{{ $uiPreferences->layout_density ?? 'comfortable' }} layout-{{ $sidebarMode }}" data-sidebar-preference="{{ $sidebarMode }}">
+    <script>
+        // Keep the sidebar as it was left on the last page, until the saved preference itself changes.
+        try {
+            const [preference, mode] = (localStorage.getItem('dn.sidebar') || '').split(':');
+            if (preference === document.body.dataset.sidebarPreference) document.body.classList.toggle('layout-collapsed', mode === 'collapsed');
+        } catch { /* Private browsing: the saved preference is used. */ }
+    </script>
     <!-- Desktop Sidebar -->
     <aside class="sidebar">
         <div class="brand">
-            <a href="/admin/dashboard/owner-dashboard" class="d-flex align-items-center text-decoration-none">
-                <img src="{{ asset('admin/assets/images/fav.png') }}" alt="" width="32" height="32">
-                <span class="dn-brand-wordmark ms-2">Dhanode<small>Click. Connect. Continue.</small></span>
+            <a href="/admin/dashboard/owner-dashboard" class="dn-brand" aria-label="Dhanode dashboard">
+                <img src="{{ asset('assets/images/logo-mark.png') }}?v=2" alt="" width="34" height="34">
+                <img class="dn-brand-wordmark" src="{{ asset('assets/images/logo-wordmark.png') }}" alt="" width="121" height="23">
+                <small class="dn-brand-tagline">Click. Connect. Continue.</small>
             </a>
         </div>
-        <div class="sidebar-menu py-2">
+        <div class="sidebar-menu">
             @include('layouts.partials.business-menu')
         </div>
+        @if ($canTrainAi)<x-workspace.ai-promo />@endif
     </aside>
 
     <!-- Main Wrapper -->
     <div class="main-wrapper">
         <!-- Topbar -->
         <header class="topbar">
-            <div class="d-flex align-items-center gap-3">
-                <button class="btn btn-sm btn-outline-secondary d-xl-none" type="button" data-bs-toggle="offcanvas"
+            <div class="dn-topbar-start">
+                <button class="dn-icon-button d-xl-none" type="button" data-bs-toggle="offcanvas"
                     data-bs-target="#mobileSidebar" aria-controls="mobileSidebar" aria-label="Open menu">
-                    <i class="bi bi-list fs-5" aria-hidden="true"></i>
+                    <x-lucide name="list" />
                 </button>
-                <div class="d-none d-md-flex align-items-center gap-2">
-                    <span class="badge bg-navy text-white px-2.5 py-1.5 rounded-pill"><i
-                            class="bi bi-briefcase me-1"></i>
-                        {{ session('active_business_name', 'No business selected') }}</span>
-                    <span class="badge bg-teal text-white px-2.5 py-1.5 rounded-pill"><i
-                            class="bi bi-geo-alt me-1"></i> {{ session('active_branch_name') ?: 'Business level' }}</span>
+                <button class="dn-icon-button dn-menu-toggle d-none d-xl-inline-flex" type="button" aria-label="Toggle navigation">
+                    <x-lucide name="list" />
+                </button>
+                <div class="dropdown d-none d-md-block">
+                    <button class="dn-pill dn-pill-dark" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Choose business">
+                        <x-lucide name="briefcase-business" size="16" />
+                        <span>{{ session('active_business_name', 'No business selected') }}</span>
+                    </button>
+                    <ul class="dropdown-menu"><x-workspace.context-menu show="businesses" /></ul>
+                </div>
+                <div class="dropdown d-none d-md-block">
+                    <button class="dn-pill" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Choose branch">
+                        <x-lucide name="map-pin" size="18" />
+                        <span>{{ session('active_branch_name') ?: 'Business level' }}</span>
+                    </button>
+                    <ul class="dropdown-menu"><x-workspace.context-menu show="branches" /></ul>
                 </div>
             </div>
 
-            <div class="d-flex align-items-center gap-3">
+            <div class="dn-topbar-end">
                 <div class="dropdown">
-                    <button class="btn btn-sm btn-light border dropdown-toggle d-flex align-items-center gap-2"
-                        type="button" data-bs-toggle="dropdown">
-                        <i class="bi bi-building text-navy"></i>
-                        <span>Switch Context</span>
+                    <button class="dn-select-button" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        <x-lucide name="building-2" size="18" />
+                        <span class="d-none d-md-inline">Switch Context</span>
+                        <span class="d-md-none"><span class="visually-hidden">Switch Context: </span>{{ session('active_branch_name') ?: session('active_business_name', 'Choose business') }}</span>
+                        <x-lucide name="chevron-down" size="18" />
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end">
-                        <li>
-                            <h6 class="dropdown-header">Active Business</h6>
-                        </li>
-                        @forelse(($webBusinesses ?? collect()) as $business)
-                            <li>
-                                <form action="/admin/business-setup/business-switcher/{{ $business->id }}" method="POST">
-                                    @csrf
-                                    <button class="dropdown-item {{ session('active_business_id') == $business->id ? 'active' : '' }}" type="submit">{{ $business->name }}</button>
-                                </form>
-                            </li>
-                        @empty
-                            <li><span class="dropdown-item-text text-muted">No accessible business</span></li>
-                        @endforelse
-                        <li>
-                            <hr class="dropdown-divider">
-                        </li>
-                        <li><a class="dropdown-item" href="/admin/business-setup/business-switcher"><i
-                                    class="bi bi-arrow-repeat me-1"></i> Business Switcher</a></li>
+                        <x-workspace.context-menu />
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" href="/admin/business-setup/business-switcher"><x-lucide name="repeat" size="16" /> Business Switcher</a></li>
                         @if($webIsBusinessOwner ?? false)
-                        <li><a class="dropdown-item" href="{{ route('admin.business-setup.create-business') }}"><i
-                                    class="bi bi-plus-circle me-1"></i> Register another business</a></li>
+                        <li><a class="dropdown-item" href="{{ route('admin.business-setup.create-business') }}"><x-lucide name="plus" size="16" /> Register another business</a></li>
                         @endif
-                        <li><a class="dropdown-item" href="/admin/branches/branch-switcher"><i
-                                    class="bi bi-diagram-2 me-1"></i> Branch Switcher</a></li>
+                        <li><a class="dropdown-item" href="/admin/branches/branch-switcher"><x-lucide name="network" size="16" /> Branch Switcher</a></li>
                     </ul>
                 </div>
 
-                <a href="{{ route('admin.integrations-system.notifications') }}" class="btn btn-sm btn-light border position-relative" aria-label="Notifications{{ ($webUnreadNotificationCount ?? 0) > 0 ? ', '.$webUnreadNotificationCount.' unread' : '' }}">
-                    <i class="bi bi-bell"></i>
-                    @if(($webUnreadNotificationCount ?? 0) > 0)<span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">{{ $webUnreadNotificationCount > 99 ? '99+' : $webUnreadNotificationCount }}</span>@endif
+                <a href="{{ route('admin.integrations-system.notifications') }}" class="dn-icon-button" aria-label="Notifications{{ ($webUnreadNotificationCount ?? 0) > 0 ? ', '.$webUnreadNotificationCount.' unread' : '' }}">
+                    <x-lucide name="bell" />
+                    @if(($webUnreadNotificationCount ?? 0) > 0)<span class="dn-count">{{ $webUnreadNotificationCount > 99 ? '99+' : $webUnreadNotificationCount }}</span>@endif
                 </a>
 
                 <div class="dropdown">
-                    <button class="btn btn-sm p-0 rounded-circle border border-2 border-emerald" type="button"
-                        data-bs-toggle="dropdown">
-                        <div class="bg-navy text-white rounded-circle d-flex align-items-center justify-content-center fw-bold"
-                            style="width: 36px; height: 36px;">
-                            {{ strtoupper(substr(auth()->user()->name ?? 'U', 0, 1)) }}
-                        </div>
-                    </button>
+                    <button class="dn-avatar" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu">{{ mb_strtoupper(mb_substr(auth()->user()->name ?? 'U', 0, 1)) }}</button>
                     <ul class="dropdown-menu dropdown-menu-end">
-                        <li>
-                            <h6 class="dropdown-header">{{ auth()->user()->name ?? 'User Account' }}</h6>
-                        </li>
-                        <li><a class="dropdown-item" href="/admin/authentication/profile-security"><i
-                                    class="bi bi-person me-2"></i> Profile & Security</a></li>
-                        <li><a class="dropdown-item" href="/admin/authentication/session-device-management"><i
-                                    class="bi bi-laptop me-2"></i> Sessions & Devices</a></li>
-                        <li><a class="dropdown-item" href="/admin/authentication/notification-preferences"><i
-                                    class="bi bi-bell me-2"></i> Notification Settings</a></li>
-                        <li><a class="dropdown-item" href="{{ route('admin.authentication.display-preferences') }}"><i class="bi bi-translate me-2"></i> Language & Layout</a></li>
-                        <li><a class="dropdown-item" href="{{ route('admin.integrations-system.privacy-data-controls') }}"><i class="bi bi-shield-check me-2"></i> Privacy & My Data</a></li>
-                        <li>
-                            <hr class="dropdown-divider">
-                        </li>
+                        <li><h6 class="dropdown-header">{{ auth()->user()->name ?? 'User Account' }}</h6></li>
+                        <li><a class="dropdown-item" href="/admin/authentication/profile-security"><x-lucide name="user" size="16" /> Profile & Security</a></li>
+                        <li><a class="dropdown-item" href="/admin/authentication/session-device-management"><x-lucide name="laptop" size="16" /> Sessions & Devices</a></li>
+                        <li><a class="dropdown-item" href="/admin/authentication/notification-preferences"><x-lucide name="bell" size="16" /> Notification Settings</a></li>
+                        <li><a class="dropdown-item" href="{{ route('admin.authentication.display-preferences') }}"><x-lucide name="languages" size="16" /> Language & Layout</a></li>
+                        <li><a class="dropdown-item" href="{{ route('admin.integrations-system.privacy-data-controls') }}"><x-lucide name="shield-check" size="16" /> Privacy & My Data</a></li>
+                        <li><hr class="dropdown-divider"></li>
                         <li>
                             <form action="/admin/authentication/logout" method="POST">
                                 @csrf
-                                <button type="submit" class="dropdown-item text-danger"><i
-                                        class="bi bi-box-arrow-right me-2"></i> Logout</button>
+                                <button type="submit" class="dropdown-item text-danger"><x-lucide name="log-out" size="16" /> Logout</button>
                             </form>
                         </li>
                     </ul>
@@ -363,20 +356,19 @@
         </header>
 
         <!-- Offcanvas Mobile Sidebar -->
-        <div class="offcanvas offcanvas-start bg-navy text-white" tabindex="-1" id="mobileSidebar"
-            style="width: 280px;">
-            <div class="offcanvas-header border-bottom border-secondary border-opacity-25 py-3">
-                <a href="/admin/dashboard/owner-dashboard" class="d-flex align-items-center text-decoration-none">
-                    <img src="{{ asset('admin/assets/images/logo.png') }}" alt="Dhanode AI"
-                        style="max-height: 38px; width: auto; max-width: 180px; object-fit: contain;">
+        <div class="offcanvas offcanvas-start" tabindex="-1" id="mobileSidebar" aria-label="Navigation">
+            <div class="offcanvas-header">
+                <a href="/admin/dashboard/owner-dashboard" class="dn-brand" aria-label="Dhanode dashboard">
+                    <img src="{{ asset('assets/images/logo-mark.png') }}?v=2" alt="" width="34" height="34">
+                    <img class="dn-brand-wordmark" src="{{ asset('assets/images/logo-wordmark.png') }}" alt="" width="121" height="23">
+                    <small class="dn-brand-tagline">Click. Connect. Continue.</small>
                 </a>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close menu"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close menu"></button>
             </div>
-            <div class="offcanvas-body p-0 sidebar-menu">
-                <div class="py-2">
-                    @include('layouts.partials.business-menu')
-                </div>
+            <div class="offcanvas-body sidebar-menu">
+                @include('layouts.partials.business-menu')
             </div>
+            @if ($canTrainAi)<x-workspace.ai-promo />@endif
         </div>
 
         <!-- Content Body -->
