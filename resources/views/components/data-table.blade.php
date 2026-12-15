@@ -33,7 +33,7 @@
     @if($paginator && method_exists($paginator, 'total'))
         <div class="card-footer dn-table-footer">
             <span>Showing {{ $paginator->firstItem() ?? 0 }}–{{ $paginator->lastItem() ?? 0 }} of {{ number_format($paginator->total()) }} records</span>
-            {{ $paginator->links() }}
+            {{ $paginator->links(null, ['summary' => false]) }}
         </div>
     @elseif($paginator && $paginator->hasPages())
         <div class="card-footer dn-table-footer">{{ $paginator->links() }}</div>

@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="{{ asset('admin/assets/vendor/bootstrap-icons.min.css') }}">
     <link rel="stylesheet" href="{{ asset('admin/assets/css/auth-premium.css') }}?v=3">
     @stack('styles')
-    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v=1">
+    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v=2">
 </head>
 <body class="dn-workspace">
 <main class="auth-stage">
