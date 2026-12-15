@@ -109,6 +109,9 @@ final class ExportMap
             'personal/youtube_connections.csv' => $mine('youtube_connections', 'YouTube channels you connected (no access keys).', [
                 'only' => ['business_id', 'channel_id', 'channel_title', 'status', 'created_at', 'updated_at'], 'lookup' => $business,
             ]),
+            'personal/linkedin_connections.csv' => $mine('linkedin_connections', 'LinkedIn accounts you connected (no access keys).', [
+                'only' => ['business_id', 'name', 'email', 'status', 'scopes', 'expires_at', 'created_at', 'updated_at'], 'lookup' => $business,
+            ]),
             'personal/activity_log.csv' => $mine('audit_logs', 'Security record of what you did and when (without the changed values).', [
                 'only' => ['id', 'event', 'auditable_type', 'ip_address', 'user_agent', 'created_at'],
             ]),
@@ -249,6 +252,22 @@ final class ExportMap
                 'only' => ['id', 'channel_id', 'channel_title', 'status', 'created_at', 'updated_at'],
             ]),
             'marketing/youtube_posts.csv' => $of('youtube_posts', 'YouTube uploads.'),
+            'marketing/linkedin_connections.csv' => $of('linkedin_connections', 'Connected LinkedIn accounts (no access keys).', [
+                'only' => ['id', 'public_id', 'name', 'status', 'scopes', 'expires_at', 'created_at', 'updated_at'], 'lookup' => $person('user_id'),
+            ]),
+            'marketing/linkedin_destinations.csv' => $of('linkedin_destinations', 'LinkedIn profiles and company pages the business can post to.', [
+                'only' => ['id', 'public_id', 'type', 'urn', 'name', 'role', 'is_active', 'created_at'],
+            ]),
+            'marketing/linkedin_posts.csv' => $of('linkedin_posts', 'LinkedIn drafts, scheduled and published posts.', [
+                'except' => ['approved_hash', 'idempotency_key', 'metadata'], 'lookup' => $person('created_by'),
+            ]),
+            'marketing/linkedin_media.csv' => $of('linkedin_media', 'Files attached to LinkedIn posts (the files themselves are not included).', [
+                'only' => ['id', 'public_id', 'post_id', 'kind', 'original_name', 'mime', 'size_bytes', 'alt_text', 'linkedin_urn', 'upload_status', 'created_at'],
+            ]),
+            'marketing/linkedin_schedules.csv' => $of('linkedin_schedules', 'Recurring LinkedIn posting schedules.'),
+            'marketing/linkedin_publish_attempts.csv' => $child('linkedin_publish_attempts', 'Every LinkedIn publishing attempt and its result.', 'post_id', 'linkedin_posts'),
+            'marketing/linkedin_analytics.csv' => $of('linkedin_analytics_snapshots', 'Engagement numbers LinkedIn returned for the posts.'),
+            'marketing/linkedin_settings.csv' => $of('linkedin_settings', 'LinkedIn automation settings.'),
             'marketing/voice_campaigns.csv' => $of('obd_campaigns', 'Voice call campaigns.'),
             'marketing/voice_templates.csv' => $of('obd_templates', 'Voice recordings (the audio files are not included).'),
             'marketing/voice_batches.csv' => $child('obd_batches', 'Voice call batches.', 'campaign_id', 'obd_campaigns'),

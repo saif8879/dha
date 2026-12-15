@@ -61,3 +61,8 @@ Schedule::command('media:archive-whatsapp --limit=30')->everyTenMinutes()->witho
 Schedule::command('privacy:process-deletions --retry-failed')->dailyAt('03:15')->when(fn (): bool => (bool) config('privacy.deletion_processing_enabled', true))->withoutOverlapping(360);
 // Deletes data export files once their 7-day download period is over. Always on: it does not depend on RETENTION_ENABLED.
 Schedule::command('privacy:prune-exports')->dailyAt('03:45')->withoutOverlapping(60);
+
+// LinkedIn: due posts and recurring slots every minute; expiry warnings daily; LinkedIn numbers every 6 hours (only when approved).
+Schedule::command('linkedin:dispatch')->everyMinute()->withoutOverlapping(10);
+Schedule::command('linkedin:check-tokens')->dailyAt('09:00')->withoutOverlapping(60);
+Schedule::command('linkedin:sync-analytics')->everySixHours()->when(fn (): bool => (bool) config('linkedin.analytics_enabled'))->withoutOverlapping(60);

@@ -13,6 +13,13 @@ class UpdateLeadRequest extends FormRequest
         return $this->user() !== null;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('linkedin_profile_url')) {
+            $this->merge(['linkedin_profile_url' => \App\Rules\LinkedInProfileUrl::normalize($this->input('linkedin_profile_url'))]);
+        }
+    }
+
     public function rules(): array
     {
         $lead = DB::table('leads')->where('public_id', (string) $this->route('lead'))->first(['mobile_country_code', 'mobile']);
@@ -21,6 +28,7 @@ class UpdateLeadRequest extends FormRequest
             'first_name' => ['sometimes', 'string', 'max:100'],
             'last_name' => ['nullable', 'string', 'max:100'],
             'email' => ['nullable', 'email', 'max:190'],
+            'linkedin_profile_url' => ['sometimes', 'nullable', 'string', 'max:300', new \App\Rules\LinkedInProfileUrl],
             'mobile' => ['sometimes', 'required', new MobileNumber($lead?->mobile_country_code, $lead?->mobile)],
             'status_id' => ['sometimes', 'integer', 'exists:lead_statuses,id'],
         ];

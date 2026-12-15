@@ -158,6 +158,7 @@ class ResolveTenant
         'catalog' => 'catalog',
         'brand-ambassadors' => 'brand_ambassadors',
         'voice-calling' => 'voice',
+        'linkedin' => 'linkedin',
     ];
 
     /**

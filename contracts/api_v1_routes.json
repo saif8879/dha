@@ -1276,6 +1276,286 @@
         "methods": [
             "POST"
         ],
+        "uri": "api/v1/businesses/{business}/linkedin/accounts/{connection}/check",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInController@check"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/accounts/{connection}/disconnect",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInController@disconnect"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/accounts",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInController@accounts"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/ai/generate",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@generate"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/analytics/export",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@export"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/analytics/sync",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@syncAnalytics"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/analytics",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@analytics"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/automation/pause",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInController@pause"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/automation/resume",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInController@resume"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/calendar",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@calendar"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/connect",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInController@connect"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts/bulk-approve",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@bulkApprove"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts/bulk-schedule",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@bulkSchedule"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts/{post}/approve",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@approve"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts/{post}/cancel",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@cancel"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts/{post}/duplicate",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@duplicate"
+    },
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts/{post}/media/{media}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@removeMedia"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts/{post}/media",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@addMedia"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts/{post}/publish",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@publish"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts/{post}/queue",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@queue"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts/{post}/retry",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@retry"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts/{post}/schedule",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@schedule"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts/{post}/unschedule",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@unschedule"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts/{post}/verify",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@verify"
+    },
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts/{post}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@destroy"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts/{post}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@show"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts/{post}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@update"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@index"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/posts",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@store"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/schedules/{schedule}/{action}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@scheduleStatus"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/schedules/{schedule}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@updateSchedule"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/schedules",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@schedules"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/schedules",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInPostController@storeSchedule"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin/settings",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInController@settings"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/linkedin",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInController@overview"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
         "uri": "api/v1/businesses/{business}/logo",
         "name": "api.v1.025",
         "action": "App\\Http\\Controllers\\Api\\V1\\BusinessController@createBusinessesLogo"
@@ -2167,6 +2447,14 @@
         "uri": "api/v1/feedback/{token}",
         "name": "api.v1.136",
         "action": "App\\Http\\Controllers\\Api\\V1\\CustomerController@createFeedback"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/linkedin/callback",
+        "name": "api.linkedin.callback",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInController@callback"
     },
     {
         "methods": [

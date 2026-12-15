@@ -102,6 +102,10 @@ class ConnectionRecordsService
             ->map(fn ($row) => (object) ['app' => 'WhatsApp', 'account' => $row->display_phone_number ?: $row->business_account_name, 'status' => $row->connection_status, 'connected_at' => $row->connected_at]);
         $social = DB::table('social_accounts')->where('business_id', $businessId)->orderByDesc('id')->get(['provider', 'account_name', 'status', 'connected_at'])
             ->map(fn ($row) => (object) ['app' => $row->provider === 'meta' ? 'Facebook and Instagram' : Str::headline((string) $row->provider), 'account' => $row->account_name, 'status' => $row->status, 'connected_at' => $row->connected_at]);
+        // LinkedIn has its own tables (no tokens are read here: only name, state and date).
+        $linkedin = DB::table('linkedin_connections')->where('business_id', $businessId)->where('status', '!=', 'disconnected')->orderByDesc('id')->get(['name', 'status', 'created_at'])
+            ->map(fn ($row) => (object) ['app' => 'LinkedIn', 'account' => $row->name, 'status' => $row->status, 'connected_at' => $row->created_at]);
+        $social = $social->concat($linkedin);
         $other = $this->inBranch(DB::table('integration_connections')->where('business_id', $businessId), 'branch_id')->orderByDesc('id')->get(['provider', 'connection_name', 'status', 'connected_at'])
             ->map(fn ($row) => (object) ['app' => Str::headline((string) $row->provider), 'account' => $row->connection_name, 'status' => $row->status, 'connected_at' => $row->connected_at]);
 

@@ -125,6 +125,7 @@ Route::middleware(['auth', 'web.session', 'business.context', 'web.permission'])
     Route::redirect('/employees', '/admin/team-access/employee-list');
     Route::redirect('/credits', '/admin/billing-credits/credit-wallet');
     Route::redirect('/integrations', '/admin/integrations-system/integration-connections');
+    Route::redirect('/automation/linkedin', '/admin/linkedin');
 });
 Route::get('/integrations/facebook-lead-ads/callback', [MarketingController::class, 'metaOAuthRedirect'])
     ->name('meta.oauth.compatibility-callback');
@@ -311,6 +312,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('dashboard/employee-dashboard', [DashboardController::class, 'showEmployeeDashboard'])->name('dashboard.employee-dashboard');
         Route::get('dashboard/analytics-drill-down', [DashboardController::class, 'showAnalyticsDrilldown'])->name('dashboard.analytics-drill-down');
         Route::view('voice-calling', 'admin.voice-calling')->middleware('web.permission:voice.view')->name('voice-calling');
+        Route::view('linkedin', 'admin.linkedin')->middleware('web.permission:linkedin.view')->name('linkedin');
 
         // Leads Module (025 - 043)
         Route::get('business-reports', [BusinessReportsController::class, 'index'])->name('business-reports.index');
@@ -720,6 +722,7 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['super-admin', '
     Route::get('operations-support/scheduled-jobs-monitor', [OperationsSupportController::class, 'scheduledJobsMonitor'])->name('operations-support.scheduled-jobs-monitor');
     Route::get('operations-support/data-export-monitor', [OperationsSupportController::class, 'dataExportMonitor'])->name('operations-support.data-export-monitor');
     Route::get('operations-support/integration-connections-monitor', [OperationsSupportController::class, 'integrationConnectionsMonitor'])->name('operations-support.integration-connections-monitor');
+    Route::get('operations-support/linkedin-monitor', [OperationsSupportController::class, 'linkedinMonitor'])->name('operations-support.linkedin-monitor');
     Route::get('operations-support/outgoing-webhook-failures', [OperationsSupportController::class, 'outgoingWebhookFailures'])->name('operations-support.outgoing-webhook-failures');
     Route::get('operations-support/audit-log-explorer', fn () => redirect()->route('platform-admin.audit'))->name('operations-support.audit-log-explorer');
     Route::get('operations-support/security-events-suspicious-sessions', fn () => redirect()->route('platform-admin.authentication-security.index'))->name('operations-support.security-events-suspicious-sessions');

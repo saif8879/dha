@@ -136,6 +136,40 @@ class OperationsSupportController extends Controller
             'WhatsApp and Meta connections have their own pages.');
     }
 
+    /**
+     * LinkedIn publishing across all businesses. Only names, states, counts and dates are read:
+     * tokens and the app secret are never selected, so they cannot appear on this page.
+     */
+    public function linkedinMonitor(): View
+    {
+        $posts = DB::table('linkedin_posts');
+        $metrics = [
+            'LinkedIn app' => \App\Services\LinkedIn\LinkedInOAuthService::configured() ? 'Set up (API '.config('linkedin.api_version').')' : 'Setup required',
+            'Company pages / analytics' => (config('linkedin.organization_enabled') ? 'Pages on' : 'Pages off').' · '.(config('linkedin.analytics_enabled') ? 'Analytics on' : 'Analytics off'),
+            'Connected accounts' => DB::table('linkedin_connections')->where('status', 'connected')->count(),
+            'Businesses using LinkedIn' => DB::table('linkedin_connections')->where('status', '!=', 'disconnected')->distinct()->count('business_id'),
+            'Reconnect needed' => DB::table('linkedin_connections')->whereIn('status', ['reconnect_required', 'expired'])->count(),
+            'Access ends within 7 days' => DB::table('linkedin_connections')->where('status', 'connected')->whereBetween('expires_at', [now(), now()->addDays(7)])->count(),
+            'Published (30 days)' => (clone $posts)->where('status', 'published')->where('published_at', '>=', now()->subDays(30))->count(),
+            'Failed (30 days)' => (clone $posts)->where('status', 'failed')->where('updated_at', '>=', now()->subDays(30))->count(),
+            'Waiting for a person to check' => (clone $posts)->where('status', 'verification_required')->count(),
+            'Scheduled now' => (clone $posts)->whereIn('status', ['scheduled', 'in_queue', 'queued'])->count(),
+            'LinkedIn API errors (7 days)' => DB::table('linkedin_publish_attempts')->whereIn('outcome', ['failed', 'retry', 'uncertain'])->where('started_at', '>=', now()->subDays(7))->count(),
+            'Scheduler' => \App\Services\LinkedIn\LinkedInScheduler::healthy() ? 'Running' : 'Not running',
+        ];
+        $rows = DB::table('linkedin_publish_attempts')->join('linkedin_posts', 'linkedin_posts.id', '=', 'linkedin_publish_attempts.post_id')
+            ->leftJoin('businesses', 'businesses.id', '=', 'linkedin_posts.business_id')
+            ->whereIn('linkedin_publish_attempts.outcome', ['failed', 'retry', 'uncertain'])->orderByDesc('linkedin_publish_attempts.id')
+            ->select('linkedin_publish_attempts.id', 'linkedin_publish_attempts.started_at', 'businesses.name as business_name', 'linkedin_publish_attempts.outcome',
+                'linkedin_publish_attempts.http_status', 'linkedin_publish_attempts.error_code', 'linkedin_publish_attempts.message')->paginate(25)
+            ->through(fn ($row) => $this->labels($this->dates($row, ['started_at']), ['outcome']));
+
+        return $this->platformPage('LinkedIn Publishing', 'LinkedIn connections, publishing volume and recent LinkedIn API problems across all businesses.', $rows,
+            ['started_at' => 'Time', 'business_name' => 'Business', 'outcome' => 'Result', 'http_status' => 'HTTP', 'error_code' => 'Code', 'message' => 'Message'],
+            $this->links() + ['Connected apps' => route('super-admin.operations-support.integration-connections-monitor')],
+            'Run "php artisan linkedin:check" on the server for a full setup check. Access tokens are never shown.', $metrics);
+    }
+
     // 250: Outgoing Webhook Failures. The address can hold a key, so only its saved name is shown.
     public function outgoingWebhookFailures(): View
     {
