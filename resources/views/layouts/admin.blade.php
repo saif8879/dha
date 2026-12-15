@@ -251,7 +251,7 @@
     </style>
     <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-admin.css') }}">
     @stack('styles')
-    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v=1">
+    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v=2">
     <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-crm.css') }}?v={{ filemtime(public_path('admin/assets/css/dhanode-crm.css')) }}">
     @stack('page-styles')
     <script defer src="{{ asset('admin/assets/js/dhanode-workspace.js') }}?v={{ filemtime(public_path('admin/assets/js/dhanode-workspace.js')) }}"></script>

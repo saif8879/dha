@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
@@ -27,6 +28,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Schema::defaultStringLength(191);
+        // Laravel's default page numbers expect Tailwind, which these server-rendered pages do not load.
+        Paginator::defaultView('pagination.dhanode');
+        Paginator::defaultSimpleView('pagination.dhanode');
         // SECURITY: only full-access app tokens may authenticate through auth:sanctum.
         // Short-lived 'login-otp' and 'registration' tokens are checked manually by the
         // auth flow and must never open protected API routes on their own.

@@ -120,7 +120,7 @@
         }
     </style>
     @stack('styles')
-    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v=1">
+    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v=2">
     <script defer src="{{ asset('admin/assets/js/dhanode-workspace.js') }}?v=1"></script>
 </head>
 <body class="dn-workspace">

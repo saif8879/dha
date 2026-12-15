@@ -492,7 +492,7 @@
             }
         }
     </style>
-    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v=61">
+    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v=62">
     <script defer src="{{ asset('admin/assets/js/dhanode-workspace.js') }}?v=60"></script>
 </head>
 
