@@ -20,4 +20,23 @@ body.auth-entry{margin:0;background:#f7faff;color:var(--entry-ink);font-family:N
 .entry-card :is(a,button):focus-visible{outline:3px solid #0969f6;outline-offset:4px}.entry-card .alert{font-size:14px;border-radius:12px;overflow-wrap:anywhere;margin-bottom:20px}.entry-card .alert .bi{margin-right:7px}
 .entry-register{padding-top:36px;padding-bottom:30px}.entry-register .entry-brand{margin-bottom:20px}.entry-register .entry-brand img{width:132px}.entry-register .entry-heading{margin-bottom:22px}.entry-register .entry-heading h1{font-size:35px;letter-spacing:-1px}.entry-register .entry-heading p{font-size:15px}.entry-register .entry-footer{margin-top:24px;padding-top:22px}.entry-register .entry-help{margin-top:16px}.entry-phone{display:grid;grid-template-columns:94px minmax(0,1fr);gap:12px}.entry-phone .form-control{min-width:0}.entry-field-note{font-size:12px;color:var(--entry-muted);margin:7px 0 0}.entry-step{color:#52749c;font-size:12px;font-weight:800;letter-spacing:.06em;margin:0 0 10px;text-transform:uppercase}
 @media(max-width:600px){.entry-stage{padding:28px 16px}.entry-card{padding:36px 24px 30px;border-radius:24px}.entry-brand{margin-bottom:24px}.entry-brand img{width:144px}.entry-heading h1{font-size:38px}.entry-heading p{font-size:16px}.entry-card .form-control{font-size:16px}.entry-footer{font-size:14px;margin-top:28px;padding-top:24px}.entry-security{font-size:12px}.entry-register .entry-heading h1{font-size:30px}.entry-phone{grid-template-columns:82px minmax(0,1fr);gap:10px}.entry-field label span{display:block}.entry-stage:before{left:-270px}.entry-stage:after{right:-300px}}
+.entry-google {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:.55em;
+    width:100%;
+    margin-top:20px;
+    min-height:3em;
+    padding:.6em 1em;
+    border-radius:999px;
+    background:#efefef;
+    color:#171717;
+    font:400 clamp(16px,4.4vw,18px)/1.3 Nunito,system-ui,sans-serif;
+    text-decoration:none;
+    transition:background-color .15s;
+}
+.entry-google svg{width:1.2em;height:1.2em;flex:none}
+.entry-google:hover{background:#e6e6e6;color:#171717}
+.entry-google:active{background:#ddd}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
