@@ -15,6 +15,7 @@ use App\Models\LinkedInSchedule;
 use App\Models\User;
 use App\Services\LinkedIn\LinkedInPublisher;
 use App\Services\LinkedIn\LinkedInScheduler;
+use App\Services\Platform\SchedulerHeartbeat;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
@@ -592,6 +593,52 @@ class LinkedInIntegrationTest extends TestCase
     {
         app(LinkedInScheduler::class)->run();
         $this->assertNotNull(Cache::get(LinkedInScheduler::HEARTBEAT_KEY));
+    }
+
+    public function test_scheduler_status_tells_a_missing_cron_from_a_stopped_or_failing_linkedin_step(): void
+    {
+        [, , $base] = $this->tenant();
+
+        // Nothing has run: no cron starts "php artisan schedule:run".
+        $this->getJson($base)->assertOk()->assertJsonPath('data.scheduler.state', 'not_running')->assertJsonPath('data.scheduler.healthy', false)
+            ->assertJsonPath('data.scheduler.platform_last_run_at', null);
+        $this->artisan('linkedin:check')->expectsOutputToContain('FAIL Laravel scheduler (cron) ran in the last 5 minutes')
+            ->expectsOutputToContain('artisan schedule:run >> /dev/null 2>&1')->run();
+
+        // The cron runs, but not the LinkedIn step (for example an older copy of Dhanode in the cron's folder).
+        SchedulerHeartbeat::beat();
+        $this->getJson($base)->assertJsonPath('data.scheduler.state', 'linkedin_stopped')->assertJsonPath('data.scheduler.healthy', false);
+
+        // The LinkedIn step runs: "running" everywhere, and no cron hint.
+        $this->artisan('linkedin:dispatch')->assertSuccessful();
+        $this->getJson($base)->assertJsonPath('data.scheduler.state', 'running')->assertJsonPath('data.scheduler.healthy', true);
+        $this->artisan('linkedin:check')->expectsOutputToContain('OK   LinkedIn step of the scheduler ran in the last 5 minutes')
+            ->doesntExpectOutputToContain('schedule:run >>')->run();
+
+        // A failing step is kept for linkedin:check (the scheduler sends command output nowhere), never shown to the business.
+        $this->mock(LinkedInScheduler::class, fn ($m) => $m->shouldReceive('run')->andThrow(new \RuntimeException('Table linkedin_settings is missing')));
+        try {
+            $this->artisan('linkedin:dispatch')->run();
+            $this->fail('The error must still reach the scheduler.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Table linkedin_settings is missing', $e->getMessage());
+        }
+        $failing = $this->getJson($base)->assertJsonPath('data.scheduler.state', 'failing');
+        $this->assertNotNull($failing->json('data.scheduler.error_at'));
+        $this->assertStringNotContainsString('linkedin_settings is missing', $failing->getContent());
+        $this->artisan('linkedin:check')->expectsOutputToContain('FAIL LinkedIn step did not fail last time')
+            ->expectsOutputToContain('RuntimeException: Table linkedin_settings is missing')->run();
+
+        // The next run that works clears the error.
+        $this->forgetMock(LinkedInScheduler::class);
+        $this->artisan('linkedin:dispatch')->assertSuccessful();
+        $this->assertNull(Cache::get(LinkedInScheduler::ERROR_KEY));
+        $this->getJson($base)->assertJsonPath('data.scheduler.state', 'running');
+
+        // Both heartbeats go stale when the cron stops.
+        $this->travel(6)->minutes();
+        $stale = $this->getJson($base)->assertJsonPath('data.scheduler.state', 'not_running');
+        $this->assertNotNull($stale->json('data.scheduler.platform_last_run_at'));
     }
 
     // ---- Publish Now: every post type, real LinkedIn answers, no queue worker needed --------------

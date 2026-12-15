@@ -317,3 +317,17 @@ String liResultMessage(Map<String, dynamic> post) => switch (post['status']) {
           ? '${post['last_error']} Pull to refresh to see the result.'
           : 'Still sending. Pull to refresh in a minute to see the result.',
     };
+
+/// Why scheduled posts do or do not go out on time, from the server's scheduler state.
+/// Older servers send only `healthy`.
+String liSchedulerText(Map<String, dynamic> scheduler, String timezone) {
+  final state = scheduler['state'] ?? (scheduler['healthy'] == true ? 'running' : 'not_running');
+  return switch (state) {
+    'running' => 'Scheduler running. Times are in $timezone.',
+    'failing' => 'Scheduler runs, but its LinkedIn step failed. Scheduled posts may wait. '
+        'Ask the platform administrator to check it.',
+    'linkedin_stopped' => "The server's scheduler runs, but not its LinkedIn step. Scheduled posts wait. "
+        'Ask the platform administrator to check it.',
+    _ => 'Scheduler is not running. Scheduled posts wait until the platform administrator starts it.',
+  };
+}

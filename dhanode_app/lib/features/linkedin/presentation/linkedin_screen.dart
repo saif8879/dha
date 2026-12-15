@@ -574,13 +574,12 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
         else
           for (final p in upcoming) _postTile(p),
         const SizedBox(height: 12),
-        Text(
-            scheduler['healthy'] == true
-                ? 'Scheduler running. Times are in $_timezone.'
-                : 'Scheduler has not run recently. Scheduled posts wait until it runs.',
+        Text(liSchedulerText(scheduler, _timezone),
             style: TextStyle(
                 fontSize: 12,
-                color: scheduler['healthy'] == true ? DhanodeColors.textSecondaryLight : DhanodeColors.error)),
+                color: scheduler['healthy'] == true && scheduler['state'] != 'failing'
+                    ? DhanodeColors.textSecondaryLight
+                    : DhanodeColors.error)),
       ]),
     );
   }

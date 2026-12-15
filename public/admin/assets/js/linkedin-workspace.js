@@ -38,6 +38,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
     const can = action => !!ov?.permissions?.[action];
     const fmt = iso => iso ? new Date(iso).toLocaleString('en-IN', {dateStyle: 'medium', timeStyle: 'short'}) : '—';
+    // Why scheduled posts do or do not go out on time. The server works the state out from two heartbeats:
+    // the Laravel scheduler's own one and the one written by the LinkedIn step it runs every minute.
+    const schedulerInfo = s => {
+        const state = s.state || (s.healthy ? 'running' : 'not_running');
+        const ran = iso => iso ? `last ran ${fmt(iso)}` : 'never ran on this server';
+        return ({
+            running: {ok: true, label: 'Running', text: 'running'},
+            failing: {ok: false, label: 'LinkedIn step failing', text: `runs, but its LinkedIn step failed at ${fmt(s.error_at)}. Ask the platform administrator to run "php artisan linkedin:check" on the server`},
+            linkedin_stopped: {ok: false, label: 'LinkedIn step not running', text: `the server's scheduler runs, but its LinkedIn step ${ran(s.last_run_at)}. Ask the platform administrator to check that the scheduler runs this version of Dhanode`},
+        })[state] || {ok: false, label: 'Not running', text: `not running (${ran(s.platform_last_run_at || s.last_run_at)}). Ask the platform administrator to start the Laravel scheduler: a cron entry that runs "php artisan schedule:run" every minute`};
+    };
     const badge = status => `<span class="badge text-bg-${STATUS_CLASS[status] || 'secondary'}">${esc(STATUS_LABEL[status] || status)}</span>`;
     const initials = name => esc(String(name || '?').split(/\s+/).map(p => p[0]).slice(0, 2).join('').toUpperCase());
     const avatar = (url, name, size = 48) => url ? `<img src="${esc(url)}" alt="" class="li-avatar" style="width:${size}px;height:${size}px" referrerpolicy="no-referrer">` : `<span class="li-avatar" style="width:${size}px;height:${size}px" aria-hidden="true">${initials(name)}</span>`;
@@ -98,6 +109,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (ov.queue?.stuck) setup.push(`<div class="alert alert-danger"><strong>${ov.queue.stuck} post(s) have been waiting to publish for more than 5 minutes.</strong> The server's LinkedIn background worker is not running. Ask your platform administrator to check the scheduler and the <code>linkedin</code> queue worker. The posts are sent as soon as it runs.</div>`);
         if (ov.settings.automation_paused) setup.push('<div class="alert alert-secondary">Automation is paused. Scheduled posts are waiting. <button class="btn btn-sm btn-link p-0 align-baseline" data-li-goto="automation">Resume</button></div>');
         ov.connections.filter(c => ['expiring', 'expired', 'reconnect_required'].includes(c.token_state)).forEach(c => setup.push(`<div class="alert alert-warning">${esc(c.name)}: ${c.token_state === 'expiring' ? `LinkedIn access ends in ${esc(c.expires_in_days)} day(s).` : 'LinkedIn access has ended.'} Reconnect to keep scheduled posts going. ${c.connected_by_me && can('manage') ? `<button class="btn btn-sm btn-link p-0 align-baseline" data-li-action="connect">Reconnect</button>` : ''}</div>`));
+        const sched = schedulerInfo(ov.scheduler);
+        if (!sched.ok && ov.configured) setup.push(`<div class="alert alert-danger">Scheduled posts, recurring queues and videos are not being sent: the scheduler ${esc(sched.text)}. Publish now still works for text, link, photo and document posts.</div>`);
         $('liSetup').innerHTML = setup.join('');
 
         $('liUpcoming').innerHTML = ov.upcoming.length ? `<ul class="list-unstyled mb-0">${ov.upcoming.map(p => `<li class="d-flex gap-2 py-2 border-bottom"><i class="bi bi-${TYPE_ICON[p.post_type] || 'fonts'} text-primary"></i><div class="flex-grow-1 text-truncate"><button class="btn btn-link p-0 text-start text-truncate d-block" data-li-action="details" data-id="${esc(p.id)}">${esc(p.title || p.commentary.slice(0, 90) || 'Untitled')}</button><span class="small text-muted">${esc(p.scheduled_local)} · ${esc(destLabel(p.destination))}</span></div>${badge(p.status)}</li>`).join('')}</ul>` : '<p class="text-muted mb-0">Nothing scheduled. <button class="btn btn-link p-0 align-baseline" data-li-action="new-post">Write a post</button>.</p>';
@@ -106,7 +119,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const limit = (used, max) => max === null ? `${used} (no limit)` : `${used} of ${max}`;
         $('liHealth').innerHTML = `<dl class="row small mb-0">
             <dt class="col-6">LinkedIn app</dt><dd class="col-6">${ov.configured ? '<span class="text-success">Set up</span>' : '<span class="text-warning">Setup required</span>'}</dd>
-            <dt class="col-6">Scheduler</dt><dd class="col-6">${ov.scheduler.healthy ? `<span class="text-success">Running</span>` : `<span class="text-danger">Not running${ov.scheduler.last_run_at ? ' since ' + esc(fmt(ov.scheduler.last_run_at)) : ''}</span>`}</dd>
+            <dt class="col-6">Scheduler</dt><dd class="col-6">${(i => `<span class="text-${i.ok ? 'success' : 'danger'}" title="${esc(i.text)}">${esc(i.label)}</span>`)(schedulerInfo(ov.scheduler))}</dd>
             <dt class="col-6">Automation</dt><dd class="col-6">${ov.settings.automation_paused ? 'Paused' : 'On'}</dd>
             <dt class="col-6">Accounts</dt><dd class="col-6">${limit(usage.accounts, plan.accounts)}</dd>
             <dt class="col-6">Posts this month</dt><dd class="col-6">${plan.publishing ? limit(usage.monthly_posts, plan.monthly_posts) : 'Not in your plan'}</dd>
@@ -713,7 +726,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadAutomation() {
         schedules = (await api('/schedules')).data;
         const st = ov.settings;
-        $('liAutomationState').innerHTML = `<div><h2 class="h6 mb-1">${st.automation_paused ? '<i class="bi bi-pause-circle text-warning"></i> Automation is paused' : '<i class="bi bi-play-circle text-success"></i> Automation is on'}</h2><p class="small text-muted mb-0">${st.automation_paused ? `Paused ${esc(fmt(st.paused_at))}. Scheduled and recurring posts wait. Posts more than 24 hours late are not sent and need a new time.` : 'Approved scheduled posts and recurring queues publish on time.'} Scheduler: ${ov.scheduler.healthy ? 'running' : '<span class="text-danger">not running — ask the platform administrator to start the Laravel scheduler</span>'}.</p></div>
+        $('liAutomationState').innerHTML = `<div><h2 class="h6 mb-1">${st.automation_paused ? '<i class="bi bi-pause-circle text-warning"></i> Automation is paused' : '<i class="bi bi-play-circle text-success"></i> Automation is on'}</h2><p class="small text-muted mb-0">${st.automation_paused ? `Paused ${esc(fmt(st.paused_at))}. Scheduled and recurring posts wait. Posts more than 24 hours late are not sent and need a new time.` : 'Approved scheduled posts and recurring queues publish on time.'} Scheduler: ${(i => i.ok ? 'running' : `<span class="text-danger">${esc(i.text)}</span>`)(schedulerInfo(ov.scheduler))}.</p></div>
             ${can('manage') ? (st.automation_paused ? '<button class="btn btn-success" data-li-action="resume">Resume automation</button>' : '<button class="btn btn-outline-warning" data-li-action="pause">Pause all automation</button>') : ''}`;
         $('liSchedules').innerHTML = schedules.length ? `<div class="card"><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Name</th><th>Posts as</th><th>When</th><th>Next slot</th><th>Queue</th><th>Status</th><th></th></tr></thead><tbody>${schedules.map(s => `<tr><td><strong>${esc(s.name)}</strong></td><td class="small">${esc(destLabel(s.destination))}</td><td class="small">${esc(freqText(s))} at ${esc(s.time_of_day)}<br><span class="text-muted">${esc(s.timezone)}</span></td><td class="small">${s.status === 'active' ? esc(s.next_run_local) : '—'}</td><td>${s.queued_posts} post(s)</td><td><span class="badge text-bg-${s.status === 'active' ? 'success' : 'secondary'}">${esc(s.status)}</span></td>
             <td class="text-end text-nowrap">${can('manage') ? `<button class="btn btn-sm btn-outline-primary" data-li-action="schedule-edit" data-id="${esc(s.id)}">Edit</button> ${s.status === 'active' ? `<button class="btn btn-sm btn-outline-secondary" data-li-action="schedule-pause" data-id="${esc(s.id)}">Pause</button>` : `<button class="btn btn-sm btn-outline-success" data-li-action="schedule-resume" data-id="${esc(s.id)}">Resume</button>`} <button class="btn btn-sm btn-outline-danger" data-li-action="schedule-cancel" data-id="${esc(s.id)}">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`
