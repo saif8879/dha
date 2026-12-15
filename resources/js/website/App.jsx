@@ -1,4 +1,6 @@
 import './styles/global.css';
+import { useEffect } from 'react';
+import { returnToTop } from './lib/utils.js';
 import { DemoProvider } from './components/DemoContext.jsx';
 import { SvgDefs } from './components/Icon.jsx';
 import Nav from './components/Nav.jsx';
@@ -17,6 +19,16 @@ import Footer from './components/Footer.jsx';
 
 /** `plans` is the live price list from Super Admin > Plans. `ready` says which modules are switched on for this server. */
 export default function App({ plans, ready }) {
+  useEffect(() => {
+    // Keep old /#top links working without leaving the fragment in the address bar.
+    const cleanTopLink = () => {
+      if (window.location.hash === '#top') returnToTop();
+    };
+    cleanTopLink();
+    window.addEventListener('hashchange', cleanTopLink);
+    return () => window.removeEventListener('hashchange', cleanTopLink);
+  }, []);
+
   return (
     <DemoProvider>
       <SvgDefs />

@@ -20,6 +20,7 @@ use App\Services\AI\TrainingLanguagePreference;
 use App\Services\YouTube\YouTubePublisher;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -173,6 +174,82 @@ class YouTubeWebsiteTrainingTest extends TestCase
         Http::assertSent(fn ($r) => $r->method() === 'POST' && $r['status']['privacyStatus'] === 'private' && ! empty($r['status']['publishAt']) && $r['status']['containsSyntheticMedia'] === true);
         Http::assertSent(fn ($r) => $r->method() === 'PUT' && $r->body() === 'original-video-bytes');
         $this->assertSame('scheduled', $p->fresh()->status);
+    }
+
+    private function queuedVideo(string $bytes): YouTubePost
+    {
+        [$user, $business, $base] = $this->tenant();
+        $this->connection($user, $business);
+        $asset = $this->asset($business);
+        Storage::fake('public');
+        Storage::disk('public')->put($asset->file_path, $bytes);
+        Queue::fake();
+        $this->postJson($base.'/youtube/posts', [
+            'asset_id' => $asset->public_id,
+            'title' => 'Resumable video',
+            'privacy_status' => 'private',
+            'made_for_kids' => false,
+            'idempotency_key' => 'resumable',
+        ])->assertStatus(202);
+
+        return YouTubePost::sole();
+    }
+
+    public function test_youtube_large_video_sends_one_range_per_chunk(): void
+    {
+        $chunkSize = 8 * 1024 * 1024;
+        $size = $chunkSize + 4;
+        $post = $this->queuedVideo(str_repeat('a', $chunkSize).'tail');
+        $session = 'https://www.googleapis.com/resumable/large';
+        Http::fake([
+            'https://www.googleapis.com/upload/*' => Http::response([], 200, ['Location' => $session]),
+            $session => Http::sequence()
+                ->push('', 308, ['Range' => 'bytes=0-'.($chunkSize - 1)])
+                ->push(['id' => 'large', 'status' => ['privacyStatus' => 'private']], 201),
+        ]);
+
+        (new PublishYouTubeVideo($post->id))->handle(app(YouTubePublisher::class));
+
+        Http::assertSentCount(3);
+        $puts = Http::recorded(fn ($r) => $r->method() === 'PUT')->values();
+        $this->assertCount(2, $puts);
+        $this->assertSame(['bytes 0-'.($chunkSize - 1).'/'.$size], $puts[0][0]->header('Content-Range'));
+        $this->assertSame($chunkSize, strlen($puts[0][0]->body()));
+        $this->assertSame(['bytes '.$chunkSize.'-'.($size - 1).'/'.$size], $puts[1][0]->header('Content-Range'));
+        $this->assertSame('tail', $puts[1][0]->body());
+        $this->assertFalse($puts[1][0]->hasHeader('X-Upload-Content-Length'));
+        $this->assertSame('large', $post->fresh()->youtube_video_id);
+    }
+
+    public function test_youtube_retry_resumes_after_last_confirmed_byte_in_same_session(): void
+    {
+        $post = $this->queuedVideo('0123456789');
+        $session = 'https://www.googleapis.com/resumable/interrupted';
+        Http::fake([
+            'https://www.googleapis.com/upload/*' => Http::response([], 200, ['Location' => $session]),
+            $session => Http::sequence()
+                ->push('', 503)
+                ->push('', 308, ['Range' => 'bytes=0-4'])
+                ->push(['id' => 'resumed', 'status' => ['privacyStatus' => 'private']], 201),
+        ]);
+
+        try {
+            (new PublishYouTubeVideo($post->id))->handle(app(YouTubePublisher::class));
+            $this->fail('An interrupted upload should trigger a queue retry.');
+        } catch (RequestException $e) {
+            $this->assertSame(503, $e->response->status());
+        }
+        $this->assertSame($session, $post->fresh()->upload_session);
+        (new PublishYouTubeVideo($post->id))->handle(app(YouTubePublisher::class));
+
+        Http::assertSentCount(4);
+        $puts = Http::recorded(fn ($r) => $r->method() === 'PUT' && $r->url() === $session)->values();
+        $this->assertCount(3, $puts);
+        $this->assertSame(['bytes */10'], $puts[1][0]->header('Content-Range'));
+        $this->assertSame('', $puts[1][0]->body());
+        $this->assertSame(['bytes 5-9/10'], $puts[2][0]->header('Content-Range'));
+        $this->assertSame('56789', $puts[2][0]->body());
+        $this->assertSame('resumed', $post->fresh()->youtube_video_id);
     }
 
     public function test_retry_reconciles_completed_upload_instead_of_creating_duplicate(): void

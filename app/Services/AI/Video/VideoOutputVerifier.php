@@ -44,7 +44,7 @@ class VideoOutputVerifier
             if ($duration === -1 && ($actual < 3.85 || $actual > 30.15)) {
                 throw new RuntimeException('Provider returned a video outside the Auto duration range (4–30s).');
             }
-            $quality = ['360p' => 360, '480p' => 480, '720p' => 720, '1080p' => 1080, '4k' => 2160][$resolution ?? ''] ?? null;
+            $quality = ['360p' => 360, '480p' => 480, '720p' => 720, '768p' => 768, '1080p' => 1080, '4k' => 2160][$resolution ?? ''] ?? null;
             if ($quality && min($width, $height) < $quality * 0.98) {
                 throw new RuntimeException("Provider output {$width}x{$height} is below requested {$resolution} quality. No credits were charged.");
             }

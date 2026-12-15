@@ -90,6 +90,12 @@ return [
             'kling' => env('APIMART_API_KEY_KLING'),
             'grok' => env('APIMART_API_KEY_GROK'),
             'minimax' => env('APIMART_API_KEY_MINIMAX'),
+            'seedance25flash' => env('APIMART_API_KEY_SEEDANCE25FLASH'),
+            'kling4' => env('APIMART_API_KEY_KLING4'),
+            'veo' => env('APIMART_API_KEY_VEO'),
+            'wan' => env('APIMART_API_KEY_WAN'),
+            'pixverse' => env('APIMART_API_KEY_PIXVERSE'),
+            'vidu' => env('APIMART_API_KEY_VIDU'),
         ],
         'image_keys' => [
             'chatgpt25' => env('APIMART_IMAGE_CHATGPT25') ?: env('APIMART_API_KEY_IMAGE_CHATGPT25'),

@@ -42,7 +42,7 @@ class MarketingVideoService
 
     public function configuration($business): array
     {
-        $modelOrder = ['omni', 'seedance25', 'seedance20', 'kling', 'grok', 'minimax'];
+        $modelOrder = ['seedance25', 'seedance25flash', 'seedance20', 'omni', 'veo', 'kling4', 'kling', 'grok', 'minimax', 'wan', 'pixverse', 'vidu'];
         $models = AiModel::with('provider')
             ->whereHas('provider', fn ($query) => $query->where('code', 'apimart')->where('is_active', true))
             ->where('model_type', 'video')
@@ -71,7 +71,9 @@ class MarketingVideoService
             ->where('subscriptions.business_id', $business->id)->where('subscriptions.status', 'active')->where('subscriptions.current_period_end', '>', now())
             ->get(['ambassadors.public_id', 'ambassadors.name', 'ambassadors.image_url'])->map(fn ($row) => (array) $row)->values();
 
-        $defaultModel = $models->first(fn ($model) => $model['available'] && data_get($model, 'capabilities.native_audio'))
+        $preferred = config('services.apimart.video_model');
+        $defaultModel = $models->first(fn ($model) => $model['available'] && $model['code'] === $preferred)
+            ?: $models->first(fn ($model) => $model['available'] && data_get($model, 'capabilities.native_audio'))
             ?: $models->firstWhere('available', true);
 
         return ['models' => $models, 'default_model_id' => $defaultModel['id'] ?? null, 'unavailable_message' => $defaultModel ? null : self::UNAVAILABLE, 'aspect_ratios' => ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9', 'adaptive'], 'owned_brand_ambassadors' => $ambassadors, 'prompt_generation_credits' => $promptCredits, 'wallet_balance' => max(0, (int) DB::table('credit_wallets')->where('business_id', $business->id)->value('balance') - (int) DB::table('credit_wallets')->where('business_id', $business->id)->value('reserved_balance'))];
@@ -116,14 +118,14 @@ class MarketingVideoService
         $source = filled($input['source_asset_id'] ?? null) ? GeneratedAsset::where('business_id', $business->id)->where('public_id', $input['source_asset_id'])->where('asset_type', 'image')->where('status', 'ready')->firstOrFail() : null;
         $originalPrompt = (string) $input['prompt'];
         $duration = (int) ($input['duration_seconds'] ?? data_get($model->settings, 'duration_default', data_get($model->settings, 'durations.0', 8)));
-        $resolution = strtolower((string) ($input['resolution'] ?? '720p'));
+        $allowedResolutions = (array) data_get($model->settings, 'resolutions', ['720p']);
+        $resolution = strtolower((string) ($input['resolution'] ?? (in_array('720p', $allowedResolutions, true) ? '720p' : $allowedResolutions[0])));
         $requestedAspectRatio = (string) ($input['aspect_ratio'] ?? '16:9');
         $supportedRatios = $this->ratios($model);
         if (! in_array($requestedAspectRatio, $supportedRatios, true)) {
             throw ValidationException::withMessages(['aspect_ratio' => 'Selected aspect ratio is not supported by this model.']);
         }
         $providerAspectRatio = $requestedAspectRatio;
-        $allowedResolutions = (array) data_get($model->settings, 'resolutions', ['720p']);
         $allowedModes = (array) data_get($model->settings, 'modes', ['standard']);
         $inputMode = (string) ($input['input_mode'] ?? 'standard');
         if (! in_array($resolution, $allowedResolutions, true)) {
@@ -159,7 +161,7 @@ class MarketingVideoService
         $input['camera_motion'] = $cameraMotion;
         $input['requested_aspect_ratio'] = $requestedAspectRatio;
         $input['provider_aspect_ratio'] = $providerAspectRatio;
-        if ($model->provider->code === 'minimax' && mb_strlen($originalPrompt) > 2000) {
+        if (($model->provider->code === 'minimax' || data_get($model->settings, 'payload_family') === 'minimax') && mb_strlen($originalPrompt) > 2000) {
             throw new RuntimeException('Please keep the MiniMax prompt within 2000 characters.');
         }
         // Send exactly the user's prompt; do not append hidden production text.
@@ -186,6 +188,9 @@ class MarketingVideoService
             throw ValidationException::withMessages(['reference_asset_ids' => 'One or more references are unavailable in this business.']);
         }
         $hasAmbassador = ($input['use_brand_ambassador'] ?? false) && filled($input['brand_ambassador_id'] ?? null);
+        if ($hasAmbassador && ! in_array('any_frame', $allowedModes, true)) {
+            throw ValidationException::withMessages(['input_mode' => 'Choose a model with image references to use a Brand Ambassador.']);
+        }
         if ($hasAmbassador && $inputMode === 'start_end') {
             throw ValidationException::withMessages(['input_mode' => 'Use reference mode to include a Brand Ambassador with product images.']);
         }
@@ -228,7 +233,8 @@ class MarketingVideoService
         }
         $input['verify_output'] = true;
         $input['display_model_name'] = $model->name;
-        $input['verify_resolution'] = data_get($model->settings, 'contract_revision') === '2026-09-13';
+        $input['verify_resolution'] = data_get($model->settings, 'verify_resolution', false)
+            || data_get($model->settings, 'contract_revision') === '2026-09-13';
         app(VideoOutputVerifier::class)->assertAvailable($input['generate_audio']);
         $input['prompt'] = $prompt;
         $generation = AiGeneration::create(['public_id' => (string) Str::ulid(), 'business_id' => $business->id, 'branch_id' => $input['branch_id'] ?? null, 'user_id' => $user->id, 'provider_id' => $model->provider_id, 'model_id' => $model->id, 'generation_type' => 'marketing_video', 'prompt_hash' => hash('sha256', $prompt), 'status' => 'processing', 'request_metadata' => $input]);

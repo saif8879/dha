@@ -1,5 +1,13 @@
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+export function returnToTop() {
+  const { hash, pathname, search } = window.location;
+  if (hash) {
+    window.history.replaceState(window.history.state, '', pathname + search);
+  }
+  window.scrollTo(0, 0);
+}
+
 export const prefersReduced = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 

@@ -119,6 +119,34 @@ class ApimartVideoProviderAdapterTest extends TestCase
             && ! isset($request['image_urls']));
     }
 
+    public function test_new_models_distinguish_first_frames_and_subject_references(): void
+    {
+        $this->configureKeys();
+        config(['services.apimart.key' => 'shared-key', 'services.apimart.keys.veo' => 'veo-key', 'services.apimart.keys.omni' => null]);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.apimart.test/v1/uploads/images' => Http::response(['url' => 'https://cdn.test/frame.png']),
+            'https://api.apimart.test/v1/videos/generations' => Http::response(['data' => [['task_id' => 'job']]]),
+        ]);
+        $adapter = app(ApimartVideoProviderAdapter::class);
+        $image = ['mimeType' => 'image/png', 'bytesBase64Encoded' => base64_encode('image')];
+        foreach (['veo3.1-fast-official', 'gemini-omni-1.2-flash-ext', 'kling-v4', 'viduq4-preview'] as $code) {
+            $adapter->start($this->model($code, '', ''), ['prompt' => 'A walk', 'image' => $image, 'lastFrame' => $image],
+                ['inputMode' => 'start_end', 'durationSeconds' => 8]);
+            Http::assertSent(fn ($r) => ($r['model'] ?? null) === $code && isset($r['first_frame_image'], $r['last_frame_image'])
+                && $r->hasHeader('Authorization', 'Bearer '.($code === 'veo3.1-fast-official' ? 'veo-key' : 'shared-key')));
+        }
+        foreach (['gemini-omni-1.2-flash-ext', 'kling-v4', 'viduq4-preview', 'wan3.0-video', 'pixverse-v7'] as $code) {
+            $adapter->start($this->model($code, '', ''), ['prompt' => 'A walk', 'referenceImages' => [['image' => $image]]],
+                ['inputMode' => 'any_frame']);
+            Http::assertSent(fn ($r) => ($r['model'] ?? null) === $code && match ($code) {
+                'viduq4-preview', 'wan3.0-video' => data_get($r->data(), 'image_with_roles.0.role') === 'reference_image',
+                'pixverse-v7' => data_get($r->data(), 'image_references.0.url') === 'https://cdn.test/frame.png',
+                default => ($r['omni_reference_task_type'] ?? null) === 'reference' && count($r['image_urls']) === 1,
+            });
+        }
+    }
+
     public function test_a_model_uses_the_shared_key_when_its_specific_key_is_missing(): void
     {
         $this->configureKeys();
