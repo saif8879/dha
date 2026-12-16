@@ -298,7 +298,9 @@ class E2eReportGapsTest extends TestCase
         $models->each(fn ($model) => $model->update(['settings' => array_merge((array) $model->settings, ['ratios' => []])]));
         $configuration = app(MarketingVideoService::class)->configuration($this->business);
         foreach ($configuration['models'] as $model) {
-            $this->assertSame(['16:9', '9:16'], $model['capabilities']['ratios']);
+            // Seedance also keeps Adaptive: its start/end frames work with no other ratio.
+            $expected = $model['capabilities']['frames_need_adaptive'] ? ['16:9', '9:16', 'adaptive'] : ['16:9', '9:16'];
+            $this->assertSame($expected, $model['capabilities']['ratios'], $model['code']);
         }
         $this->assertNotEmpty($configuration['models']);
     }

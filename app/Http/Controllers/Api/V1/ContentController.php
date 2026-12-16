@@ -178,6 +178,7 @@ class ContentController extends Controller
 
     public function createBusinessesVideosGenerate(Request $request): Response
     {
+        $this->normalizeAspectRatio($request);
         $data = $request->validate(['prompt' => ['required', 'string', 'max:20000'], 'aspect_ratio' => ['required', 'in:16:9,4:3,1:1,3:4,9:16,21:9,adaptive'], 'model_id' => ['required', 'integer', 'exists:ai_models,id'], 'branch_id' => ['nullable', 'string', 'max:26'], 'source_asset_id' => ['nullable', 'string', 'max:26'], 'duration_seconds' => ['nullable', 'integer', 'in:-1,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30'], 'resolution' => ['nullable', 'string', 'max:10'], 'input_mode' => ['nullable', 'in:standard,start_end,any_frame'], 'generate_audio' => ['nullable', 'boolean'], 'camera_motion' => ['nullable', 'in:from_prompt,360_orbit,fpv_first_person,micro_zoom,cyber_rain,volumetric_layers'], 'reference_asset_ids' => ['nullable', 'array', 'max:30'], 'reference_asset_ids.*' => ['string', 'max:26'], 'scheduled_at' => ['nullable', 'date', 'after:now'], 'schedule_interval_hours' => ['nullable', 'integer', 'in:1,24'], 'schedule_frequency' => ['nullable', 'in:single,daily,weekly'], 'schedule_until' => ['nullable', 'date', 'after_or_equal:scheduled_at'], 'auto_prompt' => ['nullable', 'boolean'], 'use_brand_ambassador' => ['nullable', 'boolean'], 'brand_ambassador_id' => ['nullable', 'string', 'max:26', 'required_if:use_brand_ambassador,true']]);
         $business = $request->attributes->get('business');
         $data['branch_id'] = $this->scopedId('branches', $business->id, $data['branch_id'] ?? null, 'branch');
@@ -263,8 +264,18 @@ class ContentController extends Controller
         return ApiResponse::success($this->marketingVideos->start($business, $request->user(), $data), 'Motion generation started', 202);
     }
 
+    /** "Adaptive" and " 16:9 " are accepted as "adaptive" and "16:9". */
+    private function normalizeAspectRatio(Request $request): void
+    {
+        if ($request->has('aspect_ratio')) {
+            $request->merge(['aspect_ratio' => MarketingVideoService::ratio($request->input('aspect_ratio'))]);
+        }
+    }
+
     private function validateMotionStudio(Request $request, bool $confirming = false): array
     {
+        $this->normalizeAspectRatio($request);
+
         return $request->validate([
             'quote_id' => [$confirming ? 'required' : 'nullable', 'string', 'max:26'],
             'prompt' => ['required_without:scheduled_at', 'nullable', 'string', 'max:20000'], 'model_id' => ['required', 'integer', 'exists:ai_models,id'],
@@ -363,6 +374,7 @@ class ContentController extends Controller
 
     public function createBusinessesVideoPromptsEnhance(Request $request): Response
     {
+        $this->normalizeAspectRatio($request);
         $data = $request->validate(['prompt' => ['required', 'string', 'max:20000'], 'aspect_ratio' => ['required', 'in:16:9,4:3,1:1,3:4,9:16,21:9,adaptive'], 'model_id' => ['nullable', 'integer', 'exists:ai_models,id'], 'branch_id' => ['nullable', 'string', 'max:26'], 'source_asset_id' => ['nullable', 'string', 'max:26']]);
         $business = $request->attributes->get('business');
         $data['branch_id'] = $this->scopedId('branches', $business->id, $data['branch_id'] ?? null, 'branch');

@@ -27,6 +27,9 @@ class VideoGenerationController extends Controller
     {
         abort_unless(in_array($experience, ['video', 'motion'], true), 404);
         $business = $this->business();
+        if ($request->has('aspect_ratio')) {
+            $request->merge(['aspect_ratio' => MarketingVideoService::ratio($request->input('aspect_ratio'))]);
+        }
         $data = $request->validate(['prompt' => 'required|string|max:20000', 'model_id' => 'required|integer', 'aspect_ratio' => ['required', Rule::in(['16:9', '9:16', '4:3', '1:1', '3:4', '21:9', 'adaptive'])], 'resolution' => 'nullable|string|max:10', 'duration_seconds' => 'nullable|integer|in:-1,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30', 'input_mode' => 'nullable|in:standard,start_end,any_frame', 'generate_audio' => 'boolean', 'branch_id' => 'nullable|string|max:26', 'source_asset_id' => 'nullable|string|max:26', 'start_asset_id' => 'nullable|string|max:26', 'end_asset_id' => 'nullable|string|max:26', 'reference_asset_ids' => 'nullable|array|max:30', 'reference_asset_ids.*' => 'string|max:26', 'scheduled_at' => 'nullable|date', 'schedule_frequency' => 'nullable|in:single,daily,weekly', 'schedule_until' => 'nullable|date|after_or_equal:scheduled_at', 'auto_prompt' => 'boolean', 'use_brand_ambassador' => 'boolean', 'brand_ambassador_id' => 'nullable|string|max:26']);
         $branchId = null;
         if (filled($data['branch_id'] ?? null)) {
@@ -71,7 +74,7 @@ class VideoGenerationController extends Controller
         $totalImages = count($references) + ($request->boolean('use_brand_ambassador') ? 1 : 0);
         abort_unless($totalImages <= $caps['max_references'], 422, 'Too many reference images for this model.');
         abort_if(is_array($caps['reference_counts'] ?? null) && ! in_array($totalImages, $caps['reference_counts'], true), 422, 'Omni Ext accepts 1 or 3 images, not 2.');
-        abort_if(str_contains($model['code'], 'seedance') && $data['source_asset_id'] && ($data['input_mode'] ?? 'standard') !== 'any_frame' && ! $request->boolean('use_brand_ambassador') && $data['aspect_ratio'] !== 'adaptive', 422, 'Seedance first/end frames require Adaptive.');
+        abort_if(($caps['frames_need_adaptive'] ?? false) && $data['source_asset_id'] && ($data['input_mode'] ?? 'standard') !== 'any_frame' && ! $request->boolean('use_brand_ambassador') && $data['aspect_ratio'] !== 'adaptive', 422, 'Seedance uses the image\'s own shape for start and end frames. Select Adaptive, or Any-frame references for a fixed ratio.');
         unset($data['start_asset_id'],$data['end_asset_id']);
         $start = isset($data['scheduled_at']) ? Carbon::parse($data['scheduled_at']) : now();
         $frequency = $data['schedule_frequency'] ?? 'single';
