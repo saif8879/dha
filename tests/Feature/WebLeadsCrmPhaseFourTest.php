@@ -98,7 +98,7 @@ class WebLeadsCrmPhaseFourTest extends TestCase
         $this->assertNotNull($followup->reminder_at);
         $this->assertSame(
             $scheduledLocal->format('Y-m-d H:i:s'),
-            Carbon::parse($followup->scheduled_at, config('app.timezone'))->format('Y-m-d H:i:s')
+            Carbon::parse($followup->scheduled_at, config('app.timezone'))->timezone('Asia/Kolkata')->format('Y-m-d H:i:s')
         );
         Queue::assertNotPushed(SendLeadFollowupAutoReply::class);
     }

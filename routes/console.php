@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::call(fn () => SchedulerHeartbeat::beat())->name('scheduler-heartbeat')->everyMinute();
 
 Schedule::command('leads:send-followup-reminders')->everyMinute()->withoutOverlapping();
+Schedule::command('google:sync')->everyFifteenMinutes()->withoutOverlapping(60)->runInBackground();
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());

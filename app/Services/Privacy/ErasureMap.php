@@ -144,6 +144,7 @@ final class ErasureMap
             'ad_accounts' => $delete('Connected Meta ad accounts.'),
             'social_accounts' => $delete('Connected social accounts and their access tokens.'),
             'social_oauth_states' => $delete('Half-finished social sign-ins.'),
+            'google_sync_sources' => $delete('Saved Google import mappings and campaign reports.'),
             'integration_connections' => $delete('Other connected apps and their credentials.'),
             'webhook_deliveries' => $delete('Outgoing webhook payloads.', ['column' => 'webhook_endpoint_id', 'via' => 'webhook_endpoints']),
             'webhook_endpoints' => $delete('Outgoing webhook addresses and secrets.'),
