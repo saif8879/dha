@@ -117,8 +117,25 @@ class GoogleOAuthTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_pausing_ads_blocks_new_authorizations_and_in_flight_callbacks_but_keeps_sheets(): void
+    {
+        Http::fake();
+        $business = DB::table('businesses')->where('slug', 'web-parity-north')->value('id');
+        $this->actingAs($this->owner)->withSession(['active_business_id' => $business]);
+        config(['google.ads_enabled' => true]);
+        $callback = $this->authorize('/integrations/google-ads/redirect', 'ads', '/integrations/google-ads/callback');
+        config(['google.ads_enabled' => false]);
+        $connect = route('admin.integrations-system.connect-integration');
+        $this->get($callback)->assertRedirect($connect);
+        $this->get('/integrations/google-ads/redirect')->assertRedirect($connect);
+        $this->get($connect)->assertOk()->assertDontSee('Connect Google Ads')->assertSee('Connect Google Sheets');
+        $this->authorize('/integrations/google-sheets/redirect', 'sheets', '/integrations/google-sheets/callback');
+        Http::assertNothingSent();
+    }
+
     public function test_sheets_and_ads_require_permission_and_save_only_encrypted_credentials(): void
     {
+        config(['google.ads_enabled' => true]);
         $this->google('ads', [], config('google.ads.scope').' '.config('google.sheets.scope'));
         $business = DB::table('businesses')->where('slug', 'web-parity-north')->value('id');
         $this->actingAs($this->owner)->withSession(['active_business_id' => $business]);
@@ -138,6 +155,7 @@ class GoogleOAuthTest extends TestCase
 
     public function test_a_different_business_or_missing_scope_cannot_connect(): void
     {
+        config(['google.ads_enabled' => true]);
         $this->google('ads', [], 'openid email');
         $this->actingAs($this->owner);
         $url = $this->authorize('/integrations/google-ads/redirect', 'ads', '/integrations/google-ads/callback');

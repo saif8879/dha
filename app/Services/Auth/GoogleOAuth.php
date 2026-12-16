@@ -18,6 +18,10 @@ final class GoogleOAuth
 
     public static function configured(string $flow): bool
     {
+        if ($flow === 'ads' && ! config('google.ads_enabled')) {
+            return false;
+        }
+
         $client = self::client($flow);
 
         return filled($client['client_id']) && filled($client['client_secret'])

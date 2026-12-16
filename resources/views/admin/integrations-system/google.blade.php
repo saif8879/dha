@@ -26,6 +26,9 @@
                 </form>
             </details>
         </div>
+        @if(!$sheet && !config('google.ads_enabled'))
+            <p class="mb-0">Google Ads is paused. Your saved connection and import settings are retained.</p>
+        @else
         @foreach($sources->get($account->id, []) as $source)
             @php($report = $source->report)
             <div class="border rounded-3 p-3 mb-3">
@@ -137,8 +140,9 @@
                 </form>
             @endif
         </details>
+        @endif
     </section>
 @empty
-    <div class="card p-4">Connect your Google Sheets or Ads account in this business and branch to start importing.</div>
+    <div class="card p-4">Connect your Google Sheets{{ config('google.ads_enabled') ? ' or Ads' : '' }} account in this business and branch to start importing.</div>
 @endforelse
 @endsection

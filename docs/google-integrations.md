@@ -12,6 +12,8 @@
 
 See the [Google OAuth review checklist](google-oauth-review.md) for the scope justification, recording coverage and release checks.
 
+Google Ads is paused by default. Keep `GOOGLE_ADS_ENABLED=false` during the review without Ads. Refresh the Laravel configuration cache and restart long-running workers on release. Existing accounts can still disconnect. Verify that the Connect an App page offers Sheets and hides Ads, and that an authorized admin visiting `/integrations/google-ads/redirect` returns to the integration page without contacting Google. Only enable Ads after restoring the required scope and completing the relevant review. Enabling it resumes previously enabled schedules.
+
 Register these exact HTTPS redirect paths on the client used for each feature. The base URL on production is `https://dhanode.com`. Use the client ID and secret for the matching app. Calendar, Ads and Sheets fall back to the main Google client when both service-specific variables are empty. YouTube has independent credentials. Keep all secrets on the server.
 
 | Feature | Redirect path | Requested permissions |
@@ -19,7 +21,7 @@ Register these exact HTTPS redirect paths on the client used for each feature. T
 | Sign in | `/auth/google/callback` | `openid email` |
 | Host calendar | `/admin/demo-bookings/google/callback` | `openid email` and `calendar.events.owned` |
 | Visitor | `/website/demo/google/callback` | `openid email` for booking, or `calendar.events.owned` for a personal reminder |
-| Google Ads | `/integrations/google-ads/callback` | `openid email` and `adwords` |
+| Google Ads (when enabled) | `/integrations/google-ads/callback` | `openid email` and `adwords` |
 | Sheets | `/integrations/google-sheets/callback` | `openid email` and `spreadsheets.readonly` |
 | YouTube | `/api/v1/youtube/callback` | `youtube.upload` and `youtube.readonly` |
 

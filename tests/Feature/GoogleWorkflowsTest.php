@@ -160,6 +160,7 @@ class GoogleWorkflowsTest extends TestCase
 
     public function test_ads_reports_paginated_results_import_leads_and_require_confirmation_for_live_changes(): void
     {
+        config(['google.ads_enabled' => true]);
         $path = $this->account('ads');
         Http::fake(function (Request $request) {
             if (str_contains($request->url(), 'oauth2.')) {
@@ -205,10 +206,23 @@ class GoogleWorkflowsTest extends TestCase
         Http::assertSentCount(5);
         $this->post($url, $change + ['confirm' => 1])->assertSessionHas('success');
         $this->assertSame('PAUSED', $source->refresh()->report['campaigns'][123]['status']);
+
+        $source->update(['enabled' => true]);
+        $saved = $source->refresh()->getAttributes();
+        $sent = Http::recorded()->count();
+        config(['google.ads_enabled' => false]);
+        $this->get('/integrations/google')->assertOk()->assertSee('Google Ads is paused')->assertDontSee('Monsoon');
+        $this->post($path.'/sources', ['customer' => '1234567890', 'country' => '+91'])->assertNotFound();
+        $this->post('/integrations/google/sources/'.$source->public_id, ['action' => 'sync'])->assertNotFound();
+        $this->post($url, ['campaign' => '123', 'status' => 'ENABLED', 'confirm' => 1])->assertNotFound();
+        $this->artisan('google:sync')->assertSuccessful();
+        Http::assertSentCount($sent);
+        $this->assertSame($saved, $source->refresh()->getAttributes());
     }
 
     public function test_accounts_cannot_be_used_across_businesses_or_by_employees(): void
     {
+        config(['google.ads_enabled' => true]);
         Http::fake();
         $path = $this->account('ads');
         $other = DB::table('businesses')->where('slug', 'web-parity-south')->value('id');

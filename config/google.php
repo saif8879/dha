@@ -18,6 +18,7 @@ $client = static function (string $prefix, string $redirectKey, string $callback
 };
 
 return [
+    'ads_enabled' => env('GOOGLE_ADS_ENABLED', false),
     'ads_version' => env('GOOGLE_ADS_API_VERSION') ?: 'v25',
     'login' => $client('GOOGLE', 'GOOGLE_REDIRECT_URI', '/auth/google/callback'),
     'calendar' => $client('GOOGLE_CALENDAR', 'GOOGLE_CALENDAR_REDIRECT_URI', '/admin/demo-bookings/google/callback',

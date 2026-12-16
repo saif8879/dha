@@ -76,6 +76,7 @@ final class GoogleSyncController extends Controller
     public function save(Request $request, string $account)
     {
         $connection = $this->accounts()->where('public_id', $account)->firstOrFail();
+        abort_if($connection->provider === 'google_ads' && ! config('google.ads_enabled'), 404);
         $data = $request->validate([
             'country' => ['required', 'regex:/^\+[1-9]\d{0,3}$/D'],
             'enabled' => 'nullable|boolean', 'message' => 'nullable|string|max:1000',
@@ -137,6 +138,7 @@ final class GoogleSyncController extends Controller
     private function source(string $id): GoogleSyncSource
     {
         return GoogleSyncSource::where('business_id', session('active_business_id'))->whereIn('connection_id', $this->accounts()->select('id'))
+            ->when(! config('google.ads_enabled'), fn ($query) => $query->whereRelation('connection', 'provider', 'google_sheets'))
             ->where('public_id', $id)->firstOrFail();
     }
 

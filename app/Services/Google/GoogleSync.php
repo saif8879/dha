@@ -37,6 +37,10 @@ final class GoogleSync
         try {
             $source->refresh();
             $connection = $source->connection;
+            // Leave saved schedules and past reports intact while Ads is paused.
+            if ($connection?->provider === 'google_ads' && ! config('google.ads_enabled')) {
+                return [];
+            }
             if (! $connection || $connection->business_id !== (int) $source->business_id || ! self::authorized($connection)) {
                 throw new GoogleFailure('The connecting administrator or account is no longer active.');
             }

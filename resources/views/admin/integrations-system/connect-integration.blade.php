@@ -8,7 +8,7 @@
 />
 
 @if(app(\App\Services\Auth\RbacService::class)->isBusinessAdmin(auth()->id(), (int) session('active_business_id')))
-    <a class="btn btn-outline-primary mb-3" href="{{ route('google.sync.index') }}">Manage Google imports and campaigns</a>
+    <a class="btn btn-outline-primary mb-3" href="{{ route('google.sync.index') }}">Manage Google imports{{ config('google.ads_enabled') ? ' and campaigns' : '' }}</a>
 @endif
 <div class="row g-4">
     @foreach([
@@ -21,6 +21,7 @@
         ['Zapier', 'bi-lightning text-secondary', 'Use Dhanode with other apps.', null],
         ['Shopify', 'bi-bag text-secondary', 'Bring in orders from your shop.', null],
     ] as [$name, $icon, $text, $url])
+    @continue($name === 'Google Ads' && !config('google.ads_enabled'))
     @continue($name === 'YouTube' && !app(\App\Services\Auth\RbacService::class)->allows($webPermissionCodes ?? [], 'videos.create'))
     <div class="col-md-6 col-xl-4">
         <div class="card card-custom text-center p-4 h-100">
