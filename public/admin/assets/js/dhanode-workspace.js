@@ -81,3 +81,43 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     addEventListener('resize', sync); sync();
 });
+
+/* Busy buttons: once a form is sent, its button shows a spinner and a second click is ignored until the next page
+   opens. Forms that stop the send themselves (confirm boxes, pages that save with fetch) are left alone, and so are
+   downloads, forms that open in another tab, and anything marked data-no-busy. */
+(() => {
+    const download = /export|download|\.csv|\.pdf|\.xlsx|print/i;
+    const reset = button => { button.classList.remove('is-loading'); button.removeAttribute('aria-busy'); };
+    document.addEventListener('submit', event => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        if (form.dataset.dnBusy === '1') { event.preventDefault(); return; }
+        const button = event.submitter;
+        setTimeout(() => { // runs after every other submit handler, so a cancelled send is never marked busy
+            if (event.defaultPrevented || form.hasAttribute('data-no-busy') || button?.hasAttribute('data-no-busy')) return;
+            const target = button?.getAttribute('formtarget') || form.getAttribute('target') || '';
+            if (target && target !== '_self') return;
+            if (download.test(button?.getAttribute('formaction') || form.getAttribute('action') || '')) return;
+            form.dataset.dnBusy = '1';
+            if (button?.classList.contains('btn')) { button.classList.add('is-loading'); button.setAttribute('aria-busy', 'true'); }
+            setTimeout(() => { delete form.dataset.dnBusy; if (button) reset(button); }, 10000); // e.g. a file download kept this page open
+        });
+    });
+    addEventListener('pageshow', () => {
+        document.querySelectorAll('form[data-dn-busy]').forEach(form => delete form.dataset.dnBusy);
+        document.querySelectorAll('.btn.is-loading').forEach(reset);
+    });
+})();
+
+/* The "Get more with AI" card in the sidebar can be hidden for 30 days. */
+(() => {
+    const key = 'dn.promo.hiddenUntil';
+    const hidden = () => { try { return Number(localStorage.getItem(key) || 0) > Date.now(); } catch { return false; } };
+    const apply = () => document.querySelectorAll('.dn-promo').forEach(card => { card.hidden = hidden(); });
+    document.addEventListener('click', event => {
+        if (!event.target.closest('[data-dn-promo-close]')) return;
+        try { localStorage.setItem(key, String(Date.now() + 30 * 864e5)); } catch { /* Private browsing: hidden for this page only. */ }
+        document.querySelectorAll('.dn-promo').forEach(card => { card.hidden = true; });
+    });
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply); else apply();
+})();

@@ -8,7 +8,7 @@
     <link rel="icon" type="image/png" href="{{ asset('admin/assets/images/fav.png') }}?v=2">
     <link rel="stylesheet" href="{{ asset('admin/assets/vendor/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('admin/assets/vendor/bootstrap-icons.min.css') }}">
-    <link rel="stylesheet" href="{{ asset('admin/assets/css/auth-entry.css') }}?v=4">
+    <link rel="stylesheet" href="{{ asset('admin/assets/css/auth-entry.css') }}?v={{ filemtime(public_path('admin/assets/css/auth-entry.css')) }}">
 </head>
 <body class="auth-entry">
 <main class="entry-stage">

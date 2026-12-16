@@ -13,11 +13,6 @@
     <link rel="icon" type="image/png" href="{{ asset('admin/assets/images/fav.png') }}?v=2">
     <link rel="shortcut icon" href="{{ asset('admin/assets/images/fav.png') }}?v=2">
 
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-
     <!-- Bootstrap 5.3 CSS -->
     <link href="{{ asset('admin/assets/vendor/bootstrap.min.css') }}" rel="stylesheet">
     <!-- Bootstrap Icons -->
@@ -249,9 +244,9 @@
         .content-body { padding:1.15rem; }
         @media (max-width:1199.98px) { .main-wrapper{margin-left:0}.offcanvas{background:#292b3a !important} }
     </style>
-    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-admin.css') }}">
+    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-admin.css') }}?v={{ filemtime(public_path('admin/assets/css/dhanode-admin.css')) }}">
     @stack('styles')
-    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v=2">
+    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v={{ filemtime(public_path('admin/assets/css/dhanode-workspace.css')) }}">
     <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-crm.css') }}?v={{ filemtime(public_path('admin/assets/css/dhanode-crm.css')) }}">
     @stack('page-styles')
     <script defer src="{{ asset('admin/assets/js/dhanode-workspace.js') }}?v={{ filemtime(public_path('admin/assets/js/dhanode-workspace.js')) }}"></script>
@@ -270,11 +265,7 @@
     <!-- Desktop Sidebar -->
     <aside class="sidebar">
         <div class="brand">
-            <a href="/admin/dashboard/owner-dashboard" class="dn-brand" aria-label="Dhanode dashboard">
-                <img src="{{ asset('assets/images/logo-mark.png') }}?v=2" alt="" width="34" height="34">
-                <img class="dn-brand-wordmark" src="{{ asset('assets/images/logo-wordmark.png') }}" alt="" width="121" height="23">
-                <small class="dn-brand-tagline">Click. Connect. Continue.</small>
-            </a>
+            <x-workspace.brand href="/admin/dashboard/owner-dashboard" label="Dhanode dashboard" />
         </div>
         <div class="sidebar-menu">
             @include('layouts.partials.business-menu')
@@ -358,11 +349,7 @@
         <!-- Offcanvas Mobile Sidebar -->
         <div class="offcanvas offcanvas-start" tabindex="-1" id="mobileSidebar" aria-label="Navigation">
             <div class="offcanvas-header">
-                <a href="/admin/dashboard/owner-dashboard" class="dn-brand" aria-label="Dhanode dashboard">
-                    <img src="{{ asset('assets/images/logo-mark.png') }}?v=2" alt="" width="34" height="34">
-                    <img class="dn-brand-wordmark" src="{{ asset('assets/images/logo-wordmark.png') }}" alt="" width="121" height="23">
-                    <small class="dn-brand-tagline">Click. Connect. Continue.</small>
-                </a>
+                <x-workspace.brand href="/admin/dashboard/owner-dashboard" label="Dhanode dashboard" />
                 <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close menu"></button>
             </div>
             <div class="offcanvas-body sidebar-menu">

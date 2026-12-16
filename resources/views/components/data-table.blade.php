@@ -21,9 +21,12 @@
                     {{ $slot }}
                 @else
                     <tr>
-                        <td colspan="{{ count($headers) ?: 1 }}" class="py-5 text-center text-muted">
-                            <i class="bi bi-inbox fs-2 d-block mb-2 text-secondary"></i>
-                            No records found.
+                        <td colspan="{{ count($headers) ?: 1 }}" class="dn-empty-cell">
+                            <div class="dn-empty" role="status">
+                                <span class="dn-empty-icon" aria-hidden="true"><i class="bi bi-inbox"></i></span>
+                                <p class="dn-empty-title">No records found.</p>
+                                <p class="dn-empty-hint">{{ request()->query() ? 'Try clearing the filters or searching for something else.' : 'Records will show here as soon as they are added.' }}</p>
+                            </div>
                         </td>
                     </tr>
                 @endif

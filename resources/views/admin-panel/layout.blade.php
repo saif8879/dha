@@ -492,77 +492,77 @@
             }
         }
     </style>
-    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v=62">
-    <script defer src="{{ asset('admin/assets/js/dhanode-workspace.js') }}?v=60"></script>
+    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v={{ filemtime(public_path('admin/assets/css/dhanode-workspace.css')) }}">
+    <script defer src="{{ asset('admin/assets/js/dhanode-workspace.js') }}?v={{ filemtime(public_path('admin/assets/js/dhanode-workspace.js')) }}"></script>
 </head>
 
 <body class="dn-workspace dn-platform">
     <aside class="sidebar">
-        <div class="brand"><img src="{{ asset('assets/images/logo-mark.png') }}?v=2" alt="" width="32" height="32"><img src="{{ asset('assets/images/logo-wordmark.png') }}" alt="Dhanode" width="110" height="21"><small>SUPER ADMIN</small></div>
+        <div class="brand"><x-workspace.brand :href="route('platform-admin.dashboard')" role="Super Admin" label="Dhanode Super Admin home" /></div>
         <div class="nav">
             <div class="nav-label">Overview</div><a
                 class="{{ request()->routeIs('platform-admin.dashboard') ? 'active' : '' }}"
-                href="{{ route('platform-admin.dashboard') }}">Platform Dashboard</a>
+                href="{{ route('platform-admin.dashboard') }}"><x-lucide name="layout-grid" size="18" />Platform Dashboard</a>
             <div class="nav-label">Tenancy</div><a
                 class="{{ request()->routeIs('platform-admin.tenant-governance.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.tenant-governance.index') }}">Tenant Governance</a><a
+                href="{{ route('platform-admin.tenant-governance.index') }}"><x-lucide name="briefcase-business" size="18" />Tenant Governance</a><a
                 class="{{ request()->routeIs('platform-admin.businesses.*') || request()->routeIs('platform-admin.branches.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.businesses.index') }}">Businesses & Branches</a><a
+                href="{{ route('platform-admin.businesses.index') }}"><x-lucide name="building-2" size="18" />Businesses & Branches</a><a
                 class="{{ request()->routeIs('platform-admin.memberships.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.memberships.index') }}">Memberships</a><a
+                href="{{ route('platform-admin.memberships.index') }}"><x-lucide name="network" size="18" />Memberships</a><a
                 class="{{ request()->routeIs('platform-admin.invitations.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.invitations.index') }}">Staff Invitations</a><a
+                href="{{ route('platform-admin.invitations.index') }}"><x-lucide name="user-plus" size="18" />Staff Invitations</a><a
                 class="{{ request()->routeIs('platform-admin.users.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.users.index') }}">Users & Access</a><a
+                href="{{ route('platform-admin.users.index') }}"><x-lucide name="users" size="18" />Users & Access</a><a
                 class="{{ request()->routeIs('platform-admin.roles.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.roles.index') }}">Roles & Permissions</a><a
+                href="{{ route('platform-admin.roles.index') }}"><x-lucide name="circle-check" size="18" />Roles & Permissions</a><a
                 class="{{ request()->routeIs('platform-admin.leads.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.leads.index') }}">Total Leads</a><a
+                href="{{ route('platform-admin.leads.index') }}"><x-lucide name="filter" size="18" />Total Leads</a><a
                 class="{{ request()->routeIs('platform-admin.reports.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.reports.index') }}">Reports</a><a
+                href="{{ route('platform-admin.reports.index') }}"><x-lucide name="chart-column-increasing" size="18" />Reports</a><a
                 class="{{ request()->routeIs('platform-admin.whatsapp.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.whatsapp.index') }}">Connected WhatsApp</a>
+                href="{{ route('platform-admin.whatsapp.index') }}"><x-lucide name="message-circle-more" size="18" />Connected WhatsApp</a>
             <div class="nav-label">AI & Billing</div><a
                 class="{{ request()->routeIs('platform-admin.ai-requests.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.ai-requests.index') }}">AI Requests</a><a
+                href="{{ route('platform-admin.ai-requests.index') }}"><x-lucide name="bot" size="18" />AI Requests</a><a
                 class="{{ request()->routeIs('platform-admin.ai') ? 'active' : '' }}"
-                href="{{ route('platform-admin.ai') }}">AI Operations</a><a
+                href="{{ route('platform-admin.ai') }}"><x-lucide name="cpu" size="18" />AI Operations</a><a
                 class="{{ request()->routeIs('platform-admin.generation-control*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.generation-control') }}">Generation Control</a><a
+                href="{{ route('platform-admin.generation-control') }}"><x-lucide name="wand-sparkles" size="18" />Generation Control</a><a
                 class="{{ request()->routeIs('platform-admin.brand-ambassadors.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.brand-ambassadors.index') }}">Brand Ambassadors</a><a
+                href="{{ route('platform-admin.brand-ambassadors.index') }}"><x-lucide name="contact-round" size="18" />Brand Ambassadors</a><a
                 class="{{ request()->routeIs('platform-admin.brand-kits.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.brand-kits.index') }}">Brand Kits</a><a
+                href="{{ route('platform-admin.brand-kits.index') }}"><x-lucide name="package" size="18" />Brand Kits</a><a
                 class="{{ request()->routeIs('platform-admin.creative-collections.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.creative-collections.index') }}">Image &amp; Video Collections</a><a
+                href="{{ route('platform-admin.creative-collections.index') }}"><x-lucide name="library" size="18" />Image &amp; Video Collections</a><a
                 class="{{ request()->routeIs('platform-admin.orders.*') && request()->query('tab') !== 'invoices' ? 'active' : '' }}"
-                href="{{ route('platform-admin.orders.index') }}">Orders</a><a
+                href="{{ route('platform-admin.orders.index') }}"><x-lucide name="indian-rupee" size="18" />Orders</a><a
                 class="{{ request()->routeIs('platform-admin.invoices.*') || (request()->routeIs('platform-admin.orders.*') && request()->query('tab') === 'invoices') ? 'active' : '' }}"
                 href="{{ route('platform-admin.orders.index', ['tab' => 'invoices']) }}">Invoices</a><a
                 class="{{ request()->routeIs('platform-admin.plans.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.plans.index') }}">Plans &amp; Features</a><a
+                href="{{ route('platform-admin.plans.index') }}"><x-lucide name="list" size="18" />Plans &amp; Features</a><a
                 class="{{ request()->routeIs('platform-admin.credits') ? 'active' : '' }}"
-                href="{{ route('platform-admin.credits') }}">Credit Wallets</a>
+                href="{{ route('platform-admin.credits') }}"><x-lucide name="wallet" size="18" />Credit Wallets</a>
             <div class="nav-label">System</div>
-                {{-- <a class="{{ request()->routeIs('platform-admin.mobile-navigation.*') ? 'active' : '' }}" href="{{ route('platform-admin.mobile-navigation.index') }}">Mobile Navigation</a> --}}
+                {{-- <a class="{{ request()->routeIs('platform-admin.mobile-navigation.*') ? 'active' : '' }}" href="{{ route('platform-admin.mobile-navigation.index') }}"><x-lucide name="smartphone" size="18" />Mobile Navigation</a> --}}
                 <a
                 class="{{ request()->routeIs('platform-admin.training-demo.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.training-demo.index') }}">Product Training Slots</a><a
-                href="{{ route('super-admin.operations-support.support-ticket-queue') }}">Support Tickets</a>
+                href="{{ route('platform-admin.training-demo.index') }}"><x-lucide name="calendar-check" size="18" />Product Training Slots</a><a
+                href="{{ route('super-admin.operations-support.support-ticket-queue') }}"><x-lucide name="circle-help" size="18" />Support Tickets</a>
                 {{-- <a
                 class="{{ request()->routeIs('platform-admin.authentication-security.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.authentication-security.index') }}">Authentication Security</a>
+                href="{{ route('platform-admin.authentication-security.index') }}"><x-lucide name="shield-check" size="18" />Authentication Security</a>
                 <a
                 class="{{ request()->routeIs('platform-admin.web-parity.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.web-parity.index') }}">Web Parity Audit</a>
+                href="{{ route('platform-admin.web-parity.index') }}"><x-lucide name="laptop" size="18" />Web Parity Audit</a>
                 <a
                 class="{{ request()->routeIs('platform-admin.audit') ? 'active' : '' }}"
-                href="{{ route('platform-admin.audit') }}">Audit Logs</a>
+                href="{{ route('platform-admin.audit') }}"><x-lucide name="file-text" size="18" />Audit Logs</a>
                 <a
                 class="{{ request()->routeIs('platform-admin.health') ? 'active' : '' }}"
-                href="{{ route('platform-admin.health') }}">System Health</a><a
+                href="{{ route('platform-admin.health') }}"><x-lucide name="activity" size="18" />System Health</a><a
                 class="{{ request()->routeIs('platform-admin.feature-flags') ? 'active' : '' }}"
-                href="{{ route('platform-admin.feature-flags') }}">Feature Flags</a> --}}
+                href="{{ route('platform-admin.feature-flags') }}"><x-lucide name="zap" size="18" />Feature Flags</a> --}}
         </div>
     </aside>
     <div class="main">

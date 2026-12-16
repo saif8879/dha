@@ -24,7 +24,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="4">No sessions recorded.</td></tr>
+                <tr><td colspan="4" class="text-center text-muted">No sessions recorded.</td></tr>
             @endforelse
         </tbody>
     </table>

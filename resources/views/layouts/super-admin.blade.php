@@ -11,11 +11,6 @@
     <link rel="icon" type="image/png" href="{{ asset('admin/assets/images/fav.png') }}?v=2">
     <link rel="shortcut icon" href="{{ asset('admin/assets/images/fav.png') }}?v=2">
 
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-
     <!-- Bootstrap 5.3 CSS -->
     <link href="{{ asset('admin/assets/vendor/bootstrap.min.css') }}" rel="stylesheet">
     <!-- Bootstrap Icons -->
@@ -120,17 +115,14 @@
         }
     </style>
     @stack('styles')
-    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v=2">
-    <script defer src="{{ asset('admin/assets/js/dhanode-workspace.js') }}?v=1"></script>
+    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v={{ filemtime(public_path('admin/assets/css/dhanode-workspace.css')) }}">
+    <script defer src="{{ asset('admin/assets/js/dhanode-workspace.js') }}?v={{ filemtime(public_path('admin/assets/js/dhanode-workspace.js')) }}"></script>
 </head>
 <body class="dn-workspace">
     <!-- Super Admin Sidebar -->
     <aside class="sa-sidebar">
         <div class="brand">
-            <a href="/super-admin/platform-dashboard/platform-overview-dashboard" class="d-flex align-items-center gap-2 text-decoration-none">
-                <img src="{{ asset('admin/assets/images/logo.png') }}?v=2" alt="Dhanode AI" style="max-height: 36px; width: auto; max-width: 170px; object-fit: contain;">
-                <span class="badge bg-danger text-white ms-auto" style="font-size: 0.65rem;">SUPER</span>
-            </a>
+            <x-workspace.brand href="/super-admin/platform-dashboard/platform-overview-dashboard" role="Super Admin" label="Dhanode Super Admin home" />
         </div>
         <div class="sa-sidebar-menu py-2">
             <a href="/super-admin/platform-dashboard/platform-overview-dashboard" class="nav-link {{ request()->is('super-admin/platform-dashboard*') ? 'active' : '' }}">

@@ -29,7 +29,7 @@
         @endif
     </div>
     @if(isset($actions) || $slot->isNotEmpty())
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
             {{ $actions ?? $slot }}
         </div>
     @endif

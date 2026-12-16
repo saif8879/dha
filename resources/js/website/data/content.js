@@ -176,6 +176,13 @@ export const INDUSTRY_OPTIONS = [
   'Interiors & kitchens', 'Restaurant', 'Agency', 'Other',
 ];
 
+export const FOOTER_ABOUT = 'Capture every lead, reply with trained AI and follow up until the deal is won, all from one CRM.';
+
+/* Dhanode's own social profiles. Add real links only, for example
+   { label: 'LinkedIn', href: 'https://www.linkedin.com/company/…', icon: 'linkedin' }.
+   Icons available: linkedin, instagram, facebook, youtube. The footer shows the row once a link is added. */
+export const SOCIAL = [];
+
 /* Only pages that exist. Add About and Blog here once those pages are written. */
 export const FOOTER_COMPANY = [
   { href: '/#faq', label: 'FAQ' },
