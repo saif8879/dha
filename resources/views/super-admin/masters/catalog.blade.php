@@ -24,7 +24,7 @@
                         <td>{{ $record->is_active ? 'Active' : 'Inactive' }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="{{ count($columns) + 2 }}">No records found.</td></tr>
+                    <tr><td colspan="{{ count($columns) + 2 }}" class="text-center text-muted">No records found.</td></tr>
                 @endforelse
             </tbody>
         </table>

@@ -26,9 +26,13 @@
         ul { padding-left: 22px; }
         li { margin-bottom: 6px; }
         .when { color: var(--mute); }
-        footer { color: #cbd5e1; background: var(--navy); font-size: 15px; }
-        footer div { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 26px 0; }
-        footer a { color: #fff; }
+        footer { color: #b8c4d6; background: var(--navy); font-size: 15px; }
+        footer .foot { display: grid; gap: 18px; padding: 32px 0 28px; }
+        footer nav, footer .reach { display: flex; flex-wrap: wrap; gap: 8px 24px; width: auto; margin: 0; }
+        footer nav a { color: #fff; font-weight: 600; text-decoration: none; }
+        footer nav a:hover, footer .reach a:hover { text-decoration: underline; }
+        footer .reach a { color: #b8c4d6; text-decoration: none; }
+        footer .legal { padding-top: 18px; border-top: 1px solid rgb(255 255 255 / 12%); font-size: 14px; }
     </style>
 </head>
 <body>
@@ -41,12 +45,20 @@
         @if($updated)<p class="when">Last updated: {{ $updated }}</p>@endif
         {{ $slot }}
     </main>
-    <footer><div>
-        <span>© {{ now()->year }} {{ config('company.name') }}</span>
-        <a href="{{ route('website.privacy') }}">Privacy policy</a>
-        <a href="{{ route('website.terms') }}">Terms</a>
-        <a href="{{ route('website.contact-us') }}">Contact</a>
-        <a href="{{ route('website.account-deletion-request') }}">Account deletion</a>
+    <footer><div class="foot">
+        <nav aria-label="Footer">
+            <a href="/">Home</a>
+            <a href="{{ route('website.privacy') }}">Privacy policy</a>
+            <a href="{{ route('website.terms') }}">Terms</a>
+            <a href="{{ route('website.contact-us') }}">Contact</a>
+            <a href="{{ route('website.account-deletion-request') }}">Account deletion</a>
+        </nav>
+        <div class="reach">
+            <a href="tel:{{ preg_replace('/\s+/', '', config('company.phone')) }}">{{ config('company.phone') }}</a>
+            <a href="mailto:{{ config('company.email') }}">{{ config('company.email') }}</a>
+            <span>{{ config('company.address') }}</span>
+        </div>
+        <p class="legal">© {{ now()->year }} {{ config('company.name') }}. All rights reserved.</p>
     </div></footer>
 </body>
 </html>

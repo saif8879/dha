@@ -1,5 +1,7 @@
-import { CONTACT, FOOTER_COMPANY, FOOTER_LEGAL, NAV_LINKS } from '../data/content.js';
+import { CONTACT, CONTACT_MAP_URL, FOOTER_ABOUT, FOOTER_COMPANY, FOOTER_LEGAL, NAV_LINKS, SOCIAL } from '../data/content.js';
+import logoOnDark from '../assets/logo-full-dark.webp';
 import HomeLogo from './HomeLogo.jsx';
+import Icon from './Icon.jsx';
 import './Footer.css';
 
 export default function Footer() {
@@ -9,34 +11,59 @@ export default function Footer() {
       <div className="wrap">
         <div className="fg">
           <div className="fbr">
-            <HomeLogo className="flogo" width={132} height={137} />
-            <p>{CONTACT.company}<br />{CONTACT.address}</p>
+            <HomeLogo className="flogo" src={logoOnDark} width={104} height={108} />
+            <p className="fabout">{FOOTER_ABOUT}</p>
+            {SOCIAL.length > 0 && (
+              <ul className="fsoc" aria-label="Dhanode on social media">
+                {SOCIAL.map((s) => (
+                  <li key={s.href}>
+                    <a href={s.href} target="_blank" rel="noopener noreferrer" aria-label={s.label}>
+                      <Icon name={s.icon} />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-          <nav aria-label="Product">
-            <b>Product</b>
-            {NAV_LINKS.filter((l) => l.page !== 'contact').map((l) => (
-              <a key={l.href} href={l.href}>{l.label}</a>
-            ))}
+          <nav className="fcol" aria-labelledby="foot-product">
+            <h2 id="foot-product">Product</h2>
+            <ul>
+              {NAV_LINKS.filter((l) => l.page !== 'contact').map((l) => (
+                <li key={l.href}><a href={l.href}>{l.label}</a></li>
+              ))}
+            </ul>
           </nav>
-          <nav aria-label="Company">
-            <b>Company</b>
-            {FOOTER_COMPANY.map((l) => (
-              <a key={l.label} href={l.href}>{l.label}</a>
-            ))}
+          <nav className="fcol" aria-labelledby="foot-company">
+            <h2 id="foot-company">Company</h2>
+            <ul>
+              {FOOTER_COMPANY.map((l) => (
+                <li key={l.label}><a href={l.href}>{l.label}</a></li>
+              ))}
+            </ul>
           </nav>
-          <nav aria-label="Contact">
-            <b>Contact</b>
-            <a href={CONTACT.phoneHref}>{CONTACT.phone}</a>
-            <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a>
+          <nav className="fcol" aria-labelledby="foot-legal">
+            <h2 id="foot-legal">Legal</h2>
+            <ul>
+              {FOOTER_LEGAL.map((l) => (
+                <li key={l.label}><a href={l.href}>{l.label}</a></li>
+              ))}
+            </ul>
           </nav>
+          <div className="fcol fct">
+            <h2>Get in touch</h2>
+            <ul>
+              <li><a href={CONTACT.phoneHref}><Icon name="phone" />{CONTACT.phone}</a></li>
+              <li><a href={`mailto:${CONTACT.email}`}><Icon name="mail" />{CONTACT.email}</a></li>
+              <li>
+                <a href={CONTACT_MAP_URL} target="_blank" rel="noopener noreferrer">
+                  <Icon name="pin" /><span>{CONTACT.address}</span>
+                </a>
+              </li>
+            </ul>
+          </div>
         </div>
         <div className="fl">
-          <span>© {year} {CONTACT.company}</span>
-          <span>
-            {FOOTER_LEGAL.map((l) => (
-              <a key={l.label} href={l.href}>{l.label}</a>
-            ))}
-          </span>
+          <p>© {year} {CONTACT.company}. All rights reserved.</p>
         </div>
       </div>
     </footer>

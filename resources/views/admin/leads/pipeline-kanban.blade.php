@@ -22,7 +22,7 @@
                 <div class="d-flex flex-column gap-2">
                     @forelse($column->leads as $lead)
                         <a href="{{ route('admin.leads.lead-details', $lead->id) }}" class="card card-custom p-3 shadow-sm bg-white text-decoration-none">
-                            <span class="fw-semibold text-navy small">{{ trim($lead->first_name.' '.$lead->last_name) }}</span>
+                            <span class="fw-bold text-navy">{{ trim($lead->first_name.' '.$lead->last_name) }}</span>
                             <span class="text-muted small">{{ $lead->mobile ?: ($lead->email ?: 'No contact detail') }}</span>
                             <span class="text-muted small mt-2">{{ $lead->assigned_to_name ?: 'Unassigned' }} · {{ ucfirst(strtolower($lead->priority)) }} priority</span>
                         </a>

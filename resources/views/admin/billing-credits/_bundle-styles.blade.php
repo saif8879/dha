@@ -25,9 +25,6 @@
     .bundle-badge{position:absolute;top:14px;right:14px;font-size:11px;font-weight:700;border-radius:99px;padding:4px 10px;background:var(--dn-primary,#1e56f0);color:#fff}
     .bundle-badge.is-current{background:#16a34a}
     .bundle-toggle .btn{min-width:90px}
-    /* Outline button for the billing pages (the panel theme has only the filled navy button). */
-    .btn-outline-navy{color:var(--dn-primary,#1e56f0);border:1px solid var(--dn-primary,#1e56f0);background:transparent}
-    .btn-outline-navy:hover,.btn-outline-navy:focus-visible,.btn-check:checked+.btn-outline-navy{color:#fff;background:var(--dn-primary,#1e56f0);border-color:var(--dn-primary,#1e56f0)}
     .bundle-note{font-size:12.5px;color:var(--dn-muted,#64748b)}
     .bundle-addons input{max-width:90px}
 </style>

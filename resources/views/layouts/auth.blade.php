@@ -8,9 +8,9 @@
     <link rel="icon" type="image/png" href="{{ asset('admin/assets/images/fav.png') }}?v=2">
     <link href="{{ asset('admin/assets/vendor/bootstrap.min.css') }}" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('admin/assets/vendor/bootstrap-icons.min.css') }}">
-    <link rel="stylesheet" href="{{ asset('admin/assets/css/auth-premium.css') }}?v=3">
+    <link rel="stylesheet" href="{{ asset('admin/assets/css/auth-premium.css') }}?v={{ filemtime(public_path('admin/assets/css/auth-premium.css')) }}">
     @stack('styles')
-    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v=2">
+    <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-workspace.css') }}?v={{ filemtime(public_path('admin/assets/css/dhanode-workspace.css')) }}">
 </head>
 <body class="dn-workspace">
 <main class="auth-stage">

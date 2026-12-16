@@ -26,13 +26,6 @@ button,input,select,textarea{font:inherit}button,a,input,select,textarea{touch-a
 .dn-page-header h1{font-size:22px;letter-spacing:-.025em}.dn-page-header{margin-bottom:20px!important}
 .dn-workspace :is(.crm-card-title,.card-header h5,.card-header h6){font-size:15px;font-weight:800;color:var(--dn-text-main)}
 .dn-workspace :is(.crm-subtitle,.metric-label){color:var(--dn-muted);font-size:12px}
-.dn-workspace .btn,.dn-platform .btn{min-height:38px;border-radius:6px;font-weight:750;font-size:13px;box-shadow:none;transition:background .15s,border-color .15s}
-.dn-workspace .btn-sm{min-height:32px;font-size:12px}
-.dn-workspace :is(.btn-primary,.btn-navy,.btn-auth),.dn-platform .btn:not(.secondary):not(.danger){background:var(--dn-primary)!important;border-color:var(--dn-primary)!important;color:white!important}
-.dn-workspace :is(.btn-primary,.btn-navy,.btn-auth):hover{background:var(--dn-primary-dark)!important;border-color:var(--dn-primary-dark)!important}
-.dn-workspace .btn-outline-primary{color:var(--dn-primary);border-color:var(--dn-primary)}
-.dn-workspace .btn-outline-primary:hover{background:var(--dn-primary);color:white}
-.dn-workspace .btn-light,.dn-workspace .btn-outline-secondary{background:var(--dn-surface);border-color:var(--dn-border);color:var(--dn-muted)}
 .dn-workspace :is(.form-control,.form-select,.input-group-text),.dn-platform :is(.input,select,textarea){min-height:42px;border:1px solid var(--dn-border);border-radius:6px;background-color:var(--dn-surface);color:var(--dn-text-main);font-size:14px}
 .dn-workspace .form-control-sm,.dn-workspace .form-select-sm{min-height:34px;font-size:13px}
 .dn-workspace :is(.form-control,.form-select):focus,.dn-platform :is(.input,select,textarea):focus{border-color:var(--dn-primary);box-shadow:0 0 0 3px rgb(30 86 240 / 10%)}
@@ -75,7 +68,6 @@ button,input,select,textarea{font:inherit}button,a,input,select,textarea{touch-a
 .dn-nav-search input{width:100%;min-height:36px;background:var(--dn-bg);border:1px solid var(--dn-border);border-radius:6px;padding:8px 12px;color:var(--dn-text-main);font-size:12px}
 .dn-nav-empty{padding:12px;color:var(--dn-muted);font-size:12px}
 .dn-brand-wordmark{color:var(--dn-text-main);font-size:23px;font-weight:900;line-height:1.1}.dn-brand-wordmark small{display:block;font-size:9px;font-weight:600;color:var(--dn-muted);margin-top:4px}.layout-collapsed .dn-brand-wordmark{display:none}
-.dn-workspace .owner-crm-dashboard .crm-head .btn-emerald{background:var(--dn-primary);border-color:var(--dn-primary)}
 .dn-workspace aside a[hidden],.dn-nav-empty[hidden]{display:none!important}
 .dn-menu-toggle{width:36px!important;height:36px;flex-shrink:0;border:1px solid var(--dn-border);border-radius:6px;background:var(--dn-surface);color:var(--dn-muted);cursor:pointer}
 .dn-menu-backdrop{display:none}
@@ -102,3 +94,256 @@ a.dn-pager-btn:focus-visible{outline:3px solid var(--dn-primary,#1e56f0);outline
 .dn-pager-of{display:none;padding:0 6px;font-weight:600;color:var(--dn-text-main,#0f172a);white-space:nowrap}
 .dn-table-footer .dn-pager{width:auto;margin-left:auto}
 @media(max-width:575.98px){.dn-pager-page,.dn-pager-gap{display:none}.dn-pager-of{display:block}}
+
+/* =====================================================================================================
+   Dhanode UI system — one set of colours, buttons and states for the business panel, Super Admin and
+   the platform admin. Buttons use Bootstrap's --bs-btn-* variables, so hover, pressed, checked and
+   disabled states follow from one definition per variant. Loading: .is-loading (set by dhanode-workspace.js).
+   ===================================================================================================== */
+:root {
+    --dn-primary: #0a66ff; --dn-primary-dark: #0650d6; --dn-primary-darker: #0541ad; --dn-primary-light: #e2eeff;
+    --dn-primary-rgb: 10 102 255;
+    --dn-line: #d5dfed; --dn-line-strong: #bccbe0; --dn-hover: #f2f6fc; --dn-pressed: #e6eef9;
+    --dn-success: #059669; --dn-success-dark: #047857; --dn-success-darker: #065f46;
+    --dn-danger: #dc2626; --dn-danger-dark: #b91c1c; --dn-danger-darker: #991b1b;
+    --dn-warning: #f59e0b; --dn-warning-dark: #d97706;
+    --dn-control-h: 40px; --dn-control-h-sm: 32px; --dn-control-h-lg: 46px;
+    --dn-btn-radius: 10px; --dn-btn-radius-sm: 8px;
+    --bs-primary: #0a66ff; --bs-primary-rgb: 10, 102, 255; --bs-link-color: #0a5ce6; --bs-link-color-rgb: 10, 92, 230; --bs-link-hover-color: #0650d6;
+}
+[data-bs-theme="dark"] {
+    --dn-primary: #4d94ff; --dn-primary-dark: #2f7bf0; --dn-primary-darker: #1f66d6; --dn-primary-light: #17305c;
+    --dn-primary-rgb: 77 148 255;
+    --dn-line: #2a3d63; --dn-line-strong: #3a5283; --dn-hover: #18243f; --dn-pressed: #1d2c4d;
+}
+
+/* Shape: one height, padding, radius and type scale for every button */
+.dn-workspace .btn {
+    --bs-btn-padding-x: 16px; --bs-btn-padding-y: 8px; --bs-btn-font-size: 13.5px; --bs-btn-font-weight: 700;
+    --bs-btn-line-height: 1.2; --bs-btn-border-radius: var(--dn-btn-radius); --bs-btn-box-shadow: none;
+    --bs-btn-focus-box-shadow: none; --bs-btn-disabled-opacity: .5;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    min-height: var(--dn-control-h); padding: var(--bs-btn-padding-y) var(--bs-btn-padding-x);
+    border-radius: var(--dn-btn-radius); font-size: var(--bs-btn-font-size); font-weight: 700; line-height: 1.2;
+    letter-spacing: 0; text-decoration: none; box-shadow: none; cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, transform .08s ease;
+}
+.dn-workspace .btn > i, .dn-workspace .btn > .lucide, .dn-workspace .btn > svg { flex-shrink: 0; line-height: 1; }
+.dn-workspace .btn-sm, .dn-workspace .btn-group-sm > .btn {
+    --bs-btn-padding-x: 11px; --bs-btn-padding-y: 5px; --bs-btn-font-size: 12.5px;
+    min-height: var(--dn-control-h-sm); border-radius: var(--dn-btn-radius-sm); gap: 5px;
+}
+.dn-workspace .btn-lg, .dn-workspace .btn-group-lg > .btn {
+    --bs-btn-padding-x: 22px; --bs-btn-padding-y: 10px; --bs-btn-font-size: 15px;
+    min-height: var(--dn-control-h-lg); border-radius: 12px;
+}
+.dn-workspace .btn-group > .btn { border-radius: 0; }
+.dn-workspace .btn-group > .btn:first-child { border-top-left-radius: var(--dn-btn-radius); border-bottom-left-radius: var(--dn-btn-radius); }
+.dn-workspace .btn-group > .btn:last-child { border-top-right-radius: var(--dn-btn-radius); border-bottom-right-radius: var(--dn-btn-radius); }
+.dn-workspace .btn-group-sm > .btn:first-child { border-top-left-radius: var(--dn-btn-radius-sm); border-bottom-left-radius: var(--dn-btn-radius-sm); }
+.dn-workspace .btn-group-sm > .btn:last-child { border-top-right-radius: var(--dn-btn-radius-sm); border-bottom-right-radius: var(--dn-btn-radius-sm); }
+
+/* Primary: the one main action on a screen */
+.dn-workspace :is(.btn-primary, .btn-navy, .btn-auth) {
+    --bs-btn-color: #fff; --bs-btn-bg: var(--dn-primary); --bs-btn-border-color: var(--dn-primary);
+    --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--dn-primary-dark); --bs-btn-hover-border-color: var(--dn-primary-dark);
+    --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--dn-primary-darker); --bs-btn-active-border-color: var(--dn-primary-darker);
+    --bs-btn-disabled-color: #fff; --bs-btn-disabled-bg: var(--dn-primary); --bs-btn-disabled-border-color: var(--dn-primary);
+    --dn-spin: #fff;
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 12%), rgb(255 255 255 / 0));
+    box-shadow: 0 1px 2px rgb(var(--dn-primary-rgb) / 24%), 0 4px 12px rgb(var(--dn-primary-rgb) / 18%);
+}
+/* Secondary: neutral actions such as Cancel, Back, Refresh */
+.dn-workspace :is(.btn-secondary, .btn-light, .btn-white, .btn-outline-secondary, .btn-outline-dark) {
+    --bs-btn-color: var(--dn-text-main); --bs-btn-bg: var(--dn-surface); --bs-btn-border-color: var(--dn-line);
+    --bs-btn-hover-color: var(--dn-text-main); --bs-btn-hover-bg: var(--dn-hover); --bs-btn-hover-border-color: var(--dn-line-strong);
+    --bs-btn-active-color: var(--dn-text-main); --bs-btn-active-bg: var(--dn-pressed); --bs-btn-active-border-color: var(--dn-line-strong);
+    --bs-btn-disabled-color: var(--dn-muted); --bs-btn-disabled-bg: var(--dn-surface); --bs-btn-disabled-border-color: var(--dn-line);
+    --dn-spin: var(--dn-primary);
+    box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+}
+/* Outline: a second, branded action next to a primary one */
+.dn-workspace :is(.btn-outline-primary, .btn-outline-navy, .btn-outline-info) {
+    --bs-btn-color: var(--dn-primary); --bs-btn-bg: transparent; --bs-btn-border-color: rgb(var(--dn-primary-rgb) / 45%);
+    --bs-btn-hover-color: var(--dn-primary-dark); --bs-btn-hover-bg: var(--dn-primary-light); --bs-btn-hover-border-color: var(--dn-primary);
+    --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--dn-primary); --bs-btn-active-border-color: var(--dn-primary);
+    --bs-btn-disabled-color: var(--dn-primary); --bs-btn-disabled-bg: transparent; --bs-btn-disabled-border-color: rgb(var(--dn-primary-rgb) / 45%);
+    --dn-spin: var(--dn-primary);
+}
+[data-bs-theme="dark"] .dn-workspace :is(.btn-outline-primary, .btn-outline-navy, .btn-outline-info) { --bs-btn-hover-color: #fff; }
+/* Success */
+.dn-workspace :is(.btn-success, .btn-emerald) {
+    --bs-btn-color: #fff; --bs-btn-bg: var(--dn-success); --bs-btn-border-color: var(--dn-success);
+    --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--dn-success-dark); --bs-btn-hover-border-color: var(--dn-success-dark);
+    --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--dn-success-darker); --bs-btn-active-border-color: var(--dn-success-darker);
+    --bs-btn-disabled-color: #fff; --bs-btn-disabled-bg: var(--dn-success); --bs-btn-disabled-border-color: var(--dn-success);
+    --dn-spin: #fff;
+}
+.dn-workspace .btn-outline-success {
+    --bs-btn-color: var(--dn-success-dark); --bs-btn-bg: transparent; --bs-btn-border-color: rgb(5 150 105 / 45%);
+    --bs-btn-hover-color: var(--dn-success-darker); --bs-btn-hover-bg: #ecfdf5; --bs-btn-hover-border-color: var(--dn-success);
+    --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--dn-success); --bs-btn-active-border-color: var(--dn-success);
+    --bs-btn-disabled-color: var(--dn-success-dark); --bs-btn-disabled-bg: transparent; --bs-btn-disabled-border-color: rgb(5 150 105 / 45%);
+    --dn-spin: var(--dn-success);
+}
+/* Danger: delete, remove, revoke */
+.dn-workspace .btn-danger {
+    --bs-btn-color: #fff; --bs-btn-bg: var(--dn-danger); --bs-btn-border-color: var(--dn-danger);
+    --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--dn-danger-dark); --bs-btn-hover-border-color: var(--dn-danger-dark);
+    --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--dn-danger-darker); --bs-btn-active-border-color: var(--dn-danger-darker);
+    --bs-btn-disabled-color: #fff; --bs-btn-disabled-bg: var(--dn-danger); --bs-btn-disabled-border-color: var(--dn-danger);
+    --dn-spin: #fff;
+}
+.dn-workspace .btn-outline-danger {
+    --bs-btn-color: var(--dn-danger); --bs-btn-bg: transparent; --bs-btn-border-color: rgb(220 38 38 / 40%);
+    --bs-btn-hover-color: var(--dn-danger-dark); --bs-btn-hover-bg: #fef2f2; --bs-btn-hover-border-color: var(--dn-danger);
+    --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--dn-danger); --bs-btn-active-border-color: var(--dn-danger);
+    --bs-btn-disabled-color: var(--dn-danger); --bs-btn-disabled-bg: transparent; --bs-btn-disabled-border-color: rgb(220 38 38 / 40%);
+    --dn-spin: var(--dn-danger);
+}
+[data-bs-theme="dark"] .dn-workspace .btn-outline-danger { --bs-btn-color: #f87171; --bs-btn-hover-color: #fecaca; --bs-btn-hover-bg: rgb(220 38 38 / 16%); }
+/* Warning, info and dark keep their meaning with the same shape */
+.dn-workspace .btn-warning {
+    --bs-btn-color: #1f1300; --bs-btn-bg: var(--dn-warning); --bs-btn-border-color: var(--dn-warning);
+    --bs-btn-hover-color: #1f1300; --bs-btn-hover-bg: #e8930a; --bs-btn-hover-border-color: #e8930a;
+    --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--dn-warning-dark); --bs-btn-active-border-color: var(--dn-warning-dark);
+    --dn-spin: #1f1300;
+}
+.dn-workspace .btn-outline-warning {
+    --bs-btn-color: #b45309; --bs-btn-bg: transparent; --bs-btn-border-color: rgb(217 119 6 / 45%);
+    --bs-btn-hover-color: #92400e; --bs-btn-hover-bg: #fffbeb; --bs-btn-hover-border-color: var(--dn-warning-dark);
+    --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--dn-warning-dark); --bs-btn-active-border-color: var(--dn-warning-dark);
+    --dn-spin: #b45309;
+}
+.dn-workspace .btn-info {
+    --bs-btn-color: #fff; --bs-btn-bg: #0284c7; --bs-btn-border-color: #0284c7;
+    --bs-btn-hover-color: #fff; --bs-btn-hover-bg: #0369a1; --bs-btn-hover-border-color: #0369a1;
+    --bs-btn-active-color: #fff; --bs-btn-active-bg: #075985; --bs-btn-active-border-color: #075985;
+    --dn-spin: #fff;
+}
+.dn-workspace .btn-dark {
+    --bs-btn-color: #fff; --bs-btn-bg: #0f172a; --bs-btn-border-color: #0f172a;
+    --bs-btn-hover-color: #fff; --bs-btn-hover-bg: #1e293b; --bs-btn-hover-border-color: #1e293b;
+    --bs-btn-active-color: #fff; --bs-btn-active-bg: #334155; --bs-btn-active-border-color: #334155;
+    --dn-spin: #fff;
+}
+.dn-workspace .btn-link {
+    --bs-btn-color: var(--dn-primary); --bs-btn-hover-color: var(--dn-primary-dark); --bs-btn-active-color: var(--dn-primary-darker);
+    --bs-btn-padding-x: 6px; font-weight: 700; text-decoration: none;
+}
+.dn-workspace .btn-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* States */
+.dn-workspace .btn:focus-visible { outline: 3px solid rgb(var(--dn-primary-rgb) / 35%); outline-offset: 2px; box-shadow: none; }
+.dn-workspace .btn:not(:disabled):not(.disabled):active { transform: translateY(1px); }
+.dn-workspace :is(.btn:disabled, .btn.disabled, fieldset:disabled .btn) { cursor: not-allowed; box-shadow: none; transform: none; }
+.dn-workspace .btn.is-loading { position: relative; color: transparent !important; pointer-events: none; cursor: progress; }
+.dn-workspace .btn.is-loading > * { visibility: hidden; }
+.dn-workspace .btn.is-loading::after {
+    content: ""; position: absolute; top: 50%; left: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px;
+    border: 2px solid var(--dn-spin, var(--dn-primary)); border-right-color: transparent; border-radius: 50%;
+    animation: dn-spin .65s linear infinite;
+}
+@keyframes dn-spin { to { transform: rotate(360deg); } }
+
+/* Platform admin (no Bootstrap there): the same variables drive its .btn, .btn.secondary and .btn.danger */
+.dn-platform .btn {
+    --bs-btn-color: #fff; --bs-btn-bg: var(--dn-primary); --bs-btn-border-color: var(--dn-primary);
+    --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--dn-primary-dark); --bs-btn-hover-border-color: var(--dn-primary-dark);
+    --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--dn-primary-darker); --bs-btn-active-border-color: var(--dn-primary-darker);
+    --dn-spin: #fff;
+    color: var(--bs-btn-color); background-color: var(--bs-btn-bg); border: 1px solid var(--bs-btn-border-color);
+}
+.dn-platform .btn.secondary {
+    --bs-btn-color: var(--dn-text-main); --bs-btn-bg: var(--dn-surface); --bs-btn-border-color: var(--dn-line);
+    --bs-btn-hover-color: var(--dn-text-main); --bs-btn-hover-bg: var(--dn-hover); --bs-btn-hover-border-color: var(--dn-line-strong);
+    --bs-btn-active-color: var(--dn-text-main); --bs-btn-active-bg: var(--dn-pressed); --bs-btn-active-border-color: var(--dn-line-strong);
+    --dn-spin: var(--dn-primary);
+}
+.dn-platform .btn.danger {
+    --bs-btn-color: var(--dn-danger); --bs-btn-bg: var(--dn-surface); --bs-btn-border-color: rgb(220 38 38 / 40%);
+    --bs-btn-hover-color: var(--dn-danger-dark); --bs-btn-hover-bg: #fef2f2; --bs-btn-hover-border-color: var(--dn-danger);
+    --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--dn-danger); --bs-btn-active-border-color: var(--dn-danger);
+    --dn-spin: var(--dn-danger);
+}
+.dn-platform .btn:hover { color: var(--bs-btn-hover-color); background-color: var(--bs-btn-hover-bg); border-color: var(--bs-btn-hover-border-color); }
+.dn-platform .btn:active { color: var(--bs-btn-active-color); background-color: var(--bs-btn-active-bg); border-color: var(--bs-btn-active-border-color); }
+.dn-platform .btn:is(:disabled, [aria-disabled="true"]) { opacity: .5; pointer-events: none; }
+
+/* Touch: buttons stay easy to tap on phones */
+@media (max-width: 575.98px) {
+    .dn-workspace .btn { min-height: 42px; }
+    .dn-workspace :is(.btn-sm, .btn-group-sm > .btn) { min-height: 36px; }
+}
+
+/* Logo block for every panel sidebar (resources/views/components/workspace/brand.blade.php) */
+.dn-brand { display: grid; grid-template-columns: 34px auto; column-gap: 9px; row-gap: 4px; align-items: center; justify-content: start; text-decoration: none; color: inherit; }
+.dn-workspace .dn-brand img.dn-brand-mark { width: 34px !important; height: 34px !important; max-width: none !important; object-fit: contain; filter: none; }
+.dn-workspace .dn-brand img.dn-brand-wordmark { width: 121px !important; height: 23px !important; max-width: none !important; object-fit: contain; filter: none; }
+.dn-brand-tagline { grid-column: 1 / -1; padding-left: 10px; font-size: 13px; font-weight: 600; letter-spacing: .01em; color: var(--dn-muted); white-space: nowrap; }
+.dn-workspace .dn-brand .dn-brand-role { grid-column: 2; justify-self: start; display: inline-block; margin: 0; padding: 2px 8px; border-radius: 999px; background: var(--dn-primary-light); color: var(--dn-primary); font-size: 10px; font-weight: 800; line-height: 1.5; letter-spacing: .08em; text-transform: uppercase; }
+[data-bs-theme="dark"] .dn-workspace .dn-brand img.dn-brand-wordmark { filter: brightness(0) invert(1); }
+.dn-platform .sidebar > .brand { height: auto; min-height: 66px; padding: 18px 12px 14px; }
+.dn-workspace .sa-sidebar .brand { height: auto; min-height: 66px; padding: 18px 20px 14px; }
+
+/* Platform admin: header title next to the menu button, and nothing wider than a phone screen */
+.dn-platform .top > div:first-child { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: center; min-width: 0; }
+.dn-platform .top > div:first-child > .dn-menu-toggle { grid-row: 1 / span 2; }
+.dn-platform .top > div:first-child > b { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dn-platform .top > div:first-child > div { grid-column: 2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dn-platform .top .split { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.dn-platform .top .split .badge { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dn-platform :is(.grid, .kpis, .row2) > * { min-width: 0; }
+.dn-platform .models-tabs-strip { max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
+.dn-platform :is(.mono, code) { overflow-wrap: anywhere; }
+@media (max-width: 575.98px) {
+    .dn-platform .top > div:first-child > div, .dn-platform .top .split .badge { display: none; }
+    .dn-platform .row2 { grid-template-columns: minmax(0, 1fr); }
+}
+.dn-platform :is(.chart-actions-area, .chart-header-wrap) { max-width: 100%; min-width: 0; }
+.dn-platform .chart-tab-switcher { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.dn-platform .main { overflow-x: clip; }
+.dn-platform .nav a { align-items: center; }
+.dn-platform .nav a > .lucide { flex-shrink: 0; opacity: .85; }
+.dn-platform .nav a.active > .lucide { opacity: 1; }
+
+/* Apply the variant colours directly, so older page rules (for example .btn-navy in the business layout) cannot
+   override them. Only the shared variants are listed; page-specific buttons such as .btn-linkedin keep their look. */
+.dn-workspace .btn:is(.btn-primary, .btn-navy, .btn-auth, .btn-secondary, .btn-light, .btn-white, .btn-outline-secondary, .btn-outline-dark, .btn-outline-primary, .btn-outline-navy, .btn-outline-info, .btn-success, .btn-emerald, .btn-outline-success, .btn-danger, .btn-outline-danger, .btn-warning, .btn-outline-warning, .btn-info, .btn-dark, .btn-link) {
+    color: var(--bs-btn-color); background-color: var(--bs-btn-bg); border: 1px solid var(--bs-btn-border-color);
+}
+.dn-workspace .btn:is(.btn-primary, .btn-navy, .btn-auth, .btn-secondary, .btn-light, .btn-white, .btn-outline-secondary, .btn-outline-dark, .btn-outline-primary, .btn-outline-navy, .btn-outline-info, .btn-success, .btn-emerald, .btn-outline-success, .btn-danger, .btn-outline-danger, .btn-warning, .btn-outline-warning, .btn-info, .btn-dark, .btn-link):hover {
+    color: var(--bs-btn-hover-color); background-color: var(--bs-btn-hover-bg); border-color: var(--bs-btn-hover-border-color);
+}
+.dn-workspace .btn:is(.btn-primary, .btn-navy, .btn-auth, .btn-secondary, .btn-light, .btn-white, .btn-outline-secondary, .btn-outline-dark, .btn-outline-primary, .btn-outline-navy, .btn-outline-info, .btn-success, .btn-emerald, .btn-outline-success, .btn-danger, .btn-outline-danger, .btn-warning, .btn-outline-warning, .btn-info, .btn-dark, .btn-link):is(:active, .active, .show),
+.dn-workspace .btn-check:checked + .btn:is(.btn-primary, .btn-navy, .btn-secondary, .btn-light, .btn-white, .btn-outline-secondary, .btn-outline-dark, .btn-outline-primary, .btn-outline-navy, .btn-outline-info, .btn-outline-success, .btn-outline-danger, .btn-outline-warning) {
+    color: var(--bs-btn-active-color); background-color: var(--bs-btn-active-bg); border-color: var(--bs-btn-active-border-color);
+}
+.dn-workspace .btn:is(.btn-primary, .btn-navy, .btn-auth, .btn-secondary, .btn-light, .btn-white, .btn-outline-secondary, .btn-outline-dark, .btn-outline-primary, .btn-outline-navy, .btn-outline-info, .btn-success, .btn-emerald, .btn-outline-success, .btn-danger, .btn-outline-danger, .btn-warning, .btn-outline-warning, .btn-info, .btn-dark, .btn-link):is(:disabled, .disabled) {
+    color: var(--bs-btn-disabled-color, var(--bs-btn-color)); background-color: var(--bs-btn-disabled-bg, var(--bs-btn-bg)); border-color: var(--bs-btn-disabled-border-color, var(--bs-btn-border-color)); opacity: .5;
+}
+.dn-workspace .btn-link { border-color: transparent !important; background-color: transparent !important; }
+
+/* Empty tables and lists: one friendly look everywhere */
+.dn-workspace .dn-empty-cell { padding: 0 !important; border-bottom: 0 !important; }
+.dn-empty { display: grid; justify-items: center; gap: 4px; padding: 44px 16px; text-align: center; }
+.dn-empty-icon { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 8px; border-radius: 16px; background: var(--dn-primary-light); color: var(--dn-primary); font-size: 24px; }
+.dn-empty-title { margin: 0; font-size: 15px; font-weight: 800; color: var(--dn-text-main); }
+.dn-empty-hint { margin: 0; max-width: 42ch; font-size: 13px; color: var(--dn-muted); }
+.dn-workspace .table td[colspan].text-center.text-muted { padding-top: 40px !important; padding-bottom: 40px !important; font-size: 13.5px; }
+/* Dark mode: a deeper blue behind white button text keeps it readable */
+[data-bs-theme="dark"] .dn-workspace :is(.btn-primary, .btn-navy, .btn-auth) {
+    --bs-btn-bg: #2f7bf0; --bs-btn-border-color: #2f7bf0; --bs-btn-hover-bg: #1f66d6; --bs-btn-hover-border-color: #1f66d6;
+    --bs-btn-active-bg: #1854b4; --bs-btn-active-border-color: #1854b4; --bs-btn-disabled-bg: #2f7bf0; --bs-btn-disabled-border-color: #2f7bf0;
+}
+/* Dark mode: navy headings and links (".text-navy") become light, so titles and names stay readable */
+[data-bs-theme="dark"] .dn-workspace .text-navy { color: #f3f6fb !important; }
+[data-bs-theme="dark"] .dn-workspace a.text-navy:hover { color: #8fb8ff !important; }
+/* Row actions stay on one line, so table rows don't grow tall on phones (the table scrolls sideways instead) */
+.dn-workspace .table td:last-child:has(> .btn, > form > .btn, > .btn-group, > .d-flex > .btn) { white-space: nowrap; }
+/* A count shown beside filters (for example "343 unread"): information, not a button */
+.dn-count-chip { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--dn-control-h); padding: 8px 14px; border-radius: var(--dn-btn-radius); background: var(--dn-primary-light); color: var(--dn-primary-dark); font-size: 13.5px; font-weight: 800; white-space: nowrap; }
+[data-bs-theme="dark"] .dn-count-chip { background: rgb(47 123 240 / 18%); color: #8fb8ff; }
+/* Notifications: unread rows get a blue edge and dot instead of a solid blue block */
+.dn-workspace .list-group-item.dn-unread { background: rgb(var(--dn-primary-rgb) / 5%); box-shadow: inset 3px 0 0 var(--dn-primary); }
+.dn-unread-dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--dn-primary); vertical-align: middle; }
