@@ -10,6 +10,8 @@
 
 ## OAuth setup
 
+See the [Google OAuth review checklist](google-oauth-review.md) for the scope justification, recording coverage and release checks.
+
 Register these exact HTTPS redirect paths on the client used for each feature. The base URL on production is `https://dhanode.com`. Use the client ID and secret for the matching app. Calendar, Ads and Sheets fall back to the main Google client when both service-specific variables are empty. YouTube has independent credentials. Keep all secrets on the server.
 
 | Feature | Redirect path | Requested permissions |
