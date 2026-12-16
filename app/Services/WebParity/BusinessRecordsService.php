@@ -262,8 +262,12 @@ class BusinessRecordsService
 
     public function scheduledJobs(int $businessId): View
     {
-        $rows = DB::table('scheduled_jobs')->where('business_id', $businessId)->orderByDesc('id')->select('id', 'job_type', 'scheduled_at', 'completed_at', 'status')->paginate(20)
-            ->through(function ($row) {
+        $cancellation = app(\App\Services\AI\ScheduledGenerationCancellation::class);
+        $rows = DB::table('scheduled_jobs')->where('business_id', $businessId)->orderByDesc('id')->select('id', 'business_id', 'job_type', 'scheduled_at', 'completed_at', 'status', 'payload')->paginate(20)
+            ->through(function ($row) use ($cancellation) {
+                // Cancelling before it runs gives the credits back (Refund and Cancellation Policy, section 4).
+                $row->cancel_id = $cancellation->allowed($row, (int) auth()->id()) ? $row->id : null;
+                unset($row->payload);
                 $row->job_type = self::JOBS[$row->job_type] ?? $row->job_type;
 
                 return $this->labels($this->dates($row, ['scheduled_at', 'completed_at']), in_array($row->job_type, self::JOBS, true) ? ['status'] : ['status', 'job_type']);
@@ -271,7 +275,9 @@ class BusinessRecordsService
 
         return $this->page('Scheduled Work', 'AI images, AI videos and training sessions planned for this business.', $rows,
             ['job_type' => 'Work', 'scheduled_at' => 'Planned for', 'status' => 'Status', 'completed_at' => 'Finished'],
-            ['Image studio' => route('admin.ai-content.image-generation'), 'Video studio' => route('admin.ai-content.video-generation')]);
+            ['Image studio' => route('admin.ai-content.image-generation'), 'Video studio' => route('admin.ai-content.video-generation')],
+            'Cancel a planned image or video before it runs, and its credits go back to your wallet at once.', null,
+            ['name' => 'admin.integrations-system.scheduled-jobs.cancel', 'key' => 'cancel_id', 'label' => 'Cancel', 'confirm' => 'Cancel this planned work? Its credits go back to your wallet.']);
     }
 
     public function schedules(int $businessId): View

@@ -12,6 +12,10 @@
 .foot a:hover { color: #fff; }
 .foot a:focus-visible { outline: 2px solid #4d94ff; outline-offset: 3px; border-radius: 4px; }
 .fcol li a { display: inline-flex; align-items: flex-start; gap: 10px; padding: 6px 0; }
+.fprefs { padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: color 0.15s; }
+.fprefs:hover { color: #fff; }
+.fprefs:focus-visible { outline: 2px solid #4d94ff; outline-offset: 3px; border-radius: 4px; }
+.fl a { text-decoration: underline; text-underline-offset: 3px; }
 .fct .i { width: 18px; height: 18px; flex: none; margin-top: 2px; fill: none; stroke: #4d94ff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .fct span { max-width: 26ch; }
 .fsoc { display: flex; gap: 10px; }

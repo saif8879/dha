@@ -1,4 +1,4 @@
-@props(['title', 'description', 'updated' => null])
+@props(['title', 'description', 'updated' => null, 'version' => null, 'lede' => null])
 {{-- Plain public text page. It needs no JavaScript, so app reviewers and search engines can always read it. --}}
 <!doctype html>
 <html lang="en">
@@ -26,6 +26,30 @@
         ul { padding-left: 22px; }
         li { margin-bottom: 6px; }
         .when { color: var(--mute); }
+        .lede { margin: 0 0 18px; color: var(--mute); font-size: 19px; }
+        h3 { margin: 24px 0 6px; font-size: 18px; }
+        .first, .simple { margin: 24px 0; padding: 18px 20px; border-radius: 14px; }
+        .first { background: #fff8e6; border: 1px solid #f2dca4; }
+        .simple { background: #eef4ff; border: 1px solid #d3e1fb; }
+        .first > :last-child, .simple > :last-child { margin-bottom: 0; }
+        .simple strong, .first strong { display: block; margin-bottom: 6px; }
+        .table { margin: 0 0 16px; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+        table { width: 100%; border-collapse: collapse; font-size: 15.5px; line-height: 1.5; }
+        th, td { padding: 10px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+        th { background: #f5f8fc; font-weight: 600; white-space: nowrap; }
+        tr:last-child td { border-bottom: 0; }
+        @media (max-width: 560px) { table { min-width: 520px; } }
+        .officer { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0 0 14px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; }
+        .officer dt { color: var(--mute); font-size: 14px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding-top: 2px; }
+        .officer dd { margin: 0; }
+        @media (max-width: 480px) { .officer { grid-template-columns: 1fr; } .officer dd { margin-bottom: 8px; } }
+        .others { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); }
+        .others ul { columns: 2 220px; padding-left: 18px; }
+        button.prefs { padding: 0; border: 0; background: none; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+        button.prefs:hover { text-decoration: underline; }
+        .btn-prefs { min-height: 44px; padding: 0 20px; border: 1.5px solid var(--blue); border-radius: 999px; background: #fff; color: var(--blue); font: 600 16px/1 Inter, system-ui, sans-serif; cursor: pointer; }
+        .btn-prefs:hover { background: #eef4ff; }
+        .btn-prefs:focus-visible, button.prefs:focus-visible { outline: 3px solid #0b6cff; outline-offset: 3px; }
         footer { color: #b8c4d6; background: var(--navy); font-size: 15px; }
         footer .foot { display: grid; gap: 18px; padding: 32px 0 28px; }
         footer nav, footer .reach { display: flex; flex-wrap: wrap; gap: 8px 24px; width: auto; margin: 0; }
@@ -34,6 +58,7 @@
         footer .reach a { color: #b8c4d6; text-decoration: none; }
         footer .legal { padding-top: 18px; border-top: 1px solid rgb(255 255 255 / 12%); font-size: 14px; }
     </style>
+    @include('website._consent')
 </head>
 <body>
     <header class="bar"><div>
@@ -42,8 +67,19 @@
     </div></header>
     <main>
         <h1>{{ $title }}</h1>
-        @if($updated)<p class="when">Last updated: {{ $updated }}</p>@endif
+        @if($lede)<p class="lede">{{ $lede }}</p>@endif
+        @if($updated)<p class="when">Last updated: {{ $updated }}@if($version) · Version {{ $version }}@endif</p>@endif
         {{ $slot }}
+        @if(array_key_exists((string) request()->route()?->getName(), config('legal.policies')))
+        <nav class="others" aria-label="Policies">
+            <h2>Our policies</h2>
+            <ul>
+                @foreach(config('legal.policies') as $route => $name)
+                    <li><a href="{{ route($route) }}" @if(url()->current() === route($route)) aria-current="page" @endif>{{ $name }}</a></li>
+                @endforeach
+            </ul>
+        </nav>
+        @endif
     </main>
     <footer><div class="foot">
         <nav aria-label="Footer">
@@ -52,6 +88,7 @@
             <a href="{{ route('website.terms') }}">Terms</a>
             <a href="{{ route('website.contact-us') }}">Contact</a>
             <a href="{{ route('website.account-deletion-request') }}">Account deletion</a>
+            <button type="button" class="prefs" data-cookie-preferences>Cookie preferences</button>
         </nav>
         <div class="reach">
             <a href="tel:{{ preg_replace('/\s+/', '', config('company.phone')) }}">{{ config('company.phone') }}</a>

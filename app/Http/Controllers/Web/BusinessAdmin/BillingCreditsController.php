@@ -10,6 +10,7 @@ use App\Services\Billing\BundleWallet;
 use App\Services\Billing\CheckoutService;
 use App\Services\Billing\MonthlyBundle;
 use App\Services\Billing\OrderSettlementService;
+use App\Services\Billing\PlanChanges;
 use App\Services\Billing\PlanCatalogService;
 use App\Services\Website\ContactMessageService;
 use Illuminate\Http\RedirectResponse;
@@ -57,7 +58,47 @@ class BillingCreditsController
             'businesses' => $businesses, 'isOwner' => (int) request()->user()->id === $account->ownerId,
             'canBuyAddOns' => $account->live() && ! $account->onTrial() && in_array($account->planCode, MonthlyBundle::checkoutCodes(), true),
             'checkoutAvailable' => app(CheckoutService::class)->available(),
+            'changes' => app(PlanChanges::class), 'cancelled' => PlanChanges::cancelled($subscription),
+            'addOnsNext' => $meta['add_ons_next'] ?? null,
         ]);
+    }
+
+    /** Refund and Cancellation Policy, section 1: the package stays until the paid period ends, then stops. */
+    public function cancelPlan(Request $r, PlanChanges $changes): RedirectResponse
+    {
+        $d = $r->validate(['reason' => ['nullable', 'string', 'max:500']]);
+        $account = $this->ownerAccount($r);
+        $subscription = $changes->cancel($account, (int) $r->user()->id, $d['reason'] ?? null);
+
+        return redirect()->route('admin.billing-credits.current-plan')->with('success', 'Your package is cancelled. You keep it until '
+            .\App\Support\IndiaTime::show($subscription->ends_at, '-', 'd M Y').' and you will not be charged again.');
+    }
+
+    public function resumePlan(Request $r, PlanChanges $changes): RedirectResponse
+    {
+        $changes->resume($this->ownerAccount($r), (int) $r->user()->id);
+
+        return redirect()->route('admin.billing-credits.current-plan')->with('success', 'Your package will continue. Renew it before the cycle ends to keep it running.');
+    }
+
+    /** Refund and Cancellation Policy, section 1: add-ons can be removed any time, from the next billing date. */
+    public function removeAddOns(Request $r, PlanChanges $changes): RedirectResponse
+    {
+        $d = $r->validate(['keep' => ['required', 'array'], 'keep.*' => ['nullable', 'integer', 'min:0', 'max:500']]);
+        $account = $this->ownerAccount($r);
+        $changes->scheduleAddOnRemoval($account, array_map('intval', (array) $d['keep']), (int) $r->user()->id);
+
+        return redirect()->route('admin.billing-credits.current-plan')->with('success', 'Saved. The add-ons change from your next billing date, '
+            .\App\Support\IndiaTime::show($account->subscription->current_period_end, '-', 'd M Y').'. This cycle keeps what you paid for.');
+    }
+
+    /** Only the account owner may cancel or change what the account pays for. */
+    private function ownerAccount(Request $r): BillingAccount
+    {
+        $account = $this->account();
+        abort_unless((int) $r->user()->id === $account->ownerId, 403, 'Only the account owner can change the package.');
+
+        return $account;
     }
 
     public function planComparison(Request $r)
@@ -69,6 +110,7 @@ class BillingCreditsController
             'account' => $account, 'currency' => $currency, 'plans' => app(PlanCatalogService::class)->plans(),
             'trialUsed' => DB::table('subscriptions')->whereIn('business_id', $account->businessIds)->exists(),
             'checkoutAvailable' => app(CheckoutService::class)->available(), 'addOns' => MonthlyBundle::addOns(),
+            'changes' => app(PlanChanges::class), 'renewalAddOns' => app(PlanChanges::class)->addOnsForRenewal($account),
         ]);
     }
 

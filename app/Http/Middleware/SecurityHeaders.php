@@ -26,6 +26,11 @@ class SecurityHeaders
                 $port = (int) config('broadcasting.connections.reverb.options.port');
                 $policy = str_replace('connect-src ', "connect-src ws://127.0.0.1:{$port} ", $policy);
             }
+            // Public website pages (Cookie Policy): the Meta Pixel, only after the visitor allows it (public/assets/website/consent.js),
+            // and Cloudflare Web Analytics, which counts visits without cookies when it is turned on in Cloudflare.
+            if ($request->routeIs('home', 'website.*')) {
+                $policy = str_replace('script-src ', 'script-src https://connect.facebook.net https://static.cloudflareinsights.com ', $policy);
+            }
             $response->headers->set('Content-Security-Policy', $policy);
         }
         if ($request->isSecure() && config('launch.security_headers.hsts')) {

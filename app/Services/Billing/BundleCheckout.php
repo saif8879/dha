@@ -13,6 +13,8 @@ final class BundleCheckout
 {
     /**
      * Launch, Grow or Scale for one month, with optional add-ons. Empire is sold by quote only.
+     * An upgrade during a paid cycle takes the unused value of that cycle off the price (Refund and Cancellation
+     * Policy, section 2). A renewal or downgrade starts on the next billing date, so only one can wait in line.
      *
      * @param array<string, int> $addOns
      * @return array{order: array<string, mixed>, meta: array<string, mixed>, purpose: string}
@@ -27,8 +29,22 @@ final class BundleCheckout
         $items = [$this->line('base', MonthlyBundle::name($code).' monthly fee', 1, MonthlyBundle::price($code, $currency), ['code' => $code])];
         $items = array_merge($items, $this->addOnLines($addOns, $currency));
         $plan = \Illuminate\Support\Facades\DB::table('plans')->where('code', $code)->firstOrFail();
+        $account = BillingAccount::forBusiness($businessId);
+        $changes = app(PlanChanges::class);
+        $change = $changes->kind($account, $code);
+        if (in_array($change, [PlanChanges::RENEW, PlanChanges::DOWNGRADE], true) && $changes->queuedCycle($account)) {
+            throw ValidationException::withMessages(['plan_id' => 'Your next month is already paid. You can renew or change the package after it starts on '
+                .\App\Support\IndiaTime::show($account->subscription->current_period_end, '-', 'd M Y').'.']);
+        }
+        if ($change === PlanChanges::UPGRADE) {
+            $due = array_sum(array_column($items, 'amount_minor'));
+            $credit = min($changes->unusedValue($account, $currency), max(0, $due - $this->minimumTopUp($currency)));
+            if ($credit > 0) {
+                $items[] = $this->line('credit', 'Unused value of your '.$account->packageName().' month', 1, -$credit, ['from' => $account->planCode]);
+            }
+        }
 
-        return $this->order($items, $currency, 'SUB-'.Str::upper($key), 'subscription_change', ['plan_id' => $plan->id], ['plan_code' => $code],
+        return $this->order($items, $currency, 'SUB-'.Str::upper($key), 'subscription_change', ['plan_id' => $plan->id], ['plan_code' => $code, 'change' => $change],
             'Dhanode '.MonthlyBundle::name($code).' package');
     }
 

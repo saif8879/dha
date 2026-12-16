@@ -140,6 +140,8 @@ export default function DemoModal({ open, onClose }) {
       const result = await submitDemo({ name: form.name.trim(), business: form.business.trim(), cc: form.cc, phone: digits, industry: form.industry });
       setCalendar(result.calendar);
       setBooking(result.booking);
+      // Counted for our ads only if the visitor allowed ads measurement (public/assets/website/consent.js).
+      window.dhanodeTrack?.('Schedule');
       await sleep(1500);
       if (openRef.current) setStep(3);
     } catch (x) {

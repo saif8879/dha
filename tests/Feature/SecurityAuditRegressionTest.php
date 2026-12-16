@@ -132,7 +132,7 @@ class SecurityAuditRegressionTest extends TestCase
 
     public function test_web_onboarding_cannot_skip_otp_or_be_replayed(): void
     {
-        $this->post('/admin/registration-onboarding/registration-start', ['name' => 'Skip Otp', 'email' => 'skip-otp@example.test'])->assertRedirect();
+        $this->post('/admin/registration-onboarding/registration-start', ['accept_terms' => '1', 'name' => 'Skip Otp', 'email' => 'skip-otp@example.test'])->assertRedirect();
         $userId = DB::table('users')->where('email', 'skip-otp@example.test')->value('id');
         $session = ['registration_user_id' => $userId, 'org_name' => 'Skip Otp Business'];
 

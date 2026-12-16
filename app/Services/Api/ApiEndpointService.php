@@ -33,7 +33,8 @@ class ApiEndpointService
     private const NOT_IMPLEMENTED = [63, 83, 84];
 
     /** Subscription changes must go through the payment flow, never through this engine. */
-    private const BILLING_WRITES = [177, 187, 188];
+    // 187 and 188 (cancel and resume) are handled in BillingController with PlanChanges.
+    private const BILLING_WRITES = [177];
 
     /** Tables this engine may never insert into or update (money, identity, access control). */
     private const WRITE_BLOCKED_TABLES = [

@@ -47,6 +47,15 @@
 			</array>
 		</dict>
 	</dict>
+	<!-- Shown by iOS when the app first asks. They match the Privacy Policy: the microphone only for voice answers, Face ID only on the phone. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Dhanode uses the microphone only when you record a voice answer.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Dhanode turns your recorded voice answer into text.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Use Face ID to unlock Dhanode. The check happens on your phone and nothing is sent to us.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose photos or videos to upload to your business, AI studio or a support ticket.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

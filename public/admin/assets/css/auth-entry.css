@@ -40,3 +40,5 @@ body.auth-entry{margin:0;background:#f7faff;color:var(--entry-ink);font-family:N
 .entry-google:hover{background:#e6e6e6;color:#171717}
 .entry-google:active{background:#ddd}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Sign-up: 18 or older, and the Terms of Service and Privacy Policy accepted. */
+.entry-check{display:flex;align-items:flex-start;gap:12px;margin:4px 0 20px;font-size:14.5px;line-height:1.55;color:#33415c}.entry-check input{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:var(--entry-blue);cursor:pointer}.entry-check label{cursor:pointer}.entry-check a{color:#0964dd;font-weight:750}.entry-check input:focus-visible{outline:3px solid var(--entry-blue);outline-offset:2px}

@@ -126,6 +126,7 @@ final class InvoiceService
                     'base' => 'Monthly Bundle package for one billing month. Includes the package\'s AI credits for that month.',
                     'add_on' => 'Monthly add-on above the package limit, for the billing month.',
                     'top_up' => 'Prepaid AI wallet credits. Bought credits carry forward and never expire.',
+                    'credit' => 'Adjusted for the unused days of the previous package (upgrade).',
                     default => 'Dhanode service.',
                 },
                 'quantity' => (int) ($line['quantity'] ?? 1), 'unit' => ((int) ($line['unit_minor'] ?? 0)) / 100, 'amount' => ((int) ($line['amount_minor'] ?? 0)) / 100,

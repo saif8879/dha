@@ -334,6 +334,7 @@
                         <li><a class="dropdown-item" href="/admin/authentication/notification-preferences"><x-lucide name="bell" size="16" /> Notification Settings</a></li>
                         <li><a class="dropdown-item" href="{{ route('admin.authentication.display-preferences') }}"><x-lucide name="languages" size="16" /> Language & Layout</a></li>
                         <li><a class="dropdown-item" href="{{ route('admin.integrations-system.privacy-data-controls') }}"><x-lucide name="shield-check" size="16" /> Privacy & My Data</a></li>
+                        <li><a class="dropdown-item" href="{{ route('admin.integrations-system.support-tickets') }}"><x-lucide name="circle-help" size="16" /> Help & Support</a></li>
                         <li><hr class="dropdown-divider"></li>
                         <li>
                             <form action="/admin/authentication/logout" method="POST">

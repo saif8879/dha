@@ -133,4 +133,9 @@ return [
         'bulk_per_minute' => (int) env('MSGKING_BULK_PER_MINUTE', 30),
         'allowed_waba_ids' => array_values(array_filter(array_map('trim', explode(',', (string) env('MSGKING_ALLOWED_WABA_IDS', ''))))),
     ],
+
+    // Meta Pixel on the public website. It loads only after a visitor allows ads measurement (Cookie Policy).
+    'meta_pixel' => [
+        'id' => env('META_PIXEL_ID', '830164313420063'),
+    ],
 ];

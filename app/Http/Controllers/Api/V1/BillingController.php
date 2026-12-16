@@ -9,6 +9,7 @@ use App\Services\Billing\PlanCatalogService;
 use App\Services\Billing\OrderSettlementService;
 use App\Services\Billing\BundleCheckout;
 use App\Services\Billing\BillingAccount;
+use App\Services\Billing\PlanChanges;
 use App\Services\Payments\RazorpayWebhook;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
@@ -180,14 +181,29 @@ class BillingController extends Controller
         return $this->endpoints->execute($request, 186);
     }
 
-    public function createBusinessesSubscriptionCancel(Request $request): Response
+    /** Refund and Cancellation Policy, section 1: the package stays until the paid period ends, then stops. Owner only. */
+    public function createBusinessesSubscriptionCancel(Request $request, PlanChanges $changes): Response
     {
-        return $this->endpoints->execute($request, 187);
+        $data = $request->validate(['reason' => 'nullable|string|max:500']);
+        $subscription = $changes->cancel($this->ownerAccount($request), (int) $request->user()->id, $data['reason'] ?? null);
+
+        return ApiResponse::success(['public_id' => $subscription->public_id, 'status' => $subscription->status, 'cancelled_at' => $subscription->cancelled_at, 'ends_at' => $subscription->ends_at],
+            'Your package is cancelled. You keep it until the paid period ends and you will not be charged again.');
     }
 
-    public function createBusinessesSubscriptionResume(Request $request): Response
+    public function createBusinessesSubscriptionResume(Request $request, PlanChanges $changes): Response
     {
-        return $this->endpoints->execute($request, 188);
+        $subscription = $changes->resume($this->ownerAccount($request), (int) $request->user()->id);
+
+        return ApiResponse::success(['public_id' => $subscription->public_id, 'status' => $subscription->status, 'cancelled_at' => null, 'ends_at' => null], 'Your package will continue.');
+    }
+
+    private function ownerAccount(Request $request): BillingAccount
+    {
+        $account = BillingAccount::forBusiness((int) $request->attributes->get('business')->id);
+        abort_unless((int) $request->user()->id === $account->ownerId, 403, 'Only the account owner can change the package.');
+
+        return $account;
     }
 
     public function getBusinessesInvoices(Request $request): Response

@@ -139,6 +139,16 @@ Route::post('/authentication/login-email-or-mobile', [AuthenticationController::
 
 Route::view('/privacy-policy', 'website.privacy-policy')->name('website.privacy');
 Route::view('/terms', 'website.terms')->name('website.terms');
+// The company's other published policies (config/legal.php lists them all).
+Route::view('/cookie-policy', 'website.cookie-policy')->name('website.cookies');
+Route::view('/acceptable-use-policy', 'website.acceptable-use-policy')->name('website.acceptable-use');
+Route::view('/refund-and-cancellation-policy', 'website.refund-policy')->name('website.refunds');
+Route::view('/copyright-and-takedown-policy', 'website.copyright-policy')->name('website.copyright');
+Route::view('/grievance-redressal-policy', 'website.grievance-policy')->name('website.grievance');
+Route::redirect('/terms-of-service', '/terms');
+Route::redirect('/cookies', '/cookie-policy');
+Route::redirect('/refund-policy', '/refund-and-cancellation-policy');
+Route::redirect('/grievance', '/grievance-redressal-policy');
 Route::get('/pricing', [PublicWebsiteController::class, 'pricing'])->name('website.pricing-page');
 Route::get('/contact', [PublicWebsiteController::class, 'contact'])->name('website.contact-us');
 Route::post('/contact', [PublicWebsiteController::class, 'sendContactMessage'])
@@ -175,6 +185,8 @@ Route::middleware(['auth', 'web.session', 'business.context', 'web.permission'])
     Route::redirect('/marketing/meta-ads', '/admin/meta-ads/campaign-list');
     Route::redirect('/employees', '/admin/team-access/employee-list');
     Route::redirect('/credits', '/admin/billing-credits/credit-wallet');
+    // Help & Support (Grievance Redressal Policy): the help icon of the workspace header opens the tickets.
+    Route::redirect('/support', '/admin/integrations-system/support-tickets');
     Route::redirect('/integrations', '/admin/integrations-system/integration-connections');
     Route::redirect('/automation/linkedin', '/admin/linkedin');
 });
@@ -188,6 +200,9 @@ Route::prefix('admin')->name('platform-admin.')->group(function (): void {
     Route::get('ganpatibappa.morya2027', [PlatformAdminAuthController::class, 'create'])->name('login');
     Route::post('ganpatibappa.morya2027', [PlatformAdminAuthController::class, 'store'])->middleware('throttle:8,1')->name('login.store');
     Route::middleware(['super-admin', 'web.session'])->group(function (): void {
+        Route::get('content-takedowns', [\App\Http\Controllers\Web\Admin\ContentTakedownController::class, 'index'])->name('content-takedowns.index');
+        Route::post('content-takedowns', [\App\Http\Controllers\Web\Admin\ContentTakedownController::class, 'store'])->name('content-takedowns.store');
+        Route::post('content-takedowns/{takedown}/restore', [\App\Http\Controllers\Web\Admin\ContentTakedownController::class, 'restore'])->name('content-takedowns.restore');
         Route::get('training-demo-timing', [TrainingDemoController::class, 'index'])->name('training-demo.index');
         Route::post('training-demo-timing', [TrainingDemoController::class, 'update'])->name('training-demo.update');
         Route::get('mobile-navigation', [MobileNavigationController::class, 'index'])->name('mobile-navigation.index');
@@ -626,6 +641,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('billing-credits/buy-credit-pack', [BillingCreditsController::class, 'purchaseCreditPack'])->name('billing-credits.buy-credit-pack.store');
         Route::post('billing-credits/top-up', [BillingCreditsController::class, 'topUp'])->name('billing-credits.top-up');
         Route::post('billing-credits/add-ons', [BillingCreditsController::class, 'purchaseAddOns'])->name('billing-credits.add-ons');
+        Route::post('billing-credits/add-ons/remove', [BillingCreditsController::class, 'removeAddOns'])->name('billing-credits.add-ons.remove');
+        Route::post('billing-credits/cancel', [BillingCreditsController::class, 'cancelPlan'])->name('billing-credits.cancel');
+        Route::post('billing-credits/resume', [BillingCreditsController::class, 'resumePlan'])->name('billing-credits.resume');
         Route::post('billing-credits/request-quote', [BillingCreditsController::class, 'requestQuote'])->name('billing-credits.request-quote');
         Route::get('billing-credits/orders', [BillingCreditsController::class, 'orders'])->name('billing-credits.orders');
         Route::get('billing-credits/payments', [BillingCreditsController::class, 'payments'])->name('billing-credits.payments');
@@ -640,6 +658,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('integrations-system/outgoing-webhooks', [IntegrationsSystemController::class, 'outgoingWebhooks'])->name('integrations-system.outgoing-webhooks');
         Route::get('integrations-system/webhook-deliveries', [IntegrationsSystemController::class, 'webhookDeliveries'])->name('integrations-system.webhook-deliveries');
         Route::get('integrations-system/scheduled-jobs', [IntegrationsSystemController::class, 'scheduledJobs'])->name('integrations-system.scheduled-jobs');
+        Route::post('integrations-system/scheduled-jobs/{job}/cancel', [IntegrationsSystemController::class, 'cancelScheduledJob'])->whereNumber('job')->name('integrations-system.scheduled-jobs.cancel');
         Route::get('integrations-system/notifications', [IntegrationsSystemController::class, 'notifications'])->name('integrations-system.notifications');
         Route::post('integrations-system/notifications/read-all', [IntegrationsSystemController::class, 'readAllNotifications'])->name('integrations-system.notifications.read-all');
         Route::post('integrations-system/notifications/{notification}/read', [IntegrationsSystemController::class, 'readNotification'])->name('integrations-system.notifications.read');

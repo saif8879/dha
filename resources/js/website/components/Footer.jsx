@@ -1,4 +1,4 @@
-import { CONTACT, CONTACT_MAP_URL, FOOTER_ABOUT, FOOTER_COMPANY, FOOTER_LEGAL, FOOTER_PRODUCT, SOCIAL } from '../data/content.js';
+import { CONTACT, CONTACT_MAP_URL, FOOTER_ABOUT, FOOTER_COMPANY, FOOTER_LEGAL, FOOTER_PRODUCT, GRIEVANCE_OFFICER, SOCIAL } from '../data/content.js';
 import logoOnDark from '../assets/logo-full-dark.webp';
 import HomeLogo from './HomeLogo.jsx';
 import Icon from './Icon.jsx';
@@ -47,6 +47,8 @@ export default function Footer() {
               {FOOTER_LEGAL.map((l) => (
                 <li key={l.label}><a href={l.href}>{l.label}</a></li>
               ))}
+              {/* Opens the cookie choice again (public/assets/website/consent.js). */}
+              <li><button type="button" className="fprefs" data-cookie-preferences>Cookie preferences</button></li>
             </ul>
           </nav>
           <div className="fcol fct">
@@ -64,6 +66,10 @@ export default function Footer() {
         </div>
         <div className="fl">
           <p>© {year} {CONTACT.company}. All rights reserved.</p>
+          <p>
+            Grievance Officer: {GRIEVANCE_OFFICER.name}, {GRIEVANCE_OFFICER.title},{' '}
+            <a href={`mailto:${GRIEVANCE_OFFICER.email}`}>{GRIEVANCE_OFFICER.email}</a>
+          </p>
         </div>
       </div>
     </footer>

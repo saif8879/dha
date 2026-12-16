@@ -1,0 +1,29 @@
+<?php
+
+/*
+ * The company's published policies (version 1.0 of 15 December 2026) and the Grievance Officer named in them.
+ * Change the date and version here whenever the text of a policy changes, and tell users about important changes.
+ */
+return [
+    'updated_on' => '15 December 2026',
+    'version' => '1.0',
+
+    // Indian law (IT Rules 2021, Consumer Protection (E-Commerce) Rules 2020, DPDP Act 2023) requires a named Grievance Officer.
+    'grievance_officer' => [
+        'name' => 'Sudarshan',
+        'title' => 'Technical Head',
+        'email' => 'connect@dhanode.com',
+        'phone' => '+91 90360 41446',
+    ],
+
+    // Every policy page, in the order the footers list them. Keys are route names.
+    'policies' => [
+        'website.privacy' => 'Privacy Policy',
+        'website.terms' => 'Terms of Service',
+        'website.cookies' => 'Cookie Policy',
+        'website.acceptable-use' => 'Acceptable Use Policy',
+        'website.refunds' => 'Refund and Cancellation Policy',
+        'website.copyright' => 'Copyright and Content Takedown Policy',
+        'website.grievance' => 'Grievance Redressal Policy',
+    ],
+];

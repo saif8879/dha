@@ -172,11 +172,20 @@ export const FOOTER_COMPANY = [
   { href: '/#faq', label: 'FAQ' },
   { href: '/contact', label: 'Contact' },
 ];
+/* Every published policy (config/legal.php lists the same pages). The footer adds a Cookie preferences link after them. */
 export const FOOTER_LEGAL = [
-  { href: '/privacy-policy', label: 'Privacy policy' },
-  { href: '/terms', label: 'Terms' },
+  { href: '/privacy-policy', label: 'Privacy Policy' },
+  { href: '/terms', label: 'Terms of Service' },
+  { href: '/cookie-policy', label: 'Cookie Policy' },
+  { href: '/acceptable-use-policy', label: 'Acceptable Use Policy' },
+  { href: '/refund-and-cancellation-policy', label: 'Refunds and cancellation' },
+  { href: '/copyright-and-takedown-policy', label: 'Copyright and takedown' },
+  { href: '/grievance-redressal-policy', label: 'Grievance redressal' },
   { href: '/account-deletion-request', label: 'Account deletion' },
 ];
+
+/* The Grievance Officer named in every policy (config/legal.php has the same details). */
+export const GRIEVANCE_OFFICER = { name: 'Sudarshan', title: 'Technical Head', email: 'connect@dhanode.com' };
 
 /* ===== Home page product tour (real screenshots, sample data) ===== */
 /* `shot` is a screenshot in assets/shots; `demo: 'chat'` shows the moving chat instead. */

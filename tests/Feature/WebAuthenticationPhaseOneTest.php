@@ -31,7 +31,7 @@ class WebAuthenticationPhaseOneTest extends TestCase
         $delivery = Mockery::mock(OtpDeliveryService::class);
         $delivery->shouldReceive('send')->once()->with('email', 'phase1@example.test', Mockery::pattern('/^\d{6}$/'), 'registration');
         $this->app->instance(OtpDeliveryService::class, $delivery);
-        $this->post('/admin/registration-onboarding/registration-start', ['name' => 'Phase One', 'email' => 'phase1@example.test'])
+        $this->post('/admin/registration-onboarding/registration-start', ['accept_terms' => '1', 'name' => 'Phase One', 'email' => 'phase1@example.test'])
             ->assertRedirect('/admin/registration-onboarding/verify-email-and-mobile');
         $this->get('/admin/registration-onboarding/verify-email-and-mobile')->assertOk()
             ->assertSee('Enter the six-digit code sent to your email address.')
@@ -51,7 +51,7 @@ class WebAuthenticationPhaseOneTest extends TestCase
         $delivery = Mockery::mock(OtpDeliveryService::class);
         $delivery->shouldReceive('send')->once()->with('mobile', '9000000011', Mockery::pattern('/^\d{6}$/'), 'registration');
         $this->app->instance(OtpDeliveryService::class, $delivery);
-        $this->post('/admin/registration-onboarding/registration-start', ['name' => 'Mobile User', 'mobile_country_code' => '+91', 'mobile' => '9000000011'])
+        $this->post('/admin/registration-onboarding/registration-start', ['accept_terms' => '1', 'name' => 'Mobile User', 'mobile_country_code' => '+91', 'mobile' => '9000000011'])
             ->assertRedirect('/admin/registration-onboarding/verify-email-and-mobile');
         $user = User::where('mobile', '9000000011')->firstOrFail();
         DB::table('otp_requests')->where('user_id', $user->id)->update(['otp_hash' => Hash::make('654321')]);
@@ -66,7 +66,7 @@ class WebAuthenticationPhaseOneTest extends TestCase
         $delivery->shouldReceive('send')->once()->with('mobile', '9000000012', Mockery::pattern('/^\d{6}$/'), 'registration');
         $this->app->instance(OtpDeliveryService::class, $delivery);
 
-        $this->post('/admin/registration-onboarding/registration-start', [
+        $this->post('/admin/registration-onboarding/registration-start', ['accept_terms' => '1', 
             'name' => 'SMS First', 'email' => 'sms-first@example.test',
             'mobile_country_code' => '+91', 'mobile' => '9000000012',
         ])->assertRedirect('/admin/registration-onboarding/verify-email-and-mobile');
@@ -201,7 +201,7 @@ class WebAuthenticationPhaseOneTest extends TestCase
         );
         $this->app->instance(OtpDeliveryService::class, $delivery);
 
-        $this->post('/admin/registration-onboarding/registration-start', [
+        $this->post('/admin/registration-onboarding/registration-start', ['accept_terms' => '1', 
             'name' => 'Registration Resend',
             'email' => 'resend-registration@example.test',
         ]);
@@ -270,7 +270,7 @@ class WebAuthenticationPhaseOneTest extends TestCase
         config()->set('auth_otp.temporary_enabled', true);
         config()->set('auth_otp.temporary_code', '123456');
 
-        $this->post('/admin/registration-onboarding/registration-start', [
+        $this->post('/admin/registration-onboarding/registration-start', ['accept_terms' => '1', 
             'name' => 'Static OTP User',
             'email' => 'static-otp@example.test',
         ])->assertRedirect('/admin/registration-onboarding/verify-email-and-mobile')
