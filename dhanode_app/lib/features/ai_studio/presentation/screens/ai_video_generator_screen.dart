@@ -15,6 +15,7 @@ import '../../data/image_generation_repository.dart';
 import '../../data/guided_training_repository.dart';
 import '../../data/video_generation_polling_policy.dart';
 import '../../data/video_generation_repository.dart';
+import '../../data/video_ratio_rules.dart';
 import '../widgets/video_load_failure.dart';
 import '../widgets/video_model_logo.dart';
 import '../widgets/generation_placeholder.dart';
@@ -165,8 +166,22 @@ class _AiVideoGeneratorScreenState
     'volumetric_layers': 'Volumetric layers',
   };
 
-  List<String> get _supportedRatios =>
-      _strings(_modelCapabilities['ratios'], _videoRatios);
+  List<String> get _supportedRatios => VideoRatioRules.supported(
+      _modelCapabilities, '${_selectedModel['code']}', _videoRatios);
+
+  bool get _framesNeedAdaptive => VideoRatioRules.framesNeedAdaptive(
+      _modelCapabilities, '${_selectedModel['code']}');
+
+  /// True while a Seedance start/end frame fixes the ratio to Adaptive. The person's own choice
+  /// stays in [_ratio] and comes back when the frame is removed or reference mode is chosen.
+  bool get _framesForceAdaptive => VideoRatioRules.forceAdaptive(
+      capabilities: _modelCapabilities,
+      modelCode: '${_selectedModel['code']}',
+      hasFrame: _source != null,
+      inputMode: _inputMode,
+      usesAmbassador: _useAmbassador);
+
+  String get _effectiveRatio => _framesForceAdaptive ? 'adaptive' : _ratio;
 
   List<String> get _supportedResolutions =>
       _strings(_modelCapabilities['resolutions'], const ['720p']);
@@ -563,13 +578,9 @@ class _AiVideoGeneratorScreenState
           'Select at most $maxImages images, including product and Brand Ambassador.');
       return;
     }
-    if ('${_selectedModel['code']}'.contains('seedance') &&
-        _source != null &&
-        _inputMode != 'any_frame' &&
-        !_useAmbassador &&
-        _ratio != 'adaptive') {
+    if (_framesForceAdaptive && _effectiveRatio != 'adaptive') {
       _error(
-          'Seedance first/end frames require Adaptive. Choose Adaptive or image reference mode.');
+          "Seedance uses the image's own shape for start and end frames. Choose Adaptive, or Any-frame references for a fixed ratio.");
       return;
     }
     if (!await _hasRequiredTraining(business.id, tenant.activeBranch?.id)) {
@@ -584,7 +595,7 @@ class _AiVideoGeneratorScreenState
     try {
       var result = await _videos.generate(business.id,
           prompt: _prompt.text,
-          aspectRatio: _ratio,
+          aspectRatio: _effectiveRatio,
           modelId: _modelId!,
           branchId: tenant.activeBranch?.id,
           sourceAssetId: _source?['public_id']?.toString(),
@@ -999,16 +1010,23 @@ class _AiVideoGeneratorScreenState
                                 title: 'Video settings',
                                 children: [
                                   DropdownButtonFormField<String>(
-                                      key: ValueKey('ratio-$_modelId-$_ratio'),
-                                      initialValue: _ratio,
+                                      key: ValueKey(
+                                          'ratio-$_modelId-$_effectiveRatio'),
+                                      initialValue: _effectiveRatio,
                                       isExpanded: true,
                                       dropdownColor: Colors.white,
                                       iconEnabledColor: DhanodeColors.primary,
-                                      decoration: const InputDecoration(
-                                          labelText: 'Aspect ratio'),
+                                      decoration: InputDecoration(
+                                          labelText: 'Aspect ratio',
+                                          helperMaxLines: 3,
+                                          helperText: _framesForceAdaptive
+                                              ? "Seedance uses your image's own shape for start and end frames, so Adaptive is selected. Choose Any-frame references for a fixed ratio."
+                                              : null),
                                       items: _supportedRatios
                                           .map((ratio) => DropdownMenuItem(
                                               value: ratio,
+                                              enabled: !_framesForceAdaptive ||
+                                                  ratio == 'adaptive',
                                               child: Text(switch (ratio) {
                                                 '16:9' => '16:9 Landscape',
                                                 '4:3' => '4:3 Classic',
@@ -1016,13 +1034,15 @@ class _AiVideoGeneratorScreenState
                                                 '3:4' => '3:4 Vertical',
                                                 '9:16' => '9:16 Portrait',
                                                 '21:9' => '21:9 Cinematic',
-                                                'adaptive' => 'Adaptive',
+                                                'adaptive' => 'Adaptive (image shape)',
                                                 _ => ratio,
                                               })))
                                           .toList(),
                                       onChanged: _generating
                                           ? null
-                                          : (v) => setState(() => _ratio = v!)),
+                                          : (v) => setState(() {
+                                                if (!_framesForceAdaptive) _ratio = v!;
+                                              })),
                                   const SizedBox(height: 16),
                                   DropdownButtonFormField<int>(
                                       key: ValueKey('model-$_modelId'),
@@ -1054,7 +1074,9 @@ class _AiVideoGeneratorScreenState
                                 Text(
                                   _modelCapabilities['reference_counts'] is List
                                       ? 'Omni Ext: 1 or 3 image references. Product and Brand Ambassador count toward this limit. No first + last frame mode.'
-                                      : 'Seedance: up to 30 image references. First/end frames require Adaptive; use image reference mode for a fixed aspect ratio.',
+                                      : _framesNeedAdaptive
+                                          ? 'Seedance: up to ${_modelCapabilities['max_references'] ?? 3} image references. Start/end frames use Adaptive; choose Any-frame references for a fixed aspect ratio.'
+                                          : 'Up to ${_modelCapabilities['max_references'] ?? 3} image references, including product and Brand Ambassador.',
                                   style: const TextStyle(
                                       fontSize: 12, color: Colors.blueGrey),
                                 ),

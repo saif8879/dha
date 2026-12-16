@@ -34,10 +34,31 @@ class MarketingVideoService
         private readonly ContentSafetyService $safety,
     ) {}
 
-    /** A model saved without aspect ratios can still make the two ratios every model supports. */
+    /**
+     * The aspect ratios a model offers, spelled the way requests send them ("Adaptive " becomes "adaptive").
+     * A model saved without ratios can still make the two every model supports. Seedance always offers
+     * Adaptive, because APIMart needs it whenever a start or end frame drives the video.
+     */
     private function ratios(AiModel $model): array
     {
-        return array_values(array_filter((array) data_get($model->settings, 'ratios', []))) ?: ['16:9', '9:16'];
+        $ratios = array_values(array_unique(array_filter(array_map(fn ($ratio) => self::ratio($ratio), (array) data_get($model->settings, 'ratios', []))))) ?: ['16:9', '9:16'];
+        if (self::framesNeedAdaptive($model) && ! in_array('adaptive', $ratios, true)) {
+            $ratios[] = 'adaptive';
+        }
+
+        return $ratios;
+    }
+
+    /** One aspect ratio as requests send it: trimmed, lower case. */
+    public static function ratio(mixed $ratio): string
+    {
+        return is_scalar($ratio) ? strtolower(trim((string) $ratio)) : '';
+    }
+
+    /** Seedance on APIMart: a start or end frame works only with Adaptive (the image's own shape). Same test as the APIMart adapter. */
+    public static function framesNeedAdaptive(AiModel $model): bool
+    {
+        return data_get($model->settings, 'payload_family') === 'seedance' || str_contains(strtolower((string) $model->code), 'seedance');
     }
 
     public function configuration($business): array
@@ -60,7 +81,7 @@ class MarketingVideoService
                     $durationByResolution = [];
                 }
 
-                return ['id' => $m->id, 'code' => $m->code, 'name' => $m->name, 'provider' => $m->provider->code, 'available' => $this->videoProviders->configured($m), 'credits' => $this->videoRate($m), 'estimated_seconds' => max(60, (int) data_get($m->settings, 'estimated_seconds', 180)), 'capabilities' => ['modes' => data_get($m->settings, 'modes', ['start_end', 'any_frame']), 'ratios' => $this->ratios($m), 'resolutions' => data_get($m->settings, 'resolutions', ['720p']), 'durations' => $durations, 'auto_duration' => (bool) data_get($m->settings, 'auto_duration', false), 'reference_counts' => data_get($m->settings, 'reference_counts'), 'audio_control' => data_get($m->settings, 'audio_control', 'native'), 'camera_control' => 'prompt', 'duration_by_resolution' => (object) $durationByResolution, 'duration_min' => min($durations), 'duration_max' => max($durations), 'audio' => true, 'native_audio' => (bool) data_get($m->settings, 'generate_audio', false), 'branded_delivery' => true, 'camera_motions' => ['from_prompt', '360_orbit', 'fpv_first_person', 'micro_zoom', 'cyber_rain', 'volumetric_layers'], 'max_references' => (int) data_get($m->settings, 'max_references', 3)]];
+                return ['id' => $m->id, 'code' => $m->code, 'name' => $m->name, 'provider' => $m->provider->code, 'available' => $this->videoProviders->configured($m), 'credits' => $this->videoRate($m), 'estimated_seconds' => max(60, (int) data_get($m->settings, 'estimated_seconds', 180)), 'capabilities' => ['modes' => data_get($m->settings, 'modes', ['start_end', 'any_frame']), 'ratios' => $this->ratios($m), 'frames_need_adaptive' => self::framesNeedAdaptive($m), 'resolutions' => data_get($m->settings, 'resolutions', ['720p']), 'durations' => $durations, 'auto_duration' => (bool) data_get($m->settings, 'auto_duration', false), 'reference_counts' => data_get($m->settings, 'reference_counts'), 'audio_control' => data_get($m->settings, 'audio_control', 'native'), 'camera_control' => 'prompt', 'duration_by_resolution' => (object) $durationByResolution, 'duration_min' => min($durations), 'duration_max' => max($durations), 'audio' => true, 'native_audio' => (bool) data_get($m->settings, 'generate_audio', false), 'branded_delivery' => true, 'camera_motions' => ['from_prompt', '360_orbit', 'fpv_first_person', 'micro_zoom', 'cyber_rain', 'volumetric_layers'], 'max_references' => (int) data_get($m->settings, 'max_references', 3)]];
             })->values();
         try {
             $promptCredits = $this->marketingImages->promptGenerationCredits($business);
@@ -120,7 +141,7 @@ class MarketingVideoService
         $duration = (int) ($input['duration_seconds'] ?? data_get($model->settings, 'duration_default', data_get($model->settings, 'durations.0', 8)));
         $allowedResolutions = (array) data_get($model->settings, 'resolutions', ['720p']);
         $resolution = strtolower((string) ($input['resolution'] ?? (in_array('720p', $allowedResolutions, true) ? '720p' : $allowedResolutions[0])));
-        $requestedAspectRatio = (string) ($input['aspect_ratio'] ?? '16:9');
+        $requestedAspectRatio = self::ratio($input['aspect_ratio'] ?? '16:9') ?: '16:9';
         $supportedRatios = $this->ratios($model);
         if (! in_array($requestedAspectRatio, $supportedRatios, true)) {
             throw ValidationException::withMessages(['aspect_ratio' => 'Selected aspect ratio is not supported by this model.']);
@@ -159,7 +180,7 @@ class MarketingVideoService
         $input['resolution'] = $resolution;
         $input['input_mode'] = $inputMode;
         $input['camera_motion'] = $cameraMotion;
-        $input['requested_aspect_ratio'] = $requestedAspectRatio;
+        $input['aspect_ratio'] = $input['requested_aspect_ratio'] = $requestedAspectRatio;
         $input['provider_aspect_ratio'] = $providerAspectRatio;
         if (($model->provider->code === 'minimax' || data_get($model->settings, 'payload_family') === 'minimax') && mb_strlen($originalPrompt) > 2000) {
             throw new RuntimeException('Please keep the MiniMax prompt within 2000 characters.');
@@ -228,8 +249,8 @@ class MarketingVideoService
         if (is_array($allowedReferenceCounts) && ! in_array($totalImages, $allowedReferenceCounts, true)) {
             throw ValidationException::withMessages(['reference_asset_ids' => 'This model accepts 1 or 3 images, not 2. Product and Brand Ambassador count toward this total.']);
         }
-        if (isset($instance['image']) && str_contains(strtolower($model->code), 'seedance') && $requestedAspectRatio !== 'adaptive') {
-            throw ValidationException::withMessages(['aspect_ratio' => 'Seedance first/end frames require Adaptive. Select Adaptive or use image reference mode for a fixed ratio.']);
+        if (isset($instance['image']) && self::framesNeedAdaptive($model) && $requestedAspectRatio !== 'adaptive') {
+            throw ValidationException::withMessages(['aspect_ratio' => 'Seedance uses the image\'s own shape for start and end frames. Select Adaptive, or Any-frame references for a fixed ratio.']);
         }
         $input['verify_output'] = true;
         $input['display_model_name'] = $model->name;

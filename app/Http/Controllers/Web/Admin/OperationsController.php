@@ -176,9 +176,13 @@ class OperationsController extends Controller
         }if ($row->model_type === 'video') {
             foreach (['modes', 'ratios', 'resolutions'] as $key) {
                 if (filled($d[$key] ?? null)) {
-                    $settings[$key] = array_values(array_filter(array_map('trim', explode(',', $d[$key]))));
+                    // Requests send these in lower case ("adaptive", "720p"); "Adaptive" typed here must still match.
+                    $settings[$key] = array_values(array_unique(array_filter(array_map(fn ($value) => strtolower(trim($value)), explode(',', $d[$key])))));
                 }
-            }if (filled($d['durations'] ?? null)) {
+            }
+            $unknown = array_diff(filled($d['ratios'] ?? null) ? $settings['ratios'] : [], ['16:9', '9:16', '4:3', '1:1', '3:4', '21:9', 'adaptive']);
+            abort_if($unknown !== [], 422, 'Unknown aspect ratio: '.implode(', ', $unknown).'. Use 16:9, 9:16, 4:3, 1:1, 3:4, 21:9 or adaptive.');
+            if (filled($d['durations'] ?? null)) {
                 $settings['durations'] = array_values(array_unique(array_map('intval', array_filter(array_map('trim', explode(',', $d['durations']))))));
             }$settings['duration_min'] = (int) ($d['duration_min'] ?? ($settings['duration_min'] ?? 4));
             $settings['duration_max'] = (int) ($d['duration_max'] ?? ($settings['duration_max'] ?? 8));
