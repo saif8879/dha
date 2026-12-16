@@ -25,6 +25,7 @@ use App\Services\YouTube\YouTubePublisher;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -364,6 +365,147 @@ class YouTubeWebsiteTrainingTest extends TestCase
         Http::assertSent(fn ($r) => $r->method() === 'POST' && $r['status']['privacyStatus'] === 'private' && ! empty($r['status']['publishAt']) && $r['status']['containsSyntheticMedia'] === true);
         Http::assertSent(fn ($r) => $r->method() === 'PUT' && $r->body() === 'original-video-bytes');
         $this->assertSame('scheduled', $p->fresh()->status);
+    }
+
+    public function test_youtube_uploads_use_their_own_queue_and_the_scheduler_runs_it(): void
+    {
+        $post = $this->queuedVideo('0123456789');
+        Queue::assertPushedOn('youtube', PublishYouTubeVideo::class, fn ($job) => $job->postId === $post->id);
+        $worker = collect(Schedule::events())->firstWhere('description', 'work-youtube-queue');
+        $this->assertNotNull($worker);
+        $this->assertTrue($worker->runInBackground);
+        $this->assertTrue($worker->withoutOverlapping);
+        $this->assertStringContainsString('queue:work --queue=youtube ', $worker->command);
+        $this->assertStringContainsString('--timeout=900', $worker->command);
+        $this->assertTrue(collect(Schedule::events())->contains(fn ($event) => str_contains((string) $event->command, 'youtube:recover-uploads')));
+        // Worker timeout above the job's, retry interval above both, lock longer than the job.
+        $job = new PublishYouTubeVideo($post->id);
+        $this->assertSame(900, $job->timeout);
+        $this->assertGreaterThan(900, (int) config('queue.connections.database.retry_after'));
+    }
+
+    public function test_a_queued_upload_reaches_youtube_through_the_scheduler_worker_with_the_database_queue(): void
+    {
+        [$user, $business, $base] = $this->tenant();
+        $this->connection($user, $business)->update(['expires_at' => now()->addHour()]);
+        $asset = $this->asset($business);
+        Storage::fake('public');
+        Storage::disk('public')->put($asset->file_path, 'original-video-bytes');
+        config(['queue.default' => 'database']);
+        Http::fake([
+            'https://www.googleapis.com/upload/*' => Http::response([], 200, ['Location' => 'https://www.googleapis.com/resumable/e2e']),
+            'https://www.googleapis.com/resumable/e2e' => Http::response(['id' => 'yt-e2e', 'status' => ['privacyStatus' => 'unlisted']], 201),
+        ]);
+        $this->postJson($base.'/youtube/posts', ['asset_id' => $asset->public_id, 'title' => 'Launch video',
+            'privacy_status' => 'unlisted', 'made_for_kids' => false, 'idempotency_key' => 'e2e'])->assertStatus(202);
+        $post = YouTubePost::sole();
+
+        // The live failure: a worker for "default" alone never starts the upload.
+        $this->artisan('queue:work', ['--queue' => 'default', '--once' => true, '--sleep' => 0])->assertSuccessful();
+        $this->assertSame('queued', $post->fresh()->status);
+        Http::assertNothingSent();
+
+        $worker = collect(Schedule::events())->firstWhere('description', 'work-youtube-queue');
+        $this->assertTrue($worker->filtersPass($this->app));
+        $this->artisan('queue:work', ['--queue' => 'youtube', '--once' => true, '--sleep' => 0])->assertSuccessful();
+        $this->assertSame(['status' => 'uploaded', 'youtube_video_id' => 'yt-e2e'], $post->fresh()->only('status', 'youtube_video_id'));
+        Http::assertSent(fn ($r) => $r->method() === 'PUT' && $r->body() === 'original-video-bytes');
+        $this->assertFalse($worker->filtersPass($this->app));
+    }
+
+    public function test_uploads_still_waiting_are_sent_again_without_touching_running_or_finished_ones(): void
+    {
+        $post = $this->queuedVideo('0123456789');
+        $uploading = $post->replicate(['public_id', 'idempotency_key']);
+        $uploading->fill(['public_id' => (string) Str::ulid(), 'idempotency_key' => 'uploading', 'status' => 'uploading'])->save();
+        $failed = $post->replicate(['public_id', 'idempotency_key']);
+        $failed->fill(['public_id' => (string) Str::ulid(), 'idempotency_key' => 'failed', 'status' => 'failed'])->save();
+        $done = $post->replicate(['public_id', 'idempotency_key']);
+        $done->fill(['public_id' => (string) Str::ulid(), 'idempotency_key' => 'done', 'status' => 'uploaded', 'youtube_video_id' => 'abc'])->save();
+        Queue::fake();
+
+        $this->artisan('youtube:recover-uploads')->expectsOutputToContain('No YouTube upload is waiting')->assertSuccessful();
+        Queue::assertNothingPushed();
+
+        $this->travel(11)->minutes();
+        $this->artisan('youtube:recover-uploads')->expectsOutputToContain('Sent 1 waiting')->assertSuccessful();
+        Queue::assertPushedOn('youtube', PublishYouTubeVideo::class, fn ($job) => $job->postId === $post->id);
+        Queue::assertPushed(PublishYouTubeVideo::class, 1);
+        // The same upload is not sent again at once.
+        $this->artisan('youtube:recover-uploads')->assertSuccessful();
+        Queue::assertPushed(PublishYouTubeVideo::class, 1);
+
+        // An upload that stopped mid-way is resumed after the job timeout has long passed.
+        $this->travel(25)->minutes();
+        $this->artisan('youtube:recover-uploads')->expectsOutputToContain('Sent 2 waiting')->assertSuccessful();
+        Queue::assertPushed(PublishYouTubeVideo::class, fn ($job) => $job->postId === $uploading->id);
+        Queue::assertNotPushed(PublishYouTubeVideo::class, fn ($job) => in_array($job->postId, [$failed->id, $done->id], true));
+        Http::assertNothingSent();
+    }
+
+    public function test_a_second_copy_of_the_upload_job_never_uploads_or_fails_the_post(): void
+    {
+        $post = $this->queuedVideo('0123456789');
+        $lock = Cache::lock('youtube-post-'.$post->id, 60);
+        $this->assertTrue($lock->get());
+        $copy = new PublishYouTubeVideo($post->id);
+        $copy->handle(app(YouTubePublisher::class));
+        $this->assertSame('queued', $post->fresh()->status);
+        $lock->release();
+
+        // A failed or cancelled upload is left alone, even by a stale copy of the job.
+        foreach (['failed', 'cancelled'] as $status) {
+            $post->update(['status' => $status]);
+            (new PublishYouTubeVideo($post->id))->handle(app(YouTubePublisher::class));
+            $this->assertSame($status, $post->fresh()->status);
+        }
+        Http::assertNothingSent();
+    }
+
+    public function test_web_retry_requeues_only_a_failed_upload_of_the_same_user(): void
+    {
+        $post = $this->queuedVideo('0123456789');
+        $user = User::findOrFail($post->user_id);
+        $this->actingAs($user, 'web');
+        config(['youtube.client_id' => 'client', 'youtube.client_secret' => 'secret']);
+        $post->update(['status' => 'failed', 'error_message' => 'YouTube upload could not finish.']);
+        Queue::fake();
+
+        $this->get('/admin/youtube')->assertOk()->assertSee('Retry upload');
+        $this->post('/admin/youtube/uploads/'.$post->public_id.'/retry')->assertRedirect('/admin/youtube');
+        $this->assertDatabaseHas('youtube_posts', ['id' => $post->id, 'status' => 'queued', 'error_message' => null]);
+        Queue::assertPushedOn('youtube', PublishYouTubeVideo::class, fn ($job) => $job->postId === $post->id);
+
+        // Queued, uploaded and other people's uploads are not sent again.
+        $this->post('/admin/youtube/uploads/'.$post->public_id.'/retry')->assertRedirect('/admin/youtube');
+        $post->update(['status' => 'failed', 'youtube_video_id' => 'already-there']);
+        $this->post('/admin/youtube/uploads/'.$post->public_id.'/retry')->assertRedirect('/admin/youtube');
+        Queue::assertPushed(PublishYouTubeVideo::class, 1);
+        $other = User::create(['public_id' => (string) Str::ulid(), 'name' => 'Other', 'email' => 'other-yt@example.test', 'mobile_country_code' => '+91', 'timezone' => 'Asia/Kolkata', 'status' => 'active']);
+        DB::table('business_user')->insert(['business_id' => $post->business_id, 'user_id' => $other->id, 'role_id' => DB::table('roles')->where('code', 'business_owner')->value('id'), 'employment_status' => 'active', 'joined_at' => now(), 'is_primary' => true]);
+        $this->actingAs($other, 'web');
+        $this->post('/admin/youtube/uploads/'.$post->public_id.'/retry')->assertNotFound();
+
+        // An upload still waiting after 10 minutes says so.
+        $this->actingAs($user, 'web');
+        $post->update(['status' => 'queued', 'youtube_video_id' => null]);
+        $this->travel(11)->minutes();
+        $this->get('/admin/youtube')->assertOk()->assertSee("Still waiting for the server's upload worker", false);
+        Http::assertNothingSent();
+    }
+
+    public function test_youtube_check_explains_the_setup_without_secrets(): void
+    {
+        $this->queuedVideo('0123456789');
+        config(['youtube.client_id' => 'client', 'youtube.client_secret' => 'top-secret-value']);
+        $this->artisan('youtube:check')
+            ->expectsOutputToContain('OK   YouTube client ID and secret are set')
+            ->expectsOutputToContain('Queue "youtube"')
+            ->expectsOutputToContain('Uploads queued           1')
+            ->expectsOutputToContain('artisan schedule:run')
+            ->doesntExpectOutputToContain('top-secret-value')
+            ->assertFailed();
+        Http::assertNothingSent();
     }
 
     private function queuedVideo(string $bytes): YouTubePost

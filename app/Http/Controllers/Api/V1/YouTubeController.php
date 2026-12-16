@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Jobs\PublishYouTubeVideo;
 use App\Models\YouTubeConnection;
 use App\Models\YouTubePost;
 use App\Services\Auth\RbacService;
@@ -113,11 +112,8 @@ class YouTubeController extends Controller
     public function retry(Request $r)
     {
         $post = YouTubePost::where('business_id', $this->business($r))->where('user_id', $r->user()->id)->where('public_id', $r->route('post'))->firstOrFail();
-        if ($post->status === 'failed' && ! $post->youtube_video_id) {
-            $post->update(['status' => 'queued']);
-            PublishYouTubeVideo::dispatch($post->id);
-        }
+        $this->publishing->retry($post);
 
-        return ApiResponse::success($post);
+        return ApiResponse::success($post->fresh());
     }
 }

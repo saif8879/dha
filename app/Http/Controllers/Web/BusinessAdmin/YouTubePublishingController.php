@@ -97,4 +97,15 @@ class YouTubePublishingController extends Controller
             ? 'Upload queued. Check the status below for confirmation from YouTube.'
             : 'This upload was already submitted.');
     }
+
+    public function retry(Request $request, string $post): RedirectResponse
+    {
+        $context = $this->access->context($request->user());
+        $upload = YouTubePost::where('business_id', $context->business_id)->where('user_id', $request->user()->id)
+            ->where('public_id', $post)->firstOrFail();
+
+        return to_route('admin.youtube.index')->with('success', $this->publishing->retry($upload)
+            ? 'Upload queued again. Check the status below for confirmation from YouTube.'
+            : 'Only a failed upload can be retried.');
+    }
 }
