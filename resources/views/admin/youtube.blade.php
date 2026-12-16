@@ -140,6 +140,12 @@
                         <td>{{ $post->publish_at ? 'Public on '.$post->publish_at->timezone('Asia/Kolkata')->format('d M Y, H:i').' IST' : ucfirst($post->privacy_status) }}</td>
                         <td>{{ \Illuminate\Support\Str::headline($post->status) }}
                             @if($post->error_message)<div class="small text-danger">{{ $post->error_message }}</div>@endif
+                            @if($post->status === 'queued' && $post->created_at?->lt(now()->subMinutes(\App\Console\Commands\YouTubeRecoverUploads::QUEUED_MINUTES)))
+                                <div class="small text-muted">Still waiting for the server's upload worker. Dhanode sends it again automatically every few minutes; if it keeps waiting, contact support.</div>
+                            @endif
+                            @if($post->status === 'failed' && ! $post->youtube_video_id)
+                                <form method="POST" action="{{ route('admin.youtube.retry', $post->public_id) }}" class="mt-1">@csrf<button class="btn btn-sm btn-outline-primary"><i class="bi bi-arrow-repeat"></i> Retry upload</button></form>
+                            @endif
                         </td>
                         <td>@if($post->youtube_video_id)
                             <a href="https://www.youtube.com/watch?v={{ rawurlencode($post->youtube_video_id) }}" target="_blank" rel="noopener noreferrer">View on YouTube</a>

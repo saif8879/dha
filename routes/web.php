@@ -369,6 +369,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('connect', [YouTubePublishingController::class, 'connect'])->middleware('throttle:10,1')->name('connect');
             Route::post('disconnect', [YouTubePublishingController::class, 'disconnect'])->middleware('throttle:10,1')->name('disconnect');
             Route::post('uploads', [YouTubePublishingController::class, 'store'])->middleware('throttle:10,1')->name('store');
+            Route::post('uploads/{post}/retry', [YouTubePublishingController::class, 'retry'])->middleware('throttle:10,1')->name('retry');
         });
 
         // Leads Module (025 - 043)

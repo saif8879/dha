@@ -94,3 +94,18 @@ Schedule::command('queue:work --queue=linkedin --sleep=1 --stop-when-empty-for=2
     })
     ->withoutOverlapping(20)
     ->runInBackground();
+
+// YouTube uploads use their own "youtube" queue. Without a dedicated worker, the scheduler starts a short
+// worker while that queue has work, as for AI generation and LinkedIn. Uploads that still wait (also ones
+// queued on "default" before this queue existed) are sent again every five minutes.
+Schedule::command('queue:work --queue=youtube --sleep=1 --stop-when-empty-for=22 --max-time=55 --timeout=900 --memory=512')
+    ->name('work-youtube-queue')
+    ->everyMinute()
+    ->when(function (): bool {
+        $driver = config('queue.connections.'.config('queue.default').'.driver');
+
+        return in_array($driver, ['database', 'redis'], true) && Queue::size('youtube') > 0;
+    })
+    ->withoutOverlapping(20)
+    ->runInBackground();
+Schedule::command('youtube:recover-uploads')->everyFiveMinutes()->withoutOverlapping(10);

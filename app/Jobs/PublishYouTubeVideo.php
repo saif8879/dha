@@ -16,28 +16,42 @@ class PublishYouTubeVideo implements ShouldQueue
 {
     use Queueable;
 
+    /**
+     * Uploads have their own queue. A worker for "youtube" (or the scheduler's short worker, see
+     * routes/console.php) runs them; before this they waited on "default", which a server may not run.
+     */
+    public const QUEUE = 'youtube';
+
+    /** Statuses that still need this job. Anything else (failed, cancelled, uploaded) is left alone. */
+    public const PENDING = ['queued', 'uploading'];
+
     public int $tries = 3;
 
-    public int $timeout = 300;
+    /** A 200 MB video in 8 MB pieces can take longer than five minutes on a slow link. */
+    public int $timeout = 900;
 
     public function backoff(): array
     {
         return [30, 120];
     }
 
-    public function __construct(public int $postId) {}
+    public function __construct(public int $postId)
+    {
+        $this->onQueue(self::QUEUE);
+    }
 
     public function handle(YouTubePublisher $publisher): void
     {
-        $lock = Cache::lock('youtube-post-'.$this->postId, 360);
+        // Longer than the job timeout, so a second copy of this job never uploads the same video at the same time.
+        $lock = Cache::lock('youtube-post-'.$this->postId, $this->timeout + 60);
         if (! $lock->get()) {
-            $this->release(30);
-
+            // Another copy is uploading it. Releasing would use up this copy's tries and then mark a
+            // working upload as failed; youtube:recover-uploads sends it again if that copy stops.
             return;
         }
         try {
             $post = YouTubePost::find($this->postId);
-            if (! $post || $post->youtube_video_id || $post->status === 'cancelled') {
+            if (! $post || $post->youtube_video_id || ! in_array($post->status, self::PENDING, true)) {
                 return;
             }
             $connection = YouTubeConnection::whereKey($post->connection_id)->where('business_id', $post->business_id)->where('user_id', $post->user_id)->where('channel_id', $post->channel_id)->where('status', 'connected')->first();

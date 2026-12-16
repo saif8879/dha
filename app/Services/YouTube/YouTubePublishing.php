@@ -105,4 +105,16 @@ class YouTubePublishing
 
         return $post;
     }
+
+    /** Try a failed upload again. A video YouTube already has is never uploaded twice. */
+    public function retry(YouTubePost $post): bool
+    {
+        if ($post->status !== 'failed' || $post->youtube_video_id) {
+            return false;
+        }
+        $post->update(['status' => 'queued', 'error_message' => null]);
+        PublishYouTubeVideo::dispatch($post->id)->afterCommit();
+
+        return true;
+    }
 }
