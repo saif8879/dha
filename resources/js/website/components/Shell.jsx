@@ -15,14 +15,27 @@ export default function Shell({ page, children }) {
     };
     cleanTopLink();
     window.addEventListener('hashchange', cleanTopLink);
-    return () => window.removeEventListener('hashchange', cleanTopLink);
+
+    // The page is drawn after the browser has looked for the #section in the address, so go there now.
+    const hash = window.location.hash.slice(1);
+    let frame = 0;
+    if (hash && hash !== 'top' && hash !== 'demo') {
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => document.getElementById(decodeURIComponent(hash))?.scrollIntoView({ block: 'start' }));
+      });
+    }
+    return () => {
+      window.removeEventListener('hashchange', cleanTopLink);
+      cancelAnimationFrame(frame);
+    };
   }, []);
 
   return (
     <DemoProvider>
       <SvgDefs />
+      <a className="skip" href="#main">Skip to content</a>
       <Nav page={page} />
-      <main>{children}</main>
+      <main id="main" tabIndex={-1}>{children}</main>
       <Footer />
     </DemoProvider>
   );

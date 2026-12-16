@@ -5,7 +5,7 @@
 .cw span { display: inline-block; transition: opacity 0.7s, transform 0.7s var(--ease); transition-delay: calc(var(--i) * 0.35s); }
 .cta:not(.on) .cw span { opacity: 0.25; transform: translateY(12px); }
 .cta p { font-size: clamp(17px, 1.6vw, 20px); color: rgba(255, 255, 255, 0.88); margin: 22px auto 34px; max-width: 560px; }
-.cta .ctas { justify-content: center; margin: 0; }
+.cta .ctas { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin: 0; }
 .wht { background: #fff; color: var(--blue-d); }
 .wht:hover { background: #eaf2ff; transform: translateY(-2px); }
 .ghb { border-color: rgba(255, 255, 255, 0.45); color: #fff; }

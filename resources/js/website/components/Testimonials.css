@@ -1,0 +1,6 @@
+.qgrid { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+@media (min-width: 760px) { .qgrid { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); } }
+.qcard figure { margin: 0; height: 100%; display: grid; align-content: space-between; gap: 24px; padding: 28px; border: 1px solid var(--line); border-radius: 22px; background: #fff; box-shadow: var(--sh); }
+.qcard blockquote { margin: 0; font-size: 17px; line-height: 1.6; color: var(--ink); }
+.qcard figcaption b { display: block; font-size: 15px; }
+.qcard figcaption small { color: var(--mute); font-size: 14px; }

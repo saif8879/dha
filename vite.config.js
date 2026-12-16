@@ -8,7 +8,8 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/css/app.css', 'resources/js/app.js', 'resources/js/app.tsx'],
+            // website.tsx: the smaller start file for the public website pages (see app.blade.php).
+            input: ['resources/css/app.css', 'resources/js/app.js', 'resources/js/app.tsx', 'resources/js/website.tsx'],
             refresh: true,
             fonts: [
                 bunny('Instrument Sans', {
