@@ -1,4 +1,4 @@
-import { CONTACT, CONTACT_MAP_URL, FOOTER_ABOUT, FOOTER_COMPANY, FOOTER_LEGAL, NAV_LINKS, SOCIAL } from '../data/content.js';
+import { CONTACT, CONTACT_MAP_URL, FOOTER_ABOUT, FOOTER_COMPANY, FOOTER_LEGAL, FOOTER_PRODUCT, SOCIAL } from '../data/content.js';
 import logoOnDark from '../assets/logo-full-dark.webp';
 import HomeLogo from './HomeLogo.jsx';
 import Icon from './Icon.jsx';
@@ -28,7 +28,7 @@ export default function Footer() {
           <nav className="fcol" aria-labelledby="foot-product">
             <h2 id="foot-product">Product</h2>
             <ul>
-              {NAV_LINKS.filter((l) => l.page !== 'contact').map((l) => (
+              {FOOTER_PRODUCT.map((l) => (
                 <li key={l.href}><a href={l.href}>{l.label}</a></li>
               ))}
             </ul>

@@ -16,7 +16,7 @@ const Set = ({ hidden }) => (
 export default function Channels() {
   const [ref, inView] = useInView({ threshold: 0.3 });
   return (
-    <section className={`chan${inView ? ' run' : ''}`} aria-label="Lead sources" ref={ref}>
+    <section className={`chan${inView ? ' run' : ''}`} id="channels" aria-label="Lead sources" ref={ref}>
       <p>Every enquiry lands in one inbox</p>
       <div className="mq">
         <div className="mqt lp">

@@ -49,7 +49,7 @@ export default function Industries() {
       </div>
       <div className="rail" ref={railRef} tabIndex={0} aria-label="Industries" onScroll={update} onKeyDown={onKey}>
         {INDUSTRIES.map((x, i) => (
-          <Reveal as="article" className="card" key={x.name} delay={stagger(i)}>
+          <Reveal as="article" className="card" id={`industry-${x.id}`} key={x.name} delay={stagger(i)}>
             <div className="ill" style={{ '--bgc': x.bg, '--fg': x.fg }}>
               <Icon name={x.icon} />
               <span className="msg">{x.msg}</span>

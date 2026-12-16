@@ -16,3 +16,4 @@
 .cb2 { padding: 36px 20px 22px; display: grid; gap: 6px; }
 .cb2 h3 { font-size: 19px; }
 .cb2 p { color: var(--mute); font-size: 15px; }
+.ind .card:target { outline: 3px solid var(--blue); outline-offset: 3px; }

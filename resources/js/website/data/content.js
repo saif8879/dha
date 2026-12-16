@@ -3,16 +3,8 @@
  * Items marked "SAMPLE" are demo data shown with a "Sample" label on the page.
  */
 
-/* `page` marks the link of the page that is open. Home page sections start with "/#" so they work from every page. */
-export const NAV_LINKS = [
-  { href: '/#features', label: 'Features' },
-  { href: '/#how', label: 'How it works' },
-  { href: '/#industries', label: 'Industries' },
-  { href: '/pricing', label: 'Pricing', page: 'pricing' },
-  { href: '/contact', label: 'Contact', page: 'contact' },
-];
-
 export const LOGIN_URL = '/login';
+export const SIGN_UP_URL = '/admin/registration-onboarding/registration-start';
 
 /* The same details are in config/company.php for the privacy, terms and contact pages. */
 export const CONTACT = {
@@ -70,22 +62,6 @@ export const PLATFORMS = [
   { name: 'X', c: '#0F1419' },
 ];
 
-/* SAMPLE dashboard numbers */
-export const KPIS = [
-  { label: 'New leads today', to: 128 },
-  { label: 'Replied under 5s', to: 97, suffix: '%' },
-  { label: 'Visits booked', to: 23 },
-  { label: 'Won this month', to: 4.2, dec: 1, prefix: '₹', suffix: 'L' },
-];
-export const LEADS_PER_DAY = [38, 52, 45, 60, 48, 70, 64, 58, 76, 68, 82, 74, 88, 98];
-export const PIPELINE = [
-  { stage: 'New', n: 48, w: 100 },
-  { stage: 'Contacted', n: 36, w: 75 },
-  { stage: 'Qualified', n: 22, w: 46 },
-  { stage: 'Booked', n: 14, w: 29 },
-  { stage: 'Won', n: 9, w: 19 },
-];
-
 export const LANG_BUBBLES = [
   { t: 'Hello! How can I help you today?' },
   { t: 'नमस्ते! मैं आपकी क्या मदद कर सकती हूँ?', lang: 'hi' },
@@ -111,14 +87,14 @@ export const REPORT_ROWS = [
 ];
 
 export const INDUSTRIES = [
-  { icon: 'building', name: 'Real estate', p: 'Flat enquiries qualified on budget and location, then booked for site visits.', msg: 'Site visit booked · Sun, 11 AM', bg: '#E3EDFF', fg: '#0B6CFF' },
-  { icon: 'leaf', name: 'Spa & wellness', p: 'Branch-wise timings, therapies and charges answered, and slots booked.', msg: 'Deep tissue · 60 min · Booked', bg: '#E2F5EA', fg: '#15803D' },
-  { icon: 'cross', name: 'Clinics', p: 'Appointment requests sorted and confirmed without a phone queue.', msg: 'Appointment confirmed · Tue, 5 PM', bg: '#E0F4FA', fg: '#0E7490' },
-  { icon: 'cap', name: 'Education & coaching', p: 'Course enquiries followed up all the way to admission.', msg: 'Demo class booked · Batch B', bg: '#FFF3D1', fg: '#B45309' },
-  { icon: 'bag', name: 'E-commerce', p: 'Product, price and order questions answered instantly.', msg: 'Order status sent · 2s', bg: '#FDE7EF', fg: '#BE185D' },
-  { icon: 'sofa', name: 'Interiors & kitchens', p: 'Budget and site details collected before your designer visits.', msg: 'Budget ₹4–6L · Visit set', bg: '#F2EBE3', fg: '#92400E' },
-  { icon: 'food', name: 'Restaurants & cloud kitchens', p: 'Table bookings and bulk-order enquiries handled on WhatsApp.', msg: 'Table for 6 · Sat, 8 PM', bg: '#FFE7D9', fg: '#C2410C' },
-  { icon: 'mega', name: 'Agencies', p: "Every client's leads managed from one place.", msg: '3 clients · 1 dashboard', bg: '#ECE9FE', fg: '#6D28D9' },
+  { id: 'real-estate', icon: 'building', name: 'Real estate', p: 'Flat enquiries qualified on budget and location, then booked for site visits.', msg: 'Site visit booked · Sun, 11 AM', bg: '#E3EDFF', fg: '#0B6CFF' },
+  { id: 'spa-wellness', icon: 'leaf', name: 'Spa & wellness', p: 'Branch-wise timings, therapies and charges answered, and slots booked.', msg: 'Deep tissue · 60 min · Booked', bg: '#E2F5EA', fg: '#15803D' },
+  { id: 'clinics', icon: 'cross', name: 'Clinics', p: 'Appointment requests sorted and confirmed without a phone queue.', msg: 'Appointment confirmed · Tue, 5 PM', bg: '#E0F4FA', fg: '#0E7490' },
+  { id: 'education', icon: 'cap', name: 'Education & coaching', p: 'Course enquiries followed up all the way to admission.', msg: 'Demo class booked · Batch B', bg: '#FFF3D1', fg: '#B45309' },
+  { id: 'ecommerce', icon: 'bag', name: 'E-commerce', p: 'Product, price and order questions answered instantly.', msg: 'Order status sent · 2s', bg: '#FDE7EF', fg: '#BE185D' },
+  { id: 'interiors', icon: 'sofa', name: 'Interiors & kitchens', p: 'Budget and site details collected before your designer visits.', msg: 'Budget ₹4–6L · Visit set', bg: '#F2EBE3', fg: '#92400E' },
+  { id: 'restaurants', icon: 'food', name: 'Restaurants & cloud kitchens', p: 'Table bookings and bulk-order enquiries handled on WhatsApp.', msg: 'Table for 6 · Sat, 8 PM', bg: '#FFE7D9', fg: '#C2410C' },
+  { id: 'agencies', icon: 'mega', name: 'Agencies', p: "Every client's leads managed from one place.", msg: '3 clients · 1 dashboard', bg: '#ECE9FE', fg: '#6D28D9' },
 ];
 
 export const TRUST = [
@@ -183,6 +159,14 @@ export const FOOTER_ABOUT = 'Capture every lead, reply with trained AI and follo
    Icons available: linkedin, instagram, facebook, youtube. The footer shows the row once a link is added. */
 export const SOCIAL = [];
 
+export const FOOTER_PRODUCT = [
+  { href: '/#product', label: 'Product tour' },
+  { href: '/#features', label: 'Features' },
+  { href: '/#how', label: 'How it works' },
+  { href: '/#industries', label: 'Industries' },
+  { href: '/pricing', label: 'Pricing' },
+];
+
 /* Only pages that exist. Add About and Blog here once those pages are written. */
 export const FOOTER_COMPANY = [
   { href: '/#faq', label: 'FAQ' },
@@ -192,4 +176,28 @@ export const FOOTER_LEGAL = [
   { href: '/privacy-policy', label: 'Privacy policy' },
   { href: '/terms', label: 'Terms' },
   { href: '/account-deletion-request', label: 'Account deletion' },
+];
+
+/* ===== Home page product tour (real screenshots, sample data) ===== */
+/* `shot` is a screenshot in assets/shots; `demo: 'chat'` shows the moving chat instead. */
+export const TOUR = [
+  { id: 'inbox', icon: 'inbox', label: 'Shared inbox', h: 'Every chat in one inbox', p: 'WhatsApp, Instagram DM and Messenger chats land in one place. Filter by unread, AI-handled or human, and switch AI replies on or off for each chat.', shot: 'inbox', alt: 'Dhanode Conversation Hub with a customer chat open' },
+  { id: 'ai', icon: 'bot', label: 'AI replies', h: 'Replies in seconds, day and night', p: 'Your AI is trained on your products, prices and policies. It answers, asks the right questions, books the visit and hands over to your team with the full chat.', demo: 'chat' },
+  { id: 'pipeline', icon: 'kanban', label: 'Pipeline', h: 'Every deal, stage by stage', p: 'Leads are grouped by stage, with the owner and priority on every card. Open a lead to move it to the next stage.', shot: 'pipeline', alt: 'Dhanode Pipeline Board with leads in stage columns' },
+  { id: 'leads', icon: 'funnel', label: 'Leads CRM', h: 'Know which leads to call first', p: 'Search by name, phone or requirement. Filter by branch, status and AI temperature, and see each lead\u2019s score and owner.', shot: 'leads', alt: 'Dhanode Leads CRM with lead cards, scores and filters' },
+  { id: 'reports', icon: 'chart', label: 'Reports', h: 'See which source brings sales', p: 'Leads, wins and conversion by source, branch, stage and team member, for any date range. Download any report as a CSV file.', shot: 'reports', alt: 'Dhanode Business Reports with lead sources and conversion' },
+];
+
+/* Real customer quotes only, shared with the customer's permission. The section stays hidden while this list is empty.
+   Example: { quote: '…', name: 'Full name', role: 'Owner', company: 'Business name' } */
+export const TESTIMONIALS = [];
+
+/* ===== Top bar links ===== */
+/* Links into the home page start with "/#" so they work from every page. `page` marks the open page. */
+export const MENU = [
+  { id: 'product', label: 'Product', href: '/#product' },
+  { id: 'solutions', label: 'Solutions', href: '/#industries' },
+  { id: 'resources', label: 'Resources', href: '/#faq' },
+  { id: 'pricing', label: 'Pricing', href: '/pricing', page: 'pricing' },
+  { id: 'contact', label: 'Contact', href: '/contact', page: 'contact' },
 ];
