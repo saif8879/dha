@@ -35,8 +35,8 @@ class AiTrainingSeeder extends Seeder
         $grokModelId = DB::table('ai_models')->where('code', 'grok-imagine-image-2.0')->value('id');
         DB::table('credit_rate_cards')->updateOrInsert(
             ['feature_code' => 'ai_image_generation', 'provider_id' => null, 'model_id' => $grokModelId],
-            ['unit_type' => 'generation', 'unit_size' => 1, 'credits_per_unit' => 10,
-                'minimum_credits' => 10, 'effective_from' => now(), 'is_active' => true,
+            ['unit_type' => 'generation', 'unit_size' => 1, 'credits_per_unit' => 8,
+                'minimum_credits' => 8, 'effective_from' => now(), 'is_active' => true,
                 'created_at' => now(), 'updated_at' => now()]
         );
         $questions = [

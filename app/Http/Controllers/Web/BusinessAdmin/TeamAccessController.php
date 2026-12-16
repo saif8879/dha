@@ -92,6 +92,11 @@ class TeamAccessController
         $assignedRole = RbacService::tenantRoles($c->business_id)->where('id', $d['role_id'])->where('is_active', true)->whereNotIn('code', ['business_owner', 'owner'])->first();
         abort_unless($assignedRole, 422, 'Selected role is unavailable.');
         app(\App\Services\Auth\RbacService::class)->assertAssignableRole($assignedRole, (int) $c->business_id, (int) $r->user()->id);
+        $wasActive = DB::table('business_user')->where(['business_id' => $c->business_id, 'user_id' => $id])->value('employment_status') === 'active';
+        if (! $wasActive && $d['employment_status'] === 'active') {
+            // Monthly Bundle: switching a login back on counts against the account's user limit.
+            app(\App\Services\Billing\AccountLimits::class)->assertCanAdd((int) $c->business_id, 'users', 1, 'employment_status');
+        }
         DB::transaction(function () use ($c, $id, $d, $emailChanged, $mobileChanged) {
             $userUpdate = ['name' => $d['name'], 'email' => strtolower($d['email']), 'mobile' => $d['mobile'] ?? null, 'updated_at' => now()];
             if ($emailChanged) {

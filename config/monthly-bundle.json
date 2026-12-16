@@ -1,0 +1,55 @@
+{
+    "version": "1.1",
+    "effective_date": "2026-12-15",
+    "notes": "Dhanode Monthly Bundle price list. Money is in minor units (paise, cents). Credits are written as text with two decimals. Change prices here only.",
+    "currencies": {
+        "INR": { "symbol": "₹", "credits_per_unit": "1.00" },
+        "USD": { "symbol": "$", "credits_per_unit": "80.00" }
+    },
+    "usd_rule": { "inr_per_usd": 92, "markup_percent": 10, "rounding": "next_whole_dollar" },
+    "trial": { "days": 14, "credits": "62.50", "setup_fee_minor": { "INR": 0, "USD": 0 } },
+    "usage_rates": {
+        "ai_reply": { "name": "Standard AI reply", "credits": "0.25" },
+        "ai_image": { "name": "Standard AI image (1,024 px)", "credits": "8.00" },
+        "manual_reply": { "name": "Manual reply", "credits": "0.00" }
+    },
+    "allowance_alert_percents": [80, 100],
+    "packages": [
+        {
+            "code": "launch", "name": "Launch", "name_hi": "लॉन्च", "tagline": "I'm just starting my business",
+            "self_checkout": true, "price_minor": { "INR": 99900, "USD": 1200 }, "included_credits": "250.00",
+            "limits": { "users": 3, "whatsapp_numbers": 1, "businesses": 1, "branches": 1, "customer_records": 5000 },
+            "team_access": "assigned_leads", "support": "email"
+        },
+        {
+            "code": "grow", "name": "Grow", "name_hi": "ग्रो", "tagline": "I want more leads and sales",
+            "self_checkout": true, "price_minor": { "INR": 249900, "USD": 3000 }, "included_credits": "1000.00",
+            "limits": { "users": 10, "whatsapp_numbers": 3, "businesses": 1, "branches": 3, "customer_records": 25000 },
+            "team_access": "manager_view", "support": "chat_and_email", "featured": true
+        },
+        {
+            "code": "scale", "name": "Scale", "name_hi": "स्केल", "tagline": "My team is growing, I need more power",
+            "self_checkout": true, "price_minor": { "INR": 599900, "USD": 7200 }, "included_credits": "3125.00",
+            "limits": { "users": 25, "whatsapp_numbers": 6, "businesses": 3, "branches": 10, "customer_records": 100000 },
+            "team_access": "owner_overview", "support": "priority"
+        },
+        {
+            "code": "empire", "name": "Empire", "name_hi": "एम्पायर", "tagline": "I run a big business",
+            "self_checkout": false, "custom_quote": true, "price_minor": null, "included_credits": null,
+            "limits": null, "team_access": "as_agreed", "support": "as_agreed"
+        }
+    ],
+    "add_ons": {
+        "users": { "name": "User login", "price_minor": { "INR": 19900, "USD": 300 } },
+        "whatsapp_numbers": { "name": "WhatsApp number", "price_minor": { "INR": 39900, "USD": 500 } },
+        "branches": { "name": "Branch", "price_minor": { "INR": 49900, "USD": 600 } }
+    },
+    "review_only_limits": ["businesses", "customer_records"],
+    "included_in_all_packages": [
+        "CRM", "WhatsApp lead capture", "Assignments", "Follow-ups", "Employee access by role", "Human handover", "AI training"
+    ],
+    "labels": {
+        "team_access": { "assigned_leads": "Assigned leads", "manager_view": "Manager view", "owner_overview": "Owner overview", "as_agreed": "As agreed" },
+        "support": { "email": "Email", "chat_and_email": "Chat and email", "priority": "Priority", "as_agreed": "As agreed" }
+    }
+}

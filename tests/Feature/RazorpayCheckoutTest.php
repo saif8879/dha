@@ -53,7 +53,7 @@ class RazorpayCheckoutTest extends TestCase
     private function purchase(): TestResponse
     {
         return $this->actingAs($this->owner, 'sanctum')->withHeader('Idempotency-Key', 'unique-buy')
-            ->postJson($this->base.'/credit-orders', ['credit_pack_id' => 'starter', 'amount' => 1]);
+            ->postJson($this->base.'/credit-orders', ['credit_pack_id' => 'topup_500', 'amount' => 1]);
     }
 
     private function event(string $status = 'paid'): array
@@ -88,7 +88,7 @@ class RazorpayCheckoutTest extends TestCase
         $this->postJson($this->base.'/orders/'.$order.'/payment-session')->assertOk()->assertJsonPath('data.checkout_url', self::LINK);
         Http::assertSentCount(1);
         Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Basic '.base64_encode('rzp_test_checkout:test-secret'))
-            && $request['amount'] === 99900 && $request['currency'] === 'INR' && $request['accept_partial'] === false
+            && $request['amount'] === 50000 && $request['currency'] === 'INR' && $request['accept_partial'] === false
             && $request['callback_url'] === 'https://shop.example.test/payments/razorpay/callback');
         $this->get('/payments/razorpay/callback?razorpay_payment_link_status=paid')->assertOk()->assertDontSee('Payment received');
         $this->getJson($this->base.'/orders/'.$order)->assertOk()->assertJsonPath('data.completed', false);
@@ -136,7 +136,7 @@ class RazorpayCheckoutTest extends TestCase
         $this->fakeGateway();
         $this->actingAs($this->owner)->withSession(['active_business_id' => $this->business->id])
             ->post(route('admin.billing-credits.buy-credit-pack.store'), [
-                'credit_pack_id' => DB::table('credit_packs')->where('code', 'starter')->value('id'), 'idempotency_key' => 'web-1',
+                'credit_pack_id' => DB::table('credit_packs')->where('code', 'topup_500')->value('id'), 'idempotency_key' => 'web-1',
             ])->assertRedirect(self::LINK);
         $this->sendEvent($this->event('expired'))->assertOk();
         $this->assertDatabaseHas('orders', ['order_number' => 'CR-WEB-1', 'status' => 'expired']);

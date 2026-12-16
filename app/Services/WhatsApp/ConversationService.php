@@ -11,8 +11,13 @@ use App\Models\WhatsappHumanTakeover;
 use App\Models\WhatsappMessage;
 use App\Services\AI\ContentSafetyService;
 use App\Services\AI\ConversationAiService;
+use App\Services\Billing\BundleWallet;
+use App\Services\Billing\CreditLedgerService;
+use App\Services\Billing\MonthlyBundle;
+use App\Services\Notifications\MemberNotifier;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -21,12 +26,21 @@ class ConversationService
 {
     private const LEGACY_SAMPLE_MARKER = '[[GENERATE_CONCEPT_SAMPLE]]';
 
+    private ?CreditLedgerService $ledger = null;
+
+    private ?BundleWallet $wallet = null;
+
     public function __construct(
         private ConversationAiService $ai,
         private EvolutionApiGateway $evolution,
         private ConversationLeadAnalyzer $leadAnalyzer,
         private ContentSafetyService $safety,
-    ) {}
+        ?CreditLedgerService $ledger = null,
+        ?BundleWallet $wallet = null,
+    ) {
+        $this->ledger = $ledger;
+        $this->wallet = $wallet;
+    }
 
     public function generate(WhatsappConversation $conversation, ?User $user = null): AiGeneration
     {
@@ -63,7 +77,7 @@ class ConversationService
         $instance = data_get($account->settings, 'instance_name') ?: $account->waba_id;
         $provider = $this->evolution->sendText($instance, $contact->mobile, $text);
 
-        return DB::transaction(function () use ($conversation, $account, $text, $generation, $sender, $provider) {
+        $message = DB::transaction(function () use ($conversation, $account, $text, $generation, $sender, $provider) {
             $message = WhatsappMessage::create([
                 'public_id' => (string) Str::ulid(), 'business_id' => $conversation->business_id,
                 'conversation_id' => $conversation->id, 'whatsapp_account_id' => $account->id,
@@ -78,6 +92,42 @@ class ConversationService
 
             return $message;
         });
+        if ($generation) {
+            $this->chargeAiReply($conversation, $message, $generation, $sender);
+        }
+
+        return $message;
+    }
+
+    /**
+     * Monthly Bundle: a standard AI reply costs 0.25 credit, charged once per sent message. The message is already
+     * with the customer, so a failed charge is logged and never undoes the send.
+     */
+    private function chargeAiReply(WhatsappConversation $conversation, WhatsappMessage $message, AiGeneration $generation, ?User $sender): void
+    {
+        $rate = MonthlyBundle::rateUnits('ai_reply');
+        try {
+            ($this->ledger ?? app(CreditLedgerService::class))->debitUnits((int) $conversation->business_id, $conversation->branch_id, $sender?->id, $rate, 'ai_reply', 'whatsapp_message', $message->public_id,
+                'AI reply on WhatsApp', ['conversation_id' => $conversation->public_id, 'ai_generation_id' => $generation->public_id], 1, $rate);
+        } catch (\Throwable $e) {
+            Log::warning('An AI reply was sent but its credit was not charged.', ['message' => $message->public_id, 'error' => $e->getMessage()]);
+        }
+    }
+
+    /** With too few credits the AI stays quiet: a person on the team takes the chat and the owner is asked to top up. */
+    private function waitForTopUp(WhatsappConversation $conversation): bool
+    {
+        $rate = MonthlyBundle::rateUnits('ai_reply');
+        $available = ($this->wallet ?? app(BundleWallet::class))->available((int) $conversation->business_id);
+        if ($available >= $rate) {
+            return false;
+        }
+        if (! $conversation->assigned_to && ($employee = $this->employeeFor($conversation))) {
+            $conversation->update(['assigned_to' => $employee]);
+        }
+        DB::afterCommit(fn () => rescue(fn () => MemberNotifier::creditsShortfall((int) $conversation->business_id, $available, $rate)));
+
+        return true;
     }
 
     public function sendMedia(WhatsappConversation $conversation, UploadedFile $file, string $caption = '', ?User $sender = null, ?WhatsappMessage $replyTo = null): WhatsappMessage
@@ -130,6 +180,9 @@ class ConversationService
             ->where(fn ($query) => $query->where('branch_id', $conversation->branch_id)->orWhereNull('branch_id'))
             ->orderByRaw('branch_id IS NULL')->first();
         if (! $settings || ! $settings->auto_reply_enabled || ! $conversation->ai_enabled || $conversation->handling_mode !== 'ai') {
+            return null;
+        }
+        if ($this->waitForTopUp($conversation)) {
             return null;
         }
         if ($this->requestsConceptSample($conversation, '')) {

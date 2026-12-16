@@ -335,7 +335,7 @@ class MarketingImageService
                     'asset_id' => $asset->public_id,
                     'image_url' => Storage::disk('public')->url($path),
                     'credits_charged' => $credits,
-                    'credit_value_inr' => $credits * 10,
+                    'credit_value_inr' => $credits, // Monthly Bundle: 1 credit = ₹1.
                     'input_tokens' => $inputTokens,
                     'output_tokens' => $outputTokens,
                     'total_tokens' => $inputTokens + $outputTokens,

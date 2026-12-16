@@ -110,6 +110,39 @@ final class InvoiceService
     /**
      * Helper to convert numbers to standard Indian / English currency words.
      */
+    /**
+     * The bill lines of an order: base fee, add-ons and wallet top-up as separate amounts (Monthly Bundle).
+     * Older orders without saved lines show one line for the whole amount.
+     *
+     * @return array<int, array{name: string, detail: string, quantity: int, unit: float, amount: float}>
+     */
+    public static function lines(?object $order, ?object $plan, object $invoice): array
+    {
+        $saved = json_decode((string) ($order->line_items ?? ''), true) ?: [];
+        if ($saved) {
+            return array_map(fn (array $line) => [
+                'name' => (string) $line['name'],
+                'detail' => match ($line['type'] ?? '') {
+                    'base' => 'Monthly Bundle package for one billing month. Includes the package\'s AI credits for that month.',
+                    'add_on' => 'Monthly add-on above the package limit, for the billing month.',
+                    'top_up' => 'Prepaid AI wallet credits. Bought credits carry forward and never expire.',
+                    default => 'Dhanode service.',
+                },
+                'quantity' => (int) ($line['quantity'] ?? 1), 'unit' => ((int) ($line['unit_minor'] ?? 0)) / 100, 'amount' => ((int) ($line['amount_minor'] ?? 0)) / 100,
+            ], $saved);
+        }
+        $type = (string) ($order->order_type ?? '');
+        $name = match (true) {
+            in_array($type, ['subscription_change', 'plan_subscription'], true) => ($plan->name ?? 'Dhanode package').' monthly fee',
+            in_array($type, ['credit_pack', 'credit_top_up'], true) => 'AI wallet credits',
+            $type === '' => 'Dhanode service',
+            default => Str::headline($type),
+        };
+        $amount = ((int) ($invoice->subtotal_minor ?: $invoice->total_minor ?: 0)) / 100;
+
+        return [['name' => $name, 'detail' => 'Software-as-a-Service access to the Dhanode platform.', 'quantity' => 1, 'unit' => $amount, 'amount' => $amount]];
+    }
+
     public function amountInWords(float $number, string $currency = 'INR'): string
     {
         $no = floor($number);
@@ -154,7 +187,7 @@ final class InvoiceService
         $str = array_reverse($str);
         $result = trim(preg_replace('/\s+/', ' ', implode('', array_filter($str))));
 
-        $currencyUnit = strtoupper($currency) === 'INR' ? 'Rupees' : strtoupper($currency);
+        $currencyUnit = match (strtoupper($currency)) { 'INR' => 'Rupees', 'USD' => 'US Dollars', default => strtoupper($currency) };
         $subUnit = strtoupper($currency) === 'INR' ? 'Paise' : 'Cents';
 
         $points = '';

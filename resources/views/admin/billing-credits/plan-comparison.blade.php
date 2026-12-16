@@ -1,5 +1,84 @@
 @extends('layouts.admin')
 @section('content')
-<x-page-header title="Plan Comparison" subtitle="Live plans and features from billing configuration" :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Billing'=>'#','Plans'=>'#']"/>
-<div class="row g-4">@forelse($plans as $plan)<div class="col-md-6 col-xl-3"><div class="card h-100 shadow-sm {{ filter_var($plan->is_featured,FILTER_VALIDATE_BOOLEAN)?'border-primary border-2':'border-0' }}"><div class="card-body"><h4>{{ $plan->name }}</h4><p class="text-muted">{{ $plan->description }}</p><h2>{{ $plan->price_minor > 0 ? app(\App\Services\Billing\PlanCatalogService::class)->price($plan) : 'Free' }}</h2><small>{{ $plan->price_minor > 0 ? '/ '.$plan->billing_interval : $plan->trial_days.' days' }}</small><hr><ul class="list-unstyled">@forelse($plan->features as $f)<li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>{{ $f->label }}</li>@empty<li class="text-muted">Features are not listed yet. Please contact support.</li>@endforelse</ul><form method="post" action="{{ route('admin.billing-credits.subscription-change') }}">@csrf<input type="hidden" name="plan_id" value="{{ $plan->id }}"><input type="hidden" name="idempotency_key" value="{{ (string)Illuminate\Support\Str::ulid() }}"><button class="btn btn-navy w-100">{{ $plan->price_minor > 0 ? (app(\App\Services\Billing\CheckoutService::class)->available() ? 'Choose and pay' : 'Request this plan') : 'Start free trial' }}</button></form></div></div></div>@empty<div class="col-12"><div class="alert alert-secondary">No active plans configured.</div></div>@endforelse</div>
+@php($B = \App\Services\Billing\MonthlyBundle::class)
+@include('admin.billing-credits._bundle-styles')
+<x-page-header title="Choose a package" subtitle="Monthly Bundle: one subscription for your whole account. AI replies and images share the monthly credits." :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Billing'=>'#','Packages'=>'#']">
+    <x-slot:actions>
+        <div class="btn-group bundle-toggle" role="group" aria-label="Currency">
+            @foreach(['INR' => '₹ INR', 'USD' => '$ USD'] as $c => $label)
+                <a class="btn btn-sm {{ $currency === $c ? 'btn-navy' : 'btn-outline-navy' }}" href="{{ route('admin.billing-credits.plan-comparison', ['currency' => $c]) }}" @if($currency === $c) aria-current="true" @endif>{{ $label }}</a>
+            @endforeach
+        </div>
+    </x-slot:actions>
+</x-page-header>
+
+@if($account->live() && ! $account->onTrial() && $account->currency() !== $currency)
+    <div class="alert alert-info">Your current cycle is billed in {{ $account->currency() }}. A package paid in {{ $currency }} starts a new cycle in {{ $currency }}.</div>
+@endif
+@if(! $trialUsed)
+    <div class="bundle-card mb-4 p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div><b>Free {{ $B::trialDays() }}-day trial</b> with {{ $B::credits($B::trialUnits()) }} credits, once — enough for {{ intdiv($B::trialUnits(), $B::rateUnits('ai_reply')) }} AI replies. Self-setup is free. Meta charges may apply.</div>
+        @php($trial = $plans->firstWhere('code', 'trial'))
+        @if($trial)<form method="post" action="{{ route('admin.billing-credits.subscription-change') }}">@csrf<input type="hidden" name="plan_id" value="{{ $trial->id }}"><input type="hidden" name="idempotency_key" value="{{ (string) Illuminate\Support\Str::ulid() }}"><button class="btn btn-outline-navy">Start free trial</button></form>@endif
+    </div>
+@endif
+
+<div class="row g-4">
+@foreach($B::packages() as $p)
+    @php($plan = $plans->firstWhere('code', $p['code']))
+    @php($isCurrent = $account->live() && $account->planCode === $p['code'])
+    <div class="col-md-6 col-xl-3"><div class="bundle-card bundle-pack {{ ($p['featured'] ?? false) ? 'is-featured' : '' }}">
+        @if($isCurrent)<span class="bundle-badge is-current">Current</span>@elseif($p['featured'] ?? false)<span class="bundle-badge">Most chosen</span>@endif
+        <img src="/assets/pricing/{{ $p['code'] }}.webp" alt="" width="190" height="110" loading="lazy">
+        <h3 class="h4 fw-bold mb-0">{{ $p['name'] }} <span class="bundle-hi" lang="hi">{{ $p['name_hi'] }}</span></h3>
+        <p class="bundle-tagline small">“{{ $p['tagline'] }}”</p>
+        @if($p['custom_quote'] ?? false)
+            <div class="price">Custom quote</div><div class="bundle-note">Price and limits as agreed</div>
+            <ul><li><span>Credits, users, numbers</span><span>As agreed</span></li><li><span>Businesses and branches</span><span>As agreed</span></li><li><span>Team access</span><span>As agreed</span></li><li><span>Support</span><span>As agreed</span></li></ul>
+            <form method="post" action="{{ route('admin.billing-credits.request-quote') }}" class="mt-auto">@csrf
+                <label class="form-label small" for="quote-note">Tell us what you need (optional)</label>
+                <textarea id="quote-note" name="message" class="form-control form-control-sm mb-2" rows="2" maxlength="2000"></textarea>
+                <button class="btn btn-navy w-100">Request a quote</button></form>
+        @else
+            <div class="price">{{ $B::money($B::price($p['code'], $currency), $currency) }}</div><div class="bundle-note">per month, before taxes</div>
+            <ul>
+                <li><span>Included AI credits</span><span>{{ $B::count(intdiv($B::includedUnits($p['code']), 100)) }}</span></li>
+                <li><span>Team users</span><span>{{ $p['limits']['users'] }}</span></li>
+                <li><span>WhatsApp numbers</span><span>{{ $p['limits']['whatsapp_numbers'] }}</span></li>
+                <li><span>Businesses</span><span>{{ $p['limits']['businesses'] }}</span></li>
+                <li><span>Branches</span><span>{{ $p['limits']['branches'] }}</span></li>
+                <li><span>Customer records</span><span>{{ $B::count($p['limits']['customer_records']) }}</span></li>
+                <li><span>Team access</span><span>{{ $B::label('team_access', $p['team_access']) }}</span></li>
+                <li><span>Support</span><span>{{ $B::label('support', $p['support']) }}</span></li>
+            </ul>
+            @if($plan)
+            <form method="post" action="{{ route('admin.billing-credits.subscription-change') }}" class="mt-auto bundle-addons">@csrf
+                <input type="hidden" name="plan_id" value="{{ $plan->id }}"><input type="hidden" name="currency" value="{{ $currency }}">
+                <input type="hidden" name="idempotency_key" value="{{ (string) Illuminate\Support\Str::ulid() }}">
+                <details class="mb-2"><summary class="small fw-semibold">Add extra users, numbers or branches</summary>
+                    @foreach($addOns as $resource => $addOn)
+                        @php($held = $isCurrent ? ($account->addOns()[$resource] ?? 0) : 0)
+                        <div class="d-flex align-items-center justify-content-between gap-2 mt-2"><label class="small" for="{{ $p['code'] }}-{{ $resource }}">{{ $addOn['name'] }} <span class="text-muted">{{ $B::money($B::addOnPrice($resource, $currency), $currency) }}</span></label>
+                            <input id="{{ $p['code'] }}-{{ $resource }}" class="form-control form-control-sm" type="number" min="0" max="500" value="{{ $held }}" name="add_ons[{{ $resource }}]"></div>
+                    @endforeach
+                </details>
+                <button class="btn {{ ($p['featured'] ?? false) ? 'btn-navy' : 'btn-outline-navy' }} w-100">
+                    {{ $isCurrent ? 'Renew '.$p['name'] : 'Choose '.$p['name'] }}{{ $checkoutAvailable ? '' : ' (request)' }}</button>
+                @if($isCurrent)<p class="bundle-note mt-2 mb-0">Paying now queues the next cycle. It starts when this one ends, so no paid day is lost.</p>@endif
+            </form>
+            @endif
+        @endif
+    </div></div>
+@endforeach
+</div>
+
+<div class="row g-4 mt-1">
+    <div class="col-lg-6"><div class="bundle-card h-100"><div class="card-header">Add-ons (per month)</div><table class="table mb-0"><tbody>
+        @foreach($addOns as $resource => $addOn)<tr><td>{{ $addOn['name'] }}</td><td class="text-end fw-bold">{{ $B::money($B::addOnPrice($resource, $currency), $currency) }}</td></tr>@endforeach
+    </tbody></table><p class="bundle-note px-3 py-2 mb-0">Charged only for resources above the package. Example: Grow with 12 users, 4 numbers and 4 branches adds {{ $currency === 'USD' ? '$17' : '₹1,296' }} a month.</p></div></div>
+    <div class="col-lg-6"><div class="bundle-card h-100"><div class="card-header">AI wallet · ₹1 = 1 credit · $1 = 80 credits</div><table class="table mb-0"><tbody>
+        @foreach($B::usageRates() as $code => $rate)<tr><td>{{ $rate['name'] }}</td><td class="text-end fw-bold">{{ $B::credits($B::rateUnits($code)) }} credits</td></tr>@endforeach
+    </tbody></table><p class="bundle-note px-3 py-2 mb-0">Included credits are used first and end with the cycle. Bought credits carry forward.</p></div></div>
+</div>
+<p class="bundle-note mt-3">Prices are before taxes and Meta delivery. USD prices use ₹92 per $1 plus 10%, rounded up to whole dollars. Monthly Bundle v{{ $B::version() }}.</p>
 @endsection

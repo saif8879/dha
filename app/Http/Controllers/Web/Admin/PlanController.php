@@ -187,6 +187,15 @@ class PlanController extends Controller
             'features' => 'nullable|array', 'features.*.enabled' => 'nullable|boolean', 'features.*.limit' => 'nullable|integer|min:0|max:1000000000',
             'new_feature' => ['nullable', 'string', 'max:100', Rule::unique('features', 'name')], 'reason' => 'required|string|min:10|max:500',
         ]);
+        // Monthly Bundle packages take their name, price and trial length from config/monthly-bundle.json,
+        // so the website, checkout and invoices always agree. Only the description, status and features are edited here.
+        $bundled = $row->code === \App\Services\Billing\PlanCatalogService::TRIAL || \App\Services\Billing\MonthlyBundle::has((string) $row->code);
+        if ($bundled) {
+            $d['name'] = $row->name;
+            $d['price'] = ((int) $row->price_minor) / 100;
+            $d['trial_days'] = (int) $row->trial_days;
+            $d['is_featured'] = filter_var($row->is_featured, FILTER_VALIDATE_BOOLEAN);
+        }
         DB::transaction(function () use ($request, $audit, $row, $d): void {
             $snapshot = fn (): array => [
                 'plan' => (array) DB::table('plans')->where('id', $row->id)->first(['name', 'description', 'price_minor', 'trial_days', 'is_active', 'is_featured']),
@@ -215,6 +224,8 @@ class PlanController extends Controller
             $audit->record($request, 'platform.plan.updated', 'Plan', $row->public_id, $before, $snapshot(), $d['reason']);
         });
 
-        return back()->with('success', 'Plan saved. The website, the business panel and the app now show these values.');
+        return back()->with('success', $bundled
+            ? 'Plan saved. The name, price and trial length of Monthly Bundle packages come from the price list file (config/monthly-bundle.json) and were not changed.'
+            : 'Plan saved. The website, the business panel and the app now show these values.');
     }
 }

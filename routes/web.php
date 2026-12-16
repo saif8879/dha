@@ -206,6 +206,8 @@ Route::prefix('admin')->name('platform-admin.')->group(function (): void {
         Route::get('businesses/{business}', [PlatformAdminBusinessController::class, 'show'])->name('businesses.show');
         Route::patch('businesses/{business}/status', [PlatformAdminBusinessController::class, 'status'])->name('businesses.status');
         Route::post('businesses/{business}/credits', [PlatformAdminBusinessController::class, 'adjustCredits'])->middleware('throttle:30,1,platform-credits')->name('businesses.credits.adjust');
+        Route::post('businesses/{business}/empire', [PlatformAdminBusinessController::class, 'startEmpire'])->middleware('throttle:10,1,platform-credits')->name('businesses.empire');
+        Route::post('businesses/{business}/limit-reviews/{review}', [PlatformAdminBusinessController::class, 'resolveLimitReview'])->whereNumber('review')->name('businesses.limit-reviews.resolve');
         Route::get('users', [PlatformAdminUserController::class, 'index'])->name('users.index');
         Route::get('users/{user}', [PlatformAdminUserController::class, 'show'])->name('users.show');
         Route::patch('users/{user}/status', [PlatformAdminUserController::class, 'status'])->name('users.status');
@@ -621,6 +623,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('billing-credits/credit-transactions', [BillingCreditsController::class, 'creditTransactions'])->name('billing-credits.credit-transactions');
         Route::get('billing-credits/buy-credit-pack', [BillingCreditsController::class, 'buyCreditPack'])->name('billing-credits.buy-credit-pack');
         Route::post('billing-credits/buy-credit-pack', [BillingCreditsController::class, 'purchaseCreditPack'])->name('billing-credits.buy-credit-pack.store');
+        Route::post('billing-credits/top-up', [BillingCreditsController::class, 'topUp'])->name('billing-credits.top-up');
+        Route::post('billing-credits/add-ons', [BillingCreditsController::class, 'purchaseAddOns'])->name('billing-credits.add-ons');
+        Route::post('billing-credits/request-quote', [BillingCreditsController::class, 'requestQuote'])->name('billing-credits.request-quote');
         Route::get('billing-credits/orders', [BillingCreditsController::class, 'orders'])->name('billing-credits.orders');
         Route::get('billing-credits/payments', [BillingCreditsController::class, 'payments'])->name('billing-credits.payments');
         Route::get('billing-credits/invoices', [BillingCreditsController::class, 'invoices'])->name('billing-credits.invoices');

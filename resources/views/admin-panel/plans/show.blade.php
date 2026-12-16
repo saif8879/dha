@@ -221,13 +221,18 @@
     </div>
 </div>
 
+@if($plan->code === 'trial' || \App\Services\Billing\MonthlyBundle::has($plan->code))
+<div class="alert alert-info" style="margin-bottom:16px;">Monthly Bundle v{{ \App\Services\Billing\MonthlyBundle::version() }}: this package's name, INR and USD price and trial length come from <code>config/monthly-bundle.json</code>. Change them there, so the website, checkout and invoices stay the same. Description, status and features can be edited here.</div>
+@endif
 <!-- KPI Summary Cards -->
 <div class="kpi-plan-summary">
     <div class="card kpi" style="border-top: 3px solid var(--blue);">
         <span>Plan Rate</span>
         <b style="color:var(--blue); font-size:22px;">
-            @if($plan->price_minor > 0)
-                {{ $plan->currency }} {{ number_format($plan->price_minor / 100, 2) }}
+            @if(\App\Services\Billing\MonthlyBundle::has($plan->code) && \App\Services\Billing\MonthlyBundle::isCustomQuote($plan->code))
+                Custom quote
+            @elseif($plan->price_minor > 0)
+                {{ $plan->currency }} {{ number_format($plan->price_minor / 100, 2) }}@if($plan->price_usd_minor ?? null) · USD {{ number_format($plan->price_usd_minor / 100, 2) }}@endif
             @else
                 FREE
             @endif

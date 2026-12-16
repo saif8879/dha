@@ -38,7 +38,8 @@ final class CheckoutService
         return DB::transaction(function () use ($businessId, $userId, $key, $order, $meta): array {
             $provider = $this->provider();
             abort_unless($provider, 503, 'Online payments are temporarily unavailable.');
-            abort_if($provider === 'razorpay' && $order['currency'] !== 'INR', 422, 'Razorpay checkout requires INR.');
+            // USD goes through Razorpay only, and only while international payments are switched on.
+            abort_if($order['currency'] !== 'INR' && ($provider !== 'razorpay' || ! config('billing.usd_checkout')), 422, 'USD payments are not switched on yet. Please pay in INR.');
             DB::table('businesses')->where('id', $businessId)->lockForUpdate()->first(['id']);
             $existing = DB::table('payments')->where('business_id', $businessId)->where('provider_payload->idempotency_key', $key)->first();
             if ($existing) {

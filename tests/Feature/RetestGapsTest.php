@@ -20,6 +20,7 @@ use Tests\TestCase;
 /** Keeps the gaps of the second "Dhanode.com E2E test report" (13 December 2026) closed. */
 class RetestGapsTest extends TestCase
 {
+    use \Tests\Fixtures\BundleAccounts;
     use RefreshDatabase;
 
     private User $owner;
@@ -140,7 +141,8 @@ class RetestGapsTest extends TestCase
         foreach (['admin.billing-credits.credit-wallet', 'admin.billing-credits.credit-transactions'] as $page) {
             $this->web()->get(route($page))->assertOk()->assertSee('AI image generation')->assertSee('RUN-1')->assertSee('Credits added by Dhanode')->assertSee('13 Dec 2026, 05:30 PM IST');
         }
-        $other = DB::table('businesses')->where('id', '!=', $this->business->id)->value('id');
+        // Another owner's account has its own wallet, so its credits are not listed here.
+        $other = $this->bundleBusiness($this->bundleUser('Other owner'), 'Other account');
         $ledger->adjust($other, 55, $this->owner->id, 'Other', 'other');
         $this->assertCount(2, $this->web()->get(route('admin.billing-credits.credit-wallet'))->assertOk()->viewData('transactions'));
     }

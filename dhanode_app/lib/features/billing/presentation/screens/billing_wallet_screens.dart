@@ -236,15 +236,15 @@ class RechargeCreditsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          _buildCreditPack(context, 'Starter Pack', '5,000 Credits', '₹999',
-              '₹0.20 / credit'),
+          _buildCreditPack(context, 'Top-up 500', '500 Credits', '₹500',
+              '₹1 = 1 credit'),
           const SizedBox(height: 12),
-          _buildCreditPack(context, 'Growth Pack (Popular)', '25,000 Credits',
-              '₹3,999', '₹0.16 / credit',
+          _buildCreditPack(context, 'Top-up 1,000 (Popular)', '1,000 Credits',
+              '₹1,000', '₹1 = 1 credit',
               isPopular: true),
           const SizedBox(height: 12),
-          _buildCreditPack(context, 'Enterprise Pack', '1,00,000 Credits',
-              '₹12,999', '₹0.13 / credit'),
+          _buildCreditPack(context, 'Top-up 2,500', '2,500 Credits',
+              '₹2,500', '₹1 = 1 credit'),
         ],
       ),
     );
@@ -322,13 +322,13 @@ class BillingInvoicesScreen extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         children: [
           _buildInvoiceCard(
-              'INV-2026-0584', 'May 01, 2026', '₹3,999 + GST', 'Paid ✓'),
+              'INV-2026-0584', 'May 01, 2026', '₹2,499', 'Paid ✓'),
           const SizedBox(height: 10),
           _buildInvoiceCard(
-              'INV-2026-0412', 'Apr 01, 2026', '₹3,999 + GST', 'Paid ✓'),
+              'INV-2026-0412', 'Apr 01, 2026', '₹2,499', 'Paid ✓'),
           const SizedBox(height: 10),
           _buildInvoiceCard(
-              'INV-2026-0298', 'Mar 01, 2026', '₹999 + GST', 'Paid ✓'),
+              'INV-2026-0298', 'Mar 01, 2026', '₹999', 'Paid ✓'),
         ],
       ),
     );
@@ -490,57 +490,57 @@ class _ChooseSubscriptionPlanScreenState
               ),
               const SizedBox(height: 24),
 
-              // Starter Plan
+              // Launch (Monthly Bundle)
               _buildPlanCard(
-                  'Starter',
-                  '₹4,999',
+                  'Launch · लॉन्च',
+                  '₹999',
                   '/month',
                   false,
                   [
-                    '5,000 AI credits / month',
-                    '3 Employees',
-                    '1 Branch',
-                    'Basic Analytics',
-                    'Email Support'
+                    '250 AI credits / month',
+                    '3 users (owner included)',
+                    '1 WhatsApp number',
+                    '1 business, 1 branch',
+                    'Team sees assigned leads',
+                    'Email support'
                   ],
                   'Current Plan',
                   () {}),
               const SizedBox(height: 16),
 
-              // Growth Plan (Popular)
+              // Grow (Monthly Bundle, most chosen)
               _buildPlanCard(
-                  'Growth',
-                  '₹9,999',
+                  'Grow · ग्रो',
+                  '₹2,499',
                   '/month',
                   true,
                   [
-                    '15,000 AI credits / month',
-                    '10 Employees',
-                    '3 Branches',
-                    'Meta Ads Integration',
-                    'Advanced Analytics',
-                    'Priority Email Support'
+                    '1,000 AI credits / month',
+                    '10 users (owner included)',
+                    '3 WhatsApp numbers',
+                    '1 business, 3 branches',
+                    'Manager view',
+                    'Chat and email support'
                   ],
-                  'Choose Growth Plan',
+                  'Choose Grow',
                   () => context.push('/billing/checkout')),
               const SizedBox(height: 16),
 
-              // Business Plan
+              // Scale (Monthly Bundle). Empire is a custom quote from sales.
               _buildPlanCard(
-                  'Business',
-                  '₹19,999',
+                  'Scale · स्केल',
+                  '₹5,999',
                   '/month',
                   false,
                   [
-                    '40,000 AI credits / month',
-                    'Unlimited Employees',
-                    '10 Branches',
-                    'Meta Ads Integration',
-                    'Advanced Analytics',
-                    'Priority Support',
-                    'Dedicated Account Manager'
+                    '3,125 AI credits / month',
+                    '25 users (owner included)',
+                    '6 WhatsApp numbers',
+                    '3 businesses, 10 branches',
+                    'Owner overview',
+                    'Priority support'
                   ],
-                  'Choose Business Plan',
+                  'Choose Scale',
                   () => context.push('/billing/checkout')),
               const SizedBox(height: 30),
             ],
@@ -664,7 +664,7 @@ class _UpgradePlanCheckoutScreenState extends State<UpgradePlanCheckoutScreen> {
         leading: IconButton(
             icon: const Icon(Icons.arrow_back, color: Colors.white),
             onPressed: () => context.pop()),
-        title: const Text('Upgrade to Growth',
+        title: const Text('Upgrade to Grow',
             style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.w900,
@@ -702,10 +702,10 @@ class _UpgradePlanCheckoutScreenState extends State<UpgradePlanCheckoutScreen> {
                     Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('Growth Plan',
+                          Text('Grow Plan',
                               style: TextStyle(
                                   fontSize: 12, color: Color(0xFF64748B))),
-                          Text('₹9,999 /month',
+                          Text('₹2,499 /month',
                               style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
@@ -715,10 +715,10 @@ class _UpgradePlanCheckoutScreenState extends State<UpgradePlanCheckoutScreen> {
                     Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('GST (18%)',
+                          Text('Tax (GST)',
                               style: TextStyle(
                                   fontSize: 12, color: Color(0xFF64748B))),
-                          Text('₹1,800',
+                          Text('₹0',
                               style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
@@ -733,7 +733,7 @@ class _UpgradePlanCheckoutScreenState extends State<UpgradePlanCheckoutScreen> {
                                   fontSize: 14,
                                   fontWeight: FontWeight.bold,
                                   color: Color(0xFF0F172A))),
-                          Text('₹11,799',
+                          Text('₹2,499',
                               style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w900,
@@ -810,7 +810,7 @@ class _UpgradePlanCheckoutScreenState extends State<UpgradePlanCheckoutScreen> {
                   onPressed: () => context.push('/billing/credit-transactions'),
                   icon: const Icon(Icons.lock_rounded,
                       color: Colors.white, size: 18),
-                  label: const Text('Pay ₹11,799',
+                  label: const Text('Pay ₹2,499',
                       style:
                           TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                   style: ElevatedButton.styleFrom(
@@ -951,7 +951,7 @@ class CreditTransactionsHistoryScreen extends StatelessWidget {
                       color: Color(0xFF64748B))),
               const SizedBox(height: 6),
               _buildTxItem('Plan renewal', '24 May 2025, 10:30 AM',
-                  '+15,000 credits', const Color(0xFF16A34A)),
+                  '+1,000 credits', const Color(0xFF16A34A)),
               const SizedBox(height: 14),
 
               const Text('23 May 2025',
@@ -1124,7 +1124,7 @@ class AiCreditsUsageScreen extends StatelessWidget {
                         Column(
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
-                              Text('CURRENT PLAN: Growth',
+                              Text('CURRENT PLAN: Grow',
                                   style: TextStyle(
                                       fontSize: 10,
                                       color: Colors.white70,
@@ -1340,15 +1340,15 @@ class _BuyMoreCreditsScreenState extends State<BuyMoreCreditsScreen> {
               Row(
                 children: [
                   Expanded(
-                      child: _buildPackTile(0, 'Mini', '1,000', '₹499', false)),
+                      child: _buildPackTile(0, 'Mini', '500', '₹500', false)),
                   const SizedBox(width: 8),
                   Expanded(
                       child:
-                          _buildPackTile(1, 'Value', '5,000', '₹1,999', true)),
+                          _buildPackTile(1, 'Value', '1,000', '₹1,000', true)),
                   const SizedBox(width: 8),
                   Expanded(
                       child:
-                          _buildPackTile(2, 'Pro', '15,000', '₹4,999', false)),
+                          _buildPackTile(2, 'Pro', '2,500', '₹2,500', false)),
                 ],
               ),
               const SizedBox(height: 20),
@@ -1368,7 +1368,7 @@ class _BuyMoreCreditsScreenState extends State<BuyMoreCreditsScreen> {
                           Text('Value Pack (5,000 Credits)',
                               style: TextStyle(
                                   fontSize: 12, color: Color(0xFF64748B))),
-                          Text('₹1,999',
+                          Text('₹1,000',
                               style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
@@ -1378,10 +1378,10 @@ class _BuyMoreCreditsScreenState extends State<BuyMoreCreditsScreen> {
                     Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('GST (18%)',
+                          Text('Tax (GST)',
                               style: TextStyle(
                                   fontSize: 12, color: Color(0xFF64748B))),
-                          Text('₹360',
+                          Text('₹0',
                               style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
@@ -1396,7 +1396,7 @@ class _BuyMoreCreditsScreenState extends State<BuyMoreCreditsScreen> {
                                   fontSize: 14,
                                   fontWeight: FontWeight.bold,
                                   color: Color(0xFF0F172A))),
-                          Text('₹2,359',
+                          Text('₹1,000',
                               style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w900,
@@ -1549,7 +1549,7 @@ class CompletePaymentScreen extends StatelessWidget {
                           Text('Value Pack (5,000 Credits)',
                               style: TextStyle(
                                   fontSize: 12, color: Color(0xFF64748B))),
-                          Text('₹1,999.00',
+                          Text('₹1,000.00',
                               style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
@@ -1559,10 +1559,10 @@ class CompletePaymentScreen extends StatelessWidget {
                     Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('GST (18%)',
+                          Text('Tax (GST)',
                               style: TextStyle(
                                   fontSize: 12, color: Color(0xFF64748B))),
-                          Text('₹360.00',
+                          Text('₹0.00',
                               style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
@@ -1577,7 +1577,7 @@ class CompletePaymentScreen extends StatelessWidget {
                                   fontSize: 14,
                                   fontWeight: FontWeight.bold,
                                   color: Color(0xFF0F172A))),
-                          Text('₹2,359.00',
+                          Text('₹1,000.00',
                               style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w900,
@@ -1711,7 +1711,7 @@ class SubscriptionAndBillingScreen extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('Growth Plan',
+                        const Text('Grow Plan',
                             style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w900,
@@ -1730,7 +1730,7 @@ class SubscriptionAndBillingScreen extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    const Text('₹9,999 /month',
+                    const Text('₹2,499 /month',
                         style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
@@ -1912,7 +1912,7 @@ class PaymentSuccessfulScreen extends StatelessWidget {
                           Text('Paid Amount',
                               style: TextStyle(
                                   fontSize: 11, color: Color(0xFF64748B))),
-                          Text('₹2,359',
+                          Text('₹1,000',
                               style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
@@ -1952,7 +1952,7 @@ class PaymentSuccessfulScreen extends StatelessWidget {
                           Text('New Balance',
                               style: TextStyle(
                                   fontSize: 10, color: Color(0xFF64748B))),
-                          Text('17,460 AI Credits',
+                          Text('13,460 AI Credits',
                               style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w900,
@@ -2070,7 +2070,7 @@ class InvoicesListScreen extends StatelessWidget {
                                 style: TextStyle(
                                     fontSize: 11, color: Color(0xFF64748B))),
                             SizedBox(height: 4),
-                            Text('₹35,397',
+                            Text('₹6,997',
                                 style: TextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.w900,
@@ -2137,16 +2137,16 @@ class InvoicesListScreen extends StatelessWidget {
 
               // Invoice List
               _buildInvItem('INV-2025-0524', 'Value Credit Pack', '24 May 2025',
-                  '₹2,359'),
+                  '₹1,000'),
               const SizedBox(height: 10),
               _buildInvItem(
-                  'INV-2025-0501', 'Growth Plan', '01 May 2025', '₹11,799'),
+                  'INV-2025-0501', 'Grow Plan', '01 May 2025', '₹2,499'),
               const SizedBox(height: 10),
               _buildInvItem(
-                  'INV-2025-0401', 'Growth Plan', '01 Apr 2025', '₹11,799'),
+                  'INV-2025-0401', 'Grow Plan', '01 Apr 2025', '₹2,499'),
               const SizedBox(height: 10),
               _buildInvItem(
-                  'INV-2025-0301', 'Starter Plan', '01 Mar 2025', '₹5,899'),
+                  'INV-2025-0301', 'Launch Plan', '01 Mar 2025', '₹999'),
               const SizedBox(height: 24),
 
               // Download All Button
