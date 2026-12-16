@@ -21,6 +21,8 @@ class InviteEmployeeAction
         if ($existing && DB::table('business_user')->where(['business_id' => $businessId, 'user_id' => $existing->id])->where('employment_status', 'active')->exists()) {
             throw ValidationException::withMessages(['email' => 'This user is already an active member.']);
         }
+        // Monthly Bundle: users (owner included) are counted for the whole account; open invitations count too.
+        app(\App\Services\Billing\AccountLimits::class)->assertCanAdd($businessId, 'users', 1, 'email');
         $token = Str::random(64);
         $id = DB::transaction(function () use ($businessId, $actorId, $data, $email, $token, $branchIds) {
             $old = DB::table('employee_invitations')->where('business_id', $businessId)->whereRaw('LOWER(email)=?', [$email])->whereIn('status', ['pending', 'failed'])->whereNull('accepted_at')->lockForUpdate()->latest('id')->first();

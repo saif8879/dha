@@ -3,6 +3,11 @@
 namespace App\Http\Controllers\Web\Admin;
 
 use App\Exceptions\InsufficientCreditsException;
+use App\Services\Billing\OrderSettlementService;
+use App\Services\Billing\MonthlyBundle;
+use App\Services\Billing\BundleWallet;
+use App\Services\Billing\BillingAccount;
+use App\Services\Billing\AccountLimits;
 use App\Http\Controllers\Controller;
 use App\Services\Billing\CreditLedgerService;
 use App\Services\Billing\CreditSourceReport;
@@ -85,7 +90,60 @@ class BusinessController extends Controller
             ->where('credit_transactions.business_id', $business->id)->orderByDesc('credit_transactions.id')->limit(15)
             ->get(['credit_transactions.*', 'users.name as actor_name']);
 
-        return view('admin-panel.businesses.show', compact('business', 'branches', 'members', 'wallet', 'creditHistory'));
+        $account = BillingAccount::forBusiness((int) $business->id);
+        $bundle = ['account' => $account, 'balance' => app(BundleWallet::class)->balance((int) $business->id), 'limits' => app(AccountLimits::class)->summary($account),
+            'reviews' => DB::table('account_limit_reviews')->where('owner_user_id', $account->ownerId)->orderByDesc('id')->get()];
+
+        return view('admin-panel.businesses.show', compact('business', 'branches', 'members', 'wallet', 'creditHistory', 'bundle'));
+    }
+
+    /**
+     * Starts Empire for the account from the quote agreed with sales: price, credits and limits as agreed.
+     * Payment for Empire is collected by the sales team; this only records the agreed package.
+     */
+    public function startEmpire(Request $request, string $business)
+    {
+        $d = $request->validate([
+            'currency' => 'required|in:INR,USD', 'price' => 'required|numeric|min:0|max:100000000|decimal:0,2', 'included_credits' => 'required|numeric|min:0|max:100000000|decimal:0,2',
+            'users' => 'required|integer|min:1|max:100000', 'whatsapp_numbers' => 'required|integer|min:0|max:10000', 'businesses' => 'required|integer|min:1|max:10000',
+            'branches' => 'required|integer|min:1|max:100000', 'customer_records' => 'required|integer|min:1|max:1000000000',
+            'team_access' => 'required|in:assigned_leads,manager_view,owner_overview', 'support' => 'required|in:email,chat_and_email,priority',
+            'quote_reference' => 'required|string|max:80', 'reason' => 'required|string|min:10|max:500',
+        ]);
+        $row = DB::table('businesses')->where('public_id', $business)->whereNull('deleted_at')->first();
+        abort_unless($row, 404);
+        $plan = DB::table('plans')->where('code', 'empire')->first();
+        abort_unless($plan, 422, 'The Empire package is missing. Run the database migrations.');
+        $quote = [
+            'reference' => $d['quote_reference'], 'currency' => $d['currency'], 'price_minor' => (int) round($d['price'] * 100),
+            'included_credits' => number_format((float) $d['included_credits'], 2, '.', ''),
+            'limits' => array_map('intval', array_intersect_key($d, array_flip(MonthlyBundle::RESOURCES))),
+            'team_access' => $d['team_access'], 'support' => $d['support'], 'agreed_by' => (int) $request->user()->id, 'agreed_at' => now()->toIso8601String(),
+        ];
+        DB::transaction(function () use ($request, $row, $plan, $quote, $d): void {
+            $before = BillingAccount::forBusiness((int) $row->id)->subscription;
+            $subscription = app(OrderSettlementService::class)->activatePlan((int) $row->id, $plan, (int) $request->user()->id, 'quote', $d['currency']);
+            $meta = json_decode((string) $subscription->metadata, true) ?: [];
+            DB::table('subscriptions')->where('id', $subscription->id)->update(['metadata' => json_encode(['quote' => $quote] + $meta), 'updated_at' => now()]);
+            app(BundleWallet::class)->refresh((int) $row->id);
+            $this->audit->record($request, 'platform.billing.empire_started', 'Business', $row->public_id, ['plan_id' => $before->plan_id ?? null], ['plan' => 'empire', 'quote' => $quote], $d['reason']);
+        });
+
+        return back()->with('success', 'Empire is active for this account with the agreed quote '.$d['quote_reference'].'.');
+    }
+
+    /** Closes an account-limit review after sales has spoken with the customer. */
+    public function resolveLimitReview(Request $request, string $business, int $review)
+    {
+        $d = $request->validate(['note' => 'required|string|min:5|max:500']);
+        $row = DB::table('businesses')->where('public_id', $business)->whereNull('deleted_at')->first();
+        abort_unless($row, 404);
+        $updated = DB::table('account_limit_reviews')->where('id', $review)->where('owner_user_id', $row->owner_user_id)->where('status', 'open')
+            ->update(['status' => 'resolved', 'resolved_at' => now(), 'resolved_by' => $request->user()->id, 'note' => $d['note'], 'updated_at' => now()]);
+        abort_unless($updated, 404);
+        $this->audit->record($request, 'platform.billing.limit_review_resolved', 'Business', $row->public_id, ['review' => $review, 'status' => 'open'], ['status' => 'resolved'], $d['note']);
+
+        return back()->with('success', 'Review closed.');
     }
 
     public function status(Request $request, string $business)
@@ -106,13 +164,14 @@ class BusinessController extends Controller
     {
         $d = $request->validate([
             'action' => 'required|in:add,remove',
-            'credits' => 'required|integer|min:1|max:1000000',
+            'credits' => 'required|numeric|min:0.01|max:1000000|decimal:0,2',
             'reason' => 'required|string|min:10|max:500',
             'idempotency_key' => 'required|string|max:64',
         ]);
         $row = DB::table('businesses')->where('public_id', $business)->whereNull('deleted_at')->first();
         abort_unless($row, 404);
-        $credits = $d['action'] === 'add' ? (int) $d['credits'] : -(int) $d['credits'];
+        // Monthly Bundle: credits are kept to two decimals.
+        $credits = ($d['action'] === 'add' ? '' : '-').number_format((float) $d['credits'], 2, '.', '');
         try {
             $result = DB::transaction(function () use ($request, $ledger, $row, $credits, $d): array {
                 $result = $ledger->adjust((int) $row->id, $credits, (int) $request->user()->id, $d['reason'], $d['idempotency_key']);
@@ -127,7 +186,7 @@ class BusinessController extends Controller
         }
 
         return back()->with('success', $result['applied']
-            ? 'Credits updated and audited. New balance: '.number_format($result['after']).'.'
+            ? 'Credits updated and audited. New balance: '.number_format($result['after']).' credits.'
             : 'This change was already saved. Nothing was added twice.');
     }
 

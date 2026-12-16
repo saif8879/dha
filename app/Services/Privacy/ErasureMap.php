@@ -215,6 +215,7 @@ final class ErasureMap
             ]),
             'credit_transactions' => $anonymize('Credit ledger. Amounts and balances stay; personal details are removed from the notes.', ['json' => ['metadata'], 'text' => ['description']]),
             'credit_wallets' => $keep('Credit balance that the kept ledger refers to. No personal data.'),
+            'account_limit_reviews' => $delete('Monthly Bundle limit reviews of the account (counts and a sales note).'),
             'credit_reservations' => $keep('Part of the credit ledger. No personal data.'),
             'coupon_uses' => $keep('Discount given on a kept order. No personal data.'),
             'subscription_changes' => $anonymize('Plan change history that belongs to the kept billing record.', ['column' => 'subscription_id', 'via' => 'subscriptions', 'json' => ['metadata']]),
@@ -334,6 +335,7 @@ final class ErasureMap
     private const KEPT_USER_REFERENCES = [
         'account_deletion_requests.user_id', 'account_deletion_requests.processed_by',
         'businesses.owner_user_id', 'businesses.created_by',
+        'account_limit_reviews.owner_user_id', 'account_limit_reviews.resolved_by',
         'orders.user_id', 'credit_transactions.created_by', 'subscription_changes.requested_by', 'referral_uses.referred_user_id',
         'support_ticket_messages.sender_user_id',
         'ad_campaigns.created_by', 'ai_generation_audits.user_id', 'ai_generations.user_id', 'ai_provider_credentials.created_by',

@@ -128,6 +128,10 @@ class _DynamicBillingScreenState extends State<DynamicBillingScreen> {
     final business =
         Map<String, dynamic>.from(wallet['business'] as Map? ?? {});
     final balance = (wallet['balance'] as num? ?? 0).toInt();
+    // Monthly Bundle: the server also sends exact credits to two decimals, e.g. "1,459.25".
+    final exact = Map<String, dynamic>.from(wallet['credits'] as Map? ?? {});
+    final available = exact['available']?.toString();
+    final packageInfo = Map<String, dynamic>.from(wallet['package'] as Map? ?? {});
     final purchased = (wallet['lifetime_purchased'] as num? ?? 0).toInt();
     final consumed = (wallet['lifetime_consumed'] as num? ?? 0).toInt();
 
@@ -182,15 +186,19 @@ class _DynamicBillingScreenState extends State<DynamicBillingScreen> {
               const Icon(Icons.verified_user_outlined, color: Colors.white70),
             ]),
             const SizedBox(height: 20),
-            Text(NumberFormat.decimalPattern('en_IN').format(balance),
+            Text(available ?? NumberFormat.decimalPattern('en_IN').format(balance),
                 style: const TextStyle(
                     color: Colors.white,
                     fontSize: 42,
                     height: 1,
                     fontWeight: FontWeight.w900)),
             const SizedBox(height: 5),
-            const Text('AI credits',
-                style: TextStyle(color: Colors.white70, fontSize: 14)),
+            Text(
+                exact['included'] == null
+                    ? 'AI credits'
+                    : 'AI credits · ${exact['included']} included this month + ${exact['purchased']} bought'
+                        '${packageInfo['name'] == null ? '' : ' · ${packageInfo['name']}'}',
+                style: const TextStyle(color: Colors.white70, fontSize: 14)),
             const SizedBox(height: 20),
             Row(children: [
               Expanded(
@@ -244,7 +252,7 @@ class _DynamicBillingScreenState extends State<DynamicBillingScreen> {
                     subtitle: Text(_date(tx['created_at']),
                         style: const TextStyle(
                             fontSize: 11, color: Color(0xFF64748B))),
-                    trailing: Text('${debit ? '-' : '+'}${tx['credits'] ?? 0}',
+                    trailing: Text('${debit ? '-' : '+'}${tx['units'] is num ? ((tx['units'] as num) / 100).toStringAsFixed(2) : (tx['credits'] ?? 0)}',
                         style: TextStyle(
                             color: debit
                                 ? const Color(0xFFDC2626)

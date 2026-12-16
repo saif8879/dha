@@ -159,6 +159,12 @@ class EmployeeController extends Controller
             ->first();
         abort_unless($role, 422, 'Selected role is invalid for this business.');
         app(\App\Services\Auth\RbacService::class)->assertAssignableRole($role, (int) $business->id, (int) $request->user()->id);
+        $alreadyMember = DB::table('business_user')->join('users', 'users.id', '=', 'business_user.user_id')->where('business_user.business_id', $business->id)
+            ->where('business_user.employment_status', 'active')->whereRaw('LOWER(users.email) = ?', [$data['email']])->exists();
+        if (! $alreadyMember) {
+            // Monthly Bundle: users (owner included) are counted for the whole account; open invitations count too.
+            app(\App\Services\Billing\AccountLimits::class)->assertCanAdd((int) $business->id, 'users', 1, 'email');
+        }
 
         $branchAccessScope = $data['branch_access_scope'] ?? 'selected';
         $requestedBranches = $branchAccessScope === 'business'

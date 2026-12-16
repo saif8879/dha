@@ -2,6 +2,7 @@
 
 namespace App\Services\Crm;
 
+use App\Services\Billing\BillingAccount;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,11 @@ class LeadVisibility
         $platformAdmin = $request->user()?->platform_role === 'super_admin';
         $administrator = $owner || $platformAdmin || ($membership?->is_system && in_array($membership->code, ['business_owner', 'owner', 'business_admin', 'admin'], true));
         $manager = $administrator || ($membership?->is_system && in_array($membership->code, ['branch_manager', 'sales_manager', 'manager'], true));
+        // Monthly Bundle team access: on Launch ("Assigned leads") everyone except the owner and admins sees only their own leads.
+        if ($manager && ! $administrator) {
+            $account = BillingAccount::forBusiness($businessId);
+            $manager = ! ($account->live() && $account->teamAccess() === 'assigned_leads');
+        }
         $branches = $membership && ! $administrator
             ? DB::table('branch_user')->join('branches', 'branches.id', '=', 'branch_user.branch_id')
                 ->where('branch_user.business_user_id', $membership->id)->where('branches.business_id', $businessId)

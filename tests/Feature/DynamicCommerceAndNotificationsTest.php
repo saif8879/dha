@@ -71,11 +71,11 @@ class DynamicCommerceAndNotificationsTest extends TestCase
         $token = $user->createToken('test')->plainTextToken;
         $headers = ['X-Business-Id' => $business, 'Idempotency-Key' => 'purchase-1'];
         DB::table('coupons')->insert(['code' => 'SAVE10', 'name' => 'Save 10%', 'discount_type' => 'percentage', 'discount_value' => 10, 'usage_count' => 0, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
-        $this->withToken($token)->withHeaders($headers)->postJson("/api/v1/businesses/$business/instamojo/credit-orders/preview", ['credit_pack_id' => 'starter', 'coupon_code' => 'save10'])->assertOk()->assertJsonPath('data.discount_minor', 9990);
-        $created = $this->withToken($token)->withHeaders($headers)->postJson("/api/v1/businesses/$business/credit-orders", ['credit_pack_id' => 'starter', 'coupon_code' => 'save10'])->assertCreated()->assertJsonPath('data.checkout_url', 'https://test.instamojo.com/pay/request-1');
+        $this->withToken($token)->withHeaders($headers)->postJson("/api/v1/businesses/$business/instamojo/credit-orders/preview", ['credit_pack_id' => 'topup_500', 'coupon_code' => 'save10'])->assertOk()->assertJsonPath('data.discount_minor', 5000);
+        $created = $this->withToken($token)->withHeaders($headers)->postJson("/api/v1/businesses/$business/credit-orders", ['credit_pack_id' => 'topup_500', 'coupon_code' => 'save10'])->assertCreated()->assertJsonPath('data.checkout_url', 'https://test.instamojo.com/pay/request-1');
         $businessId = DB::table('businesses')->where('public_id', $business)->value('id');
         $this->assertSame(0, (int) (DB::table('credit_wallets')->where('business_id', $businessId)->value('balance') ?? 0));
-        $payload = ['amount' => '899.10', 'buyer' => 'credits@example.test', 'payment_id' => 'MOJO-1', 'payment_request_id' => 'request-1', 'status' => 'Credit'];
+        $payload = ['amount' => '450.00', 'buyer' => 'credits@example.test', 'payment_id' => 'MOJO-1', 'payment_request_id' => 'request-1', 'status' => 'Credit'];
         uksort($payload, 'strcasecmp');
         $payload['mac'] = hash_hmac('sha1', implode('|', array_values($payload)), 'salt');
         $this->post('/api/v1/webhooks/payments/instamojo', $payload)->assertOk();

@@ -99,7 +99,7 @@ class AiGeneration extends Model
                 'provider_cost_minor' => (int) ($generation->provider_cost_minor ?? 0),
                 'provider_currency' => $generation->currency ?: 'INR',
                 'credits_charged' => (int) ($generation->credits_charged ?? 0),
-                'credit_value_inr_minor' => (int) ($generation->credits_charged ?? 0) * 1000,
+                'credit_value_inr_minor' => (int) ($generation->credits_charged ?? 0) * 100, // Monthly Bundle: 1 credit = ₹1 = 100 paise.
                 'requested_at' => $generation->created_at ?: now(),
             ]);
         });
@@ -124,7 +124,7 @@ class AiGeneration extends Model
                 'provider_cost_minor' => (int) ($generation->provider_cost_minor ?? 0),
                 'provider_currency' => $generation->currency ?: 'INR',
                 'credits_charged' => (int) ($generation->credits_charged ?? 0),
-                'credit_value_inr_minor' => (int) ($generation->credits_charged ?? 0) * 1000,
+                'credit_value_inr_minor' => (int) ($generation->credits_charged ?? 0) * 100, // Monthly Bundle: 1 credit = ₹1 = 100 paise.
                 'responded_at' => $respondedAt,
                 // The measured difference has decimals, but the column is a whole number (PostgreSQL rejects decimals).
                 'duration_ms' => $duration === null ? null : (int) round($duration),

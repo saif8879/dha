@@ -50,7 +50,8 @@ class AppConnectionAndAddressRegressionTest extends TestCase
         $chat = WhatsappConversation::firstOrFail();
         $this->assertTrue($chat->ai_enabled);
         $this->assertSame('ai', $chat->handling_mode);
-        // Low-confidence replies must clarify, not permanently switch this chat to human.
+        // Low-confidence replies must clarify, not permanently switch this chat to human. AI replies need credits (Monthly Bundle).
+        DB::table('credit_wallets')->updateOrInsert(['business_id' => $this->businessId], ['balance' => 10, 'reserved_balance' => 0, 'lifetime_purchased' => 10, 'lifetime_consumed' => 0, 'version' => 1]);
         $setting->update(['confidence_threshold' => 90, 'fallback_to_human' => true]);
         $replyService = \Mockery::mock(ConversationService::class)->makePartial();
         $replyService->shouldReceive('generate')->once()->andReturn(new \App\Models\AiGeneration(['confidence_score' => .1]));

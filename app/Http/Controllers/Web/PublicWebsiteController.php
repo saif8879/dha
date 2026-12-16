@@ -31,7 +31,7 @@ class PublicWebsiteController extends Controller
 
     public function pricing(PlanCatalogService $catalog): Response
     {
-        return Inertia::render('Website/Pricing', ['plans' => $catalog->forWebsite()]);
+        return Inertia::render('Website/Pricing', ['bundle' => $catalog->forWebsite()]);
     }
 
     public function contact(): Response

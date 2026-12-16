@@ -30,6 +30,14 @@ class CreditTransaction extends Model
         'expires_at',
         'created_by',
         'metadata',
+        'units',
+        'included_change',
+        'purchased_change',
+        'included_after',
+        'purchased_after',
+        'cycle_key',
+        'quantity',
+        'rate_units',
     ];
 
     protected function casts(): array

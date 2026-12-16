@@ -28,6 +28,7 @@ class CreditReservation extends Model
         'expires_at',
         'consumed_at',
         'released_at',
+        'units',
     ];
 
     protected function casts(): array

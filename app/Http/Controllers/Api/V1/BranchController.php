@@ -31,6 +31,7 @@ class BranchController extends Controller
         $publicId = (string) Str::ulid();
         $row = DB::transaction(function () use ($request, $business, $data, $publicId) {
             DB::table('businesses')->where('id', $business->id)->lockForUpdate()->first();
+            app(\App\Services\Billing\AccountLimits::class)->assertCanAdd((int) $business->id, 'branches', 1, 'name');
             $next = DB::table('branches')
                 ->where('business_id', $business->id)
                 ->where('code', 'like', 'DN%')

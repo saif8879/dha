@@ -16,6 +16,9 @@ class CreateBusinessAction
             // Every business has its own credit wallet. It starts empty, the same as at sign-up.
             DB::table('credit_wallets')->insertOrIgnore(['business_id' => $businessId, 'balance' => 0, 'reserved_balance' => 0, 'lifetime_purchased' => 0, 'lifetime_consumed' => 0, 'version' => 1, 'created_at' => now(), 'updated_at' => now()]);
 
+            // Monthly Bundle: a business above the package limit is never blocked; the account goes to review.
+            app(\App\Services\Billing\AccountLimits::class)->assertCanAdd($businessId, 'businesses', 0);
+
             return $businessId;
         });
     }

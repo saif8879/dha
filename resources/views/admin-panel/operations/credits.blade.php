@@ -504,7 +504,7 @@
         <h1 class="title" style="display:flex;align-items:center;gap:10px;">
             Credit Wallets & Tenant Liquidity
         </h1>
-        <div class="subtitle">Live tenant credit balances, reservation locks, lifetime velocity, and real-time cash valuation. 1 Credit = ₹10.00 platform value.</div>
+        <div class="subtitle">Live tenant credit balances, reservation locks, lifetime velocity, and real-time cash valuation. 1 Credit = ₹1.00 platform value.</div>
     </div>
     <div class="header-actions">
         <a href="{{ route('platform-admin.ai') }}" class="btn-nav-action secondary" title="Inspect Provider Dispatch Audits">
@@ -536,7 +536,7 @@
         <div>
             <span class="kpi-sub">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
-                ₹{{ number_format($summary['total_balance'] * 10) }} Platform Liquid Value
+                ₹{{ number_format($summary['total_balance']) }} Platform Liquid Value
             </span>
         </div>
     </div>
@@ -587,7 +587,7 @@
         <div>
             <span class="kpi-sub">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
-                ₹{{ number_format($summary['total_consumed'] * 10) }} · AI runs and add-ons
+                ₹{{ number_format($summary['total_consumed']) }} · AI runs and add-ons
             </span>
         </div>
     </div>
@@ -614,7 +614,7 @@
 
     <div class="info-rule-tag">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-        <span>Platform Rule: <b>1 Credit = ₹10.00</b> · Total Wallets: <b>{{ number_format($summary['wallets_count']) }}</b></span>
+        <span>Platform Rule: <b>1 Credit = ₹1 · $1 = 80 credits</b> · Total Wallets: <b>{{ number_format($summary['wallets_count']) }}</b></span>
     </div>
 </div>
 
@@ -654,7 +654,7 @@
                             // The same rule as the owner's wallet page: used credits out of all credits the business ever had.
                             $everHad = $consumed + max(0, (int)$w->balance);
                             $ratio = $everHad > 0 ? min(100, round(($consumed / $everHad) * 100)) : 0;
-                            $cashVal = (int)$w->balance * 10;
+                            $cashVal = (int)$w->balance; // 1 credit = ₹1
                         @endphp
                         <tr>
                             <!-- Tenant Business -->

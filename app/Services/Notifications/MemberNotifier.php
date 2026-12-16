@@ -17,6 +17,9 @@ class MemberNotifier
         'new_message' => ['Customer replied', 'A customer sends a new WhatsApp message.'],
         'lead_followup_reminder' => ['Follow-up due', 'A follow-up is coming up or is overdue.'],
         'low_credit_balance' => ['Low credit balance', 'Your AI credits are running low.'],
+        'credit_allowance_used' => ['Included credits used', '80% and 100% of the credits included in your package this month are used.'],
+        'credit_top_up_needed' => ['Top-up needed', 'AI replies are paused because the wallet has too few credits.'],
+        'account_review' => ['Account review', 'The account has more businesses or customer records than its package includes.'],
         'lead_won' => ['Lead won', 'A lead is closed as won.'],
         'lead_status_changed' => ['Lead status changed', 'A lead moves to another status.'],
         'hot_lead' => ['Hot lead', 'A lead becomes hot.'],
@@ -92,6 +95,35 @@ class MemberNotifier
             self::send($member->user_id, $businessId, 'low_credit_balance', ['title' => 'Low credit balance',
                 'message' => number_format($after).' AI credits are left. Buy credits to keep AI images, videos and replies running.',
                 'category' => 'billing', 'business_id' => $business, 'route' => '/billing/credits-usage', 'action_label' => 'Open wallet']);
+        }
+    }
+
+    /** Monthly Bundle: the owner hears once per cycle at 80% and at 100% of the included credits. */
+    public static function allowanceUsed(int $businessId, int $percent, int $usedUnits, int $allowanceUnits, string $package): void
+    {
+        $business = DB::table('businesses')->where('id', $businessId)->value('public_id');
+        $amounts = \App\Services\Billing\MonthlyBundle::credits($usedUnits).' of '.\App\Services\Billing\MonthlyBundle::credits($allowanceUnits);
+        $data = $percent >= 100
+            ? ['title' => 'Included credits used up', 'message' => "You have used all {$amounts} credits included in {$package} this month. AI replies and images now use bought credits. Top up to keep them running."]
+            : ['title' => "{$percent}% of included credits used", 'message' => "You have used {$amounts} credits included in {$package} this month. Bought credits are used after the included ones."];
+        foreach (self::members($businessId, null, 'billing.view')->where('administrator', true) as $member) {
+            self::send($member->user_id, $businessId, 'credit_allowance_used', $data + ['percent' => $percent,
+                'category' => 'billing', 'business_id' => $business, 'route' => '/billing/credits-usage', 'action_label' => 'Open wallet']);
+        }
+    }
+
+    /** An AI reply was not sent because the wallet is empty. At most one alert per business every six hours. */
+    public static function creditsShortfall(int $businessId, int $availableUnits, int $requiredUnits): void
+    {
+        if (! \Illuminate\Support\Facades\Cache::add('credits-shortfall:'.$businessId, true, now()->addHours(6))) {
+            return;
+        }
+        $business = DB::table('businesses')->where('id', $businessId)->value('public_id');
+        $left = \App\Services\Billing\MonthlyBundle::credits($availableUnits);
+        foreach (self::members($businessId, null, 'billing.view')->where('administrator', true) as $member) {
+            self::send($member->user_id, $businessId, 'credit_top_up_needed', ['title' => 'Top up to keep AI replies running',
+                'message' => "Only {$left} credits are left, so AI replies are paused and new chats wait for your team. Add credits to restart them.",
+                'category' => 'billing', 'business_id' => $business, 'route' => '/billing/credits-usage', 'action_label' => 'Top up']);
         }
     }
 

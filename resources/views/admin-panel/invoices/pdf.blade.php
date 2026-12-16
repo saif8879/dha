@@ -382,31 +382,20 @@
                 $tax = ($invoice->tax_minor ?: 0) / 100;
                 $total = ($invoice->total_minor ?: 0) / 100;
 
-                // Determine item title
-                $itemTitle = 'Subscription Service';
-                if (!empty($order->order_type)) {
-                    if ($order->order_type === 'plan_subscription') {
-                        $itemTitle = ($plan->name ?? 'Platform Plan') . ' - Subscription';
-                    } elseif ($order->order_type === 'credit_pack') {
-                        $itemTitle = 'AI & Automation Credit Pack';
-                    } else {
-                        $itemTitle = ucwords(str_replace('_', ' ', $order->order_type));
-                    }
-                }
             @endphp
+            @foreach(\App\Services\Billing\InvoiceService::lines($order ?? null, $plan ?? null, $invoice) as $i => $line)
             <tr>
-                <td class="text-center">1</td>
+                <td class="text-center">{{ $i + 1 }}</td>
                 <td>
-                    <strong>{{ $itemTitle }}</strong>
-                    <div style="font-size: 9.5px; color: #64748b; margin-top: 2px;">
-                        Digital Software-as-a-Service subscription access for Dhanode platform.
-                    </div>
+                    <strong>{{ $line['name'] }}</strong>
+                    <div style="font-size: 9.5px; color: #64748b; margin-top: 2px;">{{ $line['detail'] }}</div>
                 </td>
                 <td class="text-center text-muted">998314</td>
-                <td class="text-center">1</td>
-                <td class="text-right">{{ number_format($subtotal, 2) }}</td>
-                <td class="text-right font-bold">{{ number_format($subtotal, 2) }}</td>
+                <td class="text-center">{{ $line['quantity'] }}</td>
+                <td class="text-right">{{ number_format($line['unit'], 2) }}</td>
+                <td class="text-right font-bold">{{ number_format($line['amount'], 2) }}</td>
             </tr>
+            @endforeach
         </tbody>
     </table>
 
@@ -420,7 +409,7 @@
                     <div style="font-style: italic; color: #334155;">{{ $amountInWords ?? 'Nine Hundred Ninety Nine Rupees Only' }}</div>
                 </div>
                 <div style="font-size: 9px; color: #64748b; line-height: 1.35; padding: 4px;">
-                    * All rates are inclusive of applicable taxes under the Central and State Goods and Services Tax Act.
+                    * Prices are before taxes. Meta delivery charges are billed by Meta and are not part of this invoice.
                 </div>
             </td>
             <!-- Right: Calculations Table -->
@@ -446,7 +435,7 @@
                         </tr>
                     @else
                         <tr>
-                            <td class="text-muted">Taxes &amp; GST (Included)</td>
+                            <td class="text-muted">Tax (GST)</td>
                             <td class="text-right">{{ $curr }} 0.00</td>
                         </tr>
                     @endif

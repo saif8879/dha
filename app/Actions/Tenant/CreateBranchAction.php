@@ -10,6 +10,8 @@ class CreateBranchAction
     public function execute(int $businessId, int $actorId, array $data): int
     {
         return DB::transaction(function () use ($businessId, $actorId, $data) {
+            // Monthly Bundle: branches are counted for the whole account.
+            app(\App\Services\Billing\AccountLimits::class)->assertCanAdd($businessId, 'branches', 1, 'name');
             $codes = DB::table('branches')->where('business_id', $businessId)->where('code', 'like', 'DN%')->lockForUpdate()->pluck('code');
             $next = $codes->map(fn ($code) => preg_match('/^DN(\d+)$/', (string) $code, $m) ? (int) $m[1] : 0)->max() + 1;
 

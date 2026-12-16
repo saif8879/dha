@@ -223,7 +223,8 @@ class ThirdReportGapsTest extends TestCase
         $this->actingAs($admin)->get(route('platform-admin.businesses.show', $this->business->public_id))->assertOk()->assertSee('100 added without payment');
 
         $usage = $this->web()->get(route('admin.billing-credits.credit-wallet'))->assertOk()->viewData('featureUsage');
-        $this->assertSame([2, 0], [$usage['prompt']['total'], $usage['image']['total']]);
+        // In wallet units: 200 units = 2.00 credits.
+        $this->assertSame([200, 0], [$usage['prompt']['total'], $usage['image']['total']]);
     }
 
     public function test_image_rule_and_training_page_show_the_same_progress_for_the_same_scope(): void
