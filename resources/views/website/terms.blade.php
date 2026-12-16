@@ -4,6 +4,9 @@
     <h2>The service</h2>
     <p>Dhanode helps businesses capture leads, answer customers with trained AI, manage follow-ups and create marketing content. Some features depend on your plan, on accounts that you connect and on other companies, such as Meta. Features marked “Coming soon” are not part of the service yet.</p>
 
+    <h2>YouTube publishing</h2>
+    <p>By using Dhanode’s YouTube publishing feature, you agree to be bound by the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. Our <a href="{{ route('website.privacy') }}#google-data">privacy policy</a> explains how we use Google data and how to revoke access.</p>
+
     <h2>Your account</h2>
     <ul>
         <li>Give correct details and keep them up to date. You must be at least 18 years old.</li>

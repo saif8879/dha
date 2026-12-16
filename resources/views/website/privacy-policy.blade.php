@@ -45,6 +45,19 @@
     </ul>
     <p>Some of these companies may process data outside India.</p>
 
+    <h2 id="google-data">How we use Google data</h2>
+    <p>You choose which Google features to use. Google shows the permissions each feature requests. We do not receive your Google password.</p>
+    <ul>
+        <li><strong>Sign in with Google.</strong> We use your Google account identifier and verified email address to match you to your Dhanode account. Dhanode may also ask for a one-time code.</li>
+        <li><strong>Google Sheets.</strong> Read-only access covers spreadsheets you can view. We read headings and rows from the spreadsheet and tab you specify. You map columns to contact fields and can run or schedule imports into your business CRM. We do not edit the sheet.</li>
+        <li><strong>Google Calendar and Meet.</strong> The permission lets us view, create, change and delete events on calendars you own. To offer demo times, we check the host’s primary calendar for conflicts using event times, status and availability. Visitors see available slots. When a visitor confirms a booking, we save the booking details and send the time and attendee details to Google to create the event, Meet link and invitation.</li>
+        <li><strong>Visitor reminders.</strong> A visitor can separately authorize a private ten-minute follow-up reminder on their own Google Calendar. This creates an event without inviting the demo host or other guests.</li>
+        <li><strong>Google Ads.</strong> We use account and manager IDs to identify the customer account you select. We read campaign performance for reports and lead form responses for CRM imports. Authorized users can pause or resume campaigns from Dhanode.</li>
+        <li><strong>YouTube.</strong> We use YouTube API Services to read your channel name and ID so you can see the upload destination. When you confirm an upload, we send your selected video, title, description, audience, visibility, disclosure settings and any scheduled publication time to YouTube. We keep the channel details, upload status and returned video ID so you can track and open the upload.</li>
+    </ul>
+    <p><strong>Storage and sharing.</strong> We encrypt stored Google connection tokens. Authorized members of your business can see imported records according to their roles. Our service providers process the information needed to host these records or carry out actions you enable, such as sending a WhatsApp follow-up to a contact who opted in. Google handles the requests described above under its <a href="https://policies.google.com/privacy">Privacy Policy</a>. Our use and transfer of information received from Google APIs is subject to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
+    <p><strong>Revoke access or delete data.</strong> Disconnect a linked service in its Dhanode settings or remove Dhanode from your <a href="https://myaccount.google.com/connections">Google Account connections</a> to revoke access. Disconnecting does not erase past imports or bookings. We keep those records under the retention rules below. To request deletion, contact the business that holds your record or use the privacy contact below for data Dhanode controls. You can remove existing events in Google Calendar and uploaded videos in YouTube.</p>
+
     <h2>Cookies and the Meta Pixel</h2>
     <p>We use cookies that are needed to keep you signed in and to protect forms. Our public website also uses the Meta Pixel, which tells Meta that a page was visited so that we can measure our ads. You can block it in your browser or in your Facebook ad settings.</p>
 

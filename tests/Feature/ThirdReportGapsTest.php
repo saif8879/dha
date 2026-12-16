@@ -447,6 +447,22 @@ class ThirdReportGapsTest extends TestCase
         $this->get('/privacy-policy')->assertSee('erased for 45 days')->assertSee('downloaded for 9 days')->assertSee('Meta Pixel')->assertSee('Razorpay or Instamojo');
     }
 
+    public function test_google_features_and_revocation_are_disclosed_on_public_pages(): void
+    {
+        $this->withoutVite();
+        $this->get('/privacy-policy')->assertOk()
+            ->assertSee('id="google-data"', false)
+            ->assertSeeText(['Sign in with Google', 'Google Sheets', 'Google Calendar and Meet',
+                'Visitor reminders', 'Google Ads', 'YouTube API Services', 'Limited Use',
+                'Disconnecting does not erase past imports or bookings'])
+            ->assertSee('https://policies.google.com/privacy')
+            ->assertSee('https://developers.google.com/terms/api-services-user-data-policy')
+            ->assertSee('https://myaccount.google.com/connections');
+        $this->get('/terms')->assertOk()
+            ->assertSee('https://www.youtube.com/t/terms')
+            ->assertSee(route('website.privacy').'#google-data');
+    }
+
     public function test_voice_and_video_are_shown_the_same_way_on_the_website_and_in_the_menu(): void
     {
         $menu = fn () => substr_count($this->web()->get('/admin/leads/lead-list')->assertOk()->getContent(), 'Coming soon');

@@ -7,5 +7,5 @@ return [
     'phone' => '+91 90360 41446',
     'email' => 'hr@dhanode.com',
     // Change this date whenever the text of the privacy policy or the terms changes.
-    'legal_updated_on' => '14 December 2026',
+    'legal_updated_on' => '16 December 2026',
 ];
