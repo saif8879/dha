@@ -128,16 +128,10 @@ export const TRUST = [
   { icon: 'log', h: 'Activity log', p: 'See who changed customer records, exported leads or ordered credits, and when.' },
 ];
 
-/* Plan names, prices and features are not here: they come from Super Admin > Plans (PlanCatalogService). */
-/* TODO (Prince to confirm): add-on prices */
-export const ADDONS = [
-  { name: 'Extra team seat', price: '₹199' },
-  { name: 'Extra branch', price: '₹299' },
-  { name: 'Extra business', price: '₹499' },
-];
+/* Package names, prices, limits and add-ons are not here: they come from config/monthly-bundle.json (PlanCatalogService::forWebsite). */
 
 /* ===== Pricing page (/pricing) ===== */
-export const PRICING_TICKS = ['Credits included in every plan', 'Top up credits anytime', 'Free demo before you buy'];
+export const PRICING_TICKS = ['AI credits included every month', 'Free 14-day trial', 'Pay in ₹ or $'];
 
 export const PRICING_INCLUDES = [
   { icon: 'inbox', h: 'One inbox for every channel', p: 'WhatsApp, Instagram DM, Messenger, Meta lead ads and website forms in one place.' },
@@ -148,17 +142,13 @@ export const PRICING_INCLUDES = [
   { icon: 'log', h: 'Activity log', p: 'See who changed records, exported leads or ordered credits, and when.' },
 ];
 
-export const CREDIT_STEPS = [
-  { n: '01', h: 'Your plan includes credits', p: 'Every plan comes with credits that cover normal use.' },
-  { n: '02', h: 'Heavy use spends credits', p: 'Bulk WhatsApp campaigns and AI images use credits from your balance.' },
-  { n: '03', h: 'Top up when you need more', p: 'Buy more credits anytime. Credits can be used only in Dhanode and have no cash value.' },
-];
-
 export const PRICING_FAQS = [
-  { q: 'What are credits?', a: 'Your plan includes credits for normal use. Heavy use, like bulk campaigns or AI images, uses extra credits that you can top up anytime.' },
-  { q: 'Do I see the full price before I pay?', a: 'Yes. The price, the billing period and the included credits are shown before you pay.' },
-  { q: 'Can I add more team members or branches?', a: 'Yes. Add team members, branches and separate businesses from one account. Add-on prices are shown above.' },
-  { q: 'Which plan is right for me?', a: 'Book a free demo. We will look at how many leads you get and which channels you use, and suggest a plan.' },
+  { q: 'What are credits?', a: '₹1 buys 1 credit and $1 buys 80 credits. A standard AI reply uses 0.25 credit, a standard AI image uses 8 credits, and replies your team types are free. Credits can be used only in Dhanode and have no cash value.' },
+  { q: 'What happens to unused credits?', a: 'Your package\'s credits are used first and reset every month, so unused included credits end with the month. Credits you buy as a top-up are used after them and never expire.' },
+  { q: 'What if I run out of credits?', a: 'AI replies pause and new chats go to your team until you top up. You can top up any amount, and we tell you at 80% and 100% of your monthly credits.' },
+  { q: 'Do I see the full price before I pay?', a: 'Yes. The package fee, any add-ons and any top-up are shown as separate amounts before you pay. Taxes and Meta delivery charges are shown separately.' },
+  { q: 'Can I add more team members or branches?', a: 'Yes. Extra user logins, WhatsApp numbers and branches are monthly add-ons, charged only for what is above your package. Prices are shown above.' },
+  { q: 'Which package is right for me?', a: 'Launch is for a business just starting, Grow is for more leads and sales, Scale is for a growing team, and Empire is a custom quote for big businesses. Book a free demo and we will suggest one.' },
   { q: 'What if a charge looks wrong?', a: 'Write to us with the order number and we will check it.' },
   { q: 'Can I stop using Dhanode?', a: 'Yes. You can stop using Dhanode and ask for account deletion at any time.' },
 ];
@@ -175,8 +165,8 @@ export const FAQS = [
   { q: 'What exactly does Dhanode do?', a: 'It captures leads from your ads and channels, replies instantly with trained AI, puts every lead in a CRM, assigns it to your team and keeps following up until the deal is won or lost.' },
   { q: 'How is your AI different from a normal chatbot?', a: 'We train your AI on your business: products, prices, FAQs, policies and handover rules. It starts talking to customers only when training reaches 100%, and our team helps you through it.' },
   { q: 'Which languages can the AI reply in?', a: 'English, Hindi and Hinglish today. Arabic and Urdu are coming next for UAE businesses.' },
-  { q: 'What are credits?', a: 'Your plan includes credits for normal use. Heavy use, like bulk campaigns or AI images, uses extra credits that you can top up anytime.' },
-  { q: 'Can my whole team use it?', a: 'Yes. Add team members, branches and separate businesses from one account. Extra seats are ₹199 a month.' },
+  { q: 'What are credits?', a: 'Every package includes AI credits each month. A standard AI reply uses 0.25 credit and an AI image uses 8 credits. You can top up anytime: ₹1 buys 1 credit.' },
+  { q: 'Can my whole team use it?', a: 'Yes. Launch includes 3 users, Grow 10 and Scale 25, with the owner counted as one. Extra user logins are ₹199 a month.' },
   { q: 'Do you run Meta ads for us?', a: 'Yes. Our in-house Dhanode Meta Experts can run your ads, and every lead flows straight into your CRM.' },
   { q: 'Is my data safe?', a: 'Other businesses on Dhanode cannot see your leads or chats. Your team logs in with a one-time code, you decide what each person can open, and important changes are kept in an activity log. You can also ask for a copy of your data, or ask us to delete your account.' },
 ];

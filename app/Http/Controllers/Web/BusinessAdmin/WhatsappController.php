@@ -54,6 +54,7 @@ class WhatsappController extends Controller
         $branchId = $this->branchId($request->input('branch_id'));
         $duplicate = WhatsappAccount::where('business_id', $business->id)->where('branch_id', $branchId)->where('connection_status', 'connected')->whereNull('deleted_at')->exists();
         abort_if($duplicate, 422, 'An active WhatsApp connection already exists for this scope.');
+        app(\App\Services\Billing\AccountLimits::class)->assertCanAdd((int) $business->id, 'whatsapp_numbers', 1, 'branch_id');
         $instanceName = 'dhanode_'.$business->public_id.'_'.Str::lower(Str::random(6));
 
         try {

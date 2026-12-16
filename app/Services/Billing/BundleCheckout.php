@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Services\Billing;
+
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Builds Monthly Bundle orders. Every order keeps its bill lines (base fee, add-ons, top-up) as separate amounts,
+ * in one currency, using the published fee in that currency. INR totals are never converted to USD.
+ */
+final class BundleCheckout
+{
+    /**
+     * Launch, Grow or Scale for one month, with optional add-ons. Empire is sold by quote only.
+     *
+     * @param array<string, int> $addOns
+     * @return array{order: array<string, mixed>, meta: array<string, mixed>, purpose: string}
+     */
+    public function packageOrder(int $businessId, string $code, string $currency, array $addOns, string $key): array
+    {
+        if (! MonthlyBundle::has($code) || ! in_array($code, MonthlyBundle::checkoutCodes(), true)) {
+            throw ValidationException::withMessages(['plan_id' => MonthlyBundle::has($code) && MonthlyBundle::isCustomQuote($code)
+                ? 'Empire is sold by custom quote. Use "Request a quote" and our sales team will contact you.' : 'Choose Launch, Grow or Scale.']);
+        }
+        $currency = $this->currency($currency);
+        $items = [$this->line('base', MonthlyBundle::name($code).' monthly fee', 1, MonthlyBundle::price($code, $currency), ['code' => $code])];
+        $items = array_merge($items, $this->addOnLines($addOns, $currency));
+        $plan = \Illuminate\Support\Facades\DB::table('plans')->where('code', $code)->firstOrFail();
+
+        return $this->order($items, $currency, 'SUB-'.Str::upper($key), 'subscription_change', ['plan_id' => $plan->id], ['plan_code' => $code],
+            'Dhanode '.MonthlyBundle::name($code).' package');
+    }
+
+    /** Extra users, WhatsApp numbers or branches for the current cycle, in the cycle's currency. */
+    public function addOnOrder(int $businessId, array $addOns, string $key): array
+    {
+        $account = BillingAccount::forBusiness($businessId);
+        if (! $account->live() || $account->onTrial() || ! in_array($account->planCode, MonthlyBundle::checkoutCodes(), true)) {
+            throw ValidationException::withMessages(['add_ons' => 'Add-ons can be bought on Launch, Grow or Scale. Choose a package first.']);
+        }
+        $items = $this->addOnLines($addOns, $account->currency());
+        if (! $items) {
+            throw ValidationException::withMessages(['add_ons' => 'Choose at least one extra user, WhatsApp number or branch.']);
+        }
+
+        return $this->order($items, $account->currency(), 'ADD-'.Str::upper($key), 'add_on', [], ['add_ons' => array_column($items, 'quantity', 'resource')],
+            'Dhanode add-ons for '.$account->packageName());
+    }
+
+    /**
+     * A wallet top-up: ₹1 = 1 credit, $1 = 80 credits. During a cycle the top-up uses the cycle's currency.
+     * The amount is never below the online payment minimum; anything above the need stays in the wallet.
+     */
+    public function topUpOrder(int $businessId, int $amountMinor, ?string $currency, string $key): array
+    {
+        $account = BillingAccount::forBusiness($businessId);
+        $currency = $account->live() && ! $account->onTrial() ? $account->currency() : $this->currency($currency ?? 'INR');
+        $minimum = $this->minimumTopUp($currency);
+        if ($amountMinor < $minimum) {
+            throw ValidationException::withMessages(['amount' => 'The smallest online top-up is '.MonthlyBundle::money($minimum, $currency).'.']);
+        }
+        $units = MonthlyBundle::unitsForPayment($amountMinor, $currency);
+        $items = [$this->line('top_up', 'Wallet top-up: '.MonthlyBundle::credits($units).' credits', 1, $amountMinor, ['units' => $units])];
+
+        return $this->order($items, $currency, 'CR-'.Str::upper($key), 'credit_top_up', [], ['units' => $units], 'Dhanode wallet top-up');
+    }
+
+    /** The payment that covers a shortfall: the gap rounded up to a paisa or cent, then at least the online minimum. */
+    public function topUpForShortfall(int $gapUnits, string $currency): array
+    {
+        $needed = MonthlyBundle::topUpForGap($gapUnits, $currency);
+
+        return ['needed_minor' => $needed, 'charge_minor' => max($needed, $this->minimumTopUp($currency)), 'currency' => $currency];
+    }
+
+    public function minimumTopUp(string $currency): int
+    {
+        return max(1, (int) config('billing.minimum_top_up_minor.'.$this->currency($currency), 100));
+    }
+
+    /** @param array<string, int> $addOns @return array<int, array<string, mixed>> */
+    private function addOnLines(array $addOns, string $currency): array
+    {
+        $lines = [];
+        foreach (MonthlyBundle::addOns() as $resource => $addOn) {
+            $quantity = (int) ($addOns[$resource] ?? 0);
+            if ($quantity < 0 || $quantity > 500) {
+                throw ValidationException::withMessages(['add_ons.'.$resource => 'Choose between 0 and 500 extra '.strtolower($addOn['name']).'s.']);
+            }
+            if ($quantity > 0) {
+                $lines[] = $this->line('add_on', $addOn['name'], $quantity, MonthlyBundle::addOnPrice($resource, $currency), ['resource' => $resource]);
+            }
+        }
+
+        return $lines;
+    }
+
+    /** @param array<string, mixed> $extra @return array<string, mixed> */
+    private function line(string $type, string $name, int $quantity, int $unitMinor, array $extra = []): array
+    {
+        return ['type' => $type, 'name' => $name, 'quantity' => $quantity, 'unit_minor' => $unitMinor, 'amount_minor' => $quantity * $unitMinor] + $extra;
+    }
+
+    /** @return array{order: array<string, mixed>, meta: array<string, mixed>, purpose: string} */
+    private function order(array $items, string $currency, string $number, string $type, array $order, array $meta, string $purpose): array
+    {
+        $total = array_sum(array_column($items, 'amount_minor'));
+
+        return ['order' => $order + ['order_number' => $number, 'order_type' => $type, 'subtotal_minor' => $total, 'discount_minor' => 0, 'total_minor' => $total,
+            'currency' => $currency, 'line_items' => json_encode($items)], 'meta' => $meta + ['bundle_version' => MonthlyBundle::version()], 'purpose' => $purpose.' '.$number];
+    }
+
+    private function currency(string $currency): string
+    {
+        try {
+            return MonthlyBundle::currency($currency);
+        } catch (\InvalidArgumentException) {
+            throw ValidationException::withMessages(['currency' => 'Choose INR or USD.']);
+        }
+    }
+}

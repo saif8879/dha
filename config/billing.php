@@ -6,4 +6,12 @@ return [
     'manual_order_expiry_hours' => (int) env('BILLING_MANUAL_ORDER_EXPIRY_HOURS', 168),
     // Owners see a low balance alert when the spendable credits fall to this share of the last known top-up.
     'low_credit_percent' => (int) env('BILLING_LOW_CREDIT_PERCENT', 20),
+    // Monthly Bundle: the smallest online top-up per currency, in paise or cents. A shortfall is rounded up only to the
+    // paisa or cent; the payment gateway cannot take less than this, so any extra stays in the wallet as bought credits.
+    'minimum_top_up_minor' => [
+        'INR' => (int) env('BILLING_MIN_TOP_UP_INR_PAISE', 100),
+        'USD' => (int) env('BILLING_MIN_TOP_UP_USD_CENTS', 100),
+    ],
+    // USD checkout needs international payments switched on in the Razorpay dashboard.
+    'usd_checkout' => (bool) env('BILLING_USD_CHECKOUT', true),
 ];

@@ -1,16 +1,40 @@
 @extends('layouts.admin')
 @section('content')
-<x-page-header title="Credit Wallet" subtitle="Your AI credits, how many you used and where" :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Billing'=>'#','Wallet'=>'#']"><x-slot:actions><a class="btn btn-navy btn-sm" href="{{ route('admin.billing-credits.buy-credit-pack') }}">Buy credits</a></x-slot:actions></x-page-header>
-@php($available=max(0,(int)($wallet->balance??0)-(int)($wallet->reserved_balance??0)))
-<div class="row g-3 mb-4"><div class="col-md-3"><x-kpi-card title="Available" :value="$available.' credits'" trend="Spendable now" icon="bi-wallet2" color="success"/></div><div class="col-md-3"><x-kpi-card title="Reserved" :value="(int)($wallet->reserved_balance??0).' credits'" trend="Running jobs" icon="bi-lock" color="warning"/></div><div class="col-md-3"><x-kpi-card title="Used this month" :value="$monthUsed.' credits'" trend="Settled debits" icon="bi-graph-down" color="primary"/></div><div class="col-md-3"><x-kpi-card title="Lifetime consumed" :value="(int)($wallet->lifetime_consumed??0).' credits'" trend="All usage" icon="bi-clock-history" color="secondary"/></div></div>
-<div class="card border-0 shadow-sm p-4 mb-4">
-    <div class="d-flex flex-wrap justify-content-between gap-3 mb-2"><span><b>{{ number_format($summary['received']) }}</b> credits received</span><span><b>{{ number_format($summary['used']) }}</b> used</span><span><b>{{ number_format($summary['remaining']) }}</b> remaining</span></div>
-    <div class="progress" style="height:14px" role="progressbar" aria-label="Credits used" aria-valuenow="{{ $summary['percent'] }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar {{ $summary['percent'] >= 80 ? 'bg-danger' : 'bg-primary' }}" style="width:{{ $summary['percent'] }}%"></div></div>
-    <div class="small text-muted mt-2">{{ $summary['percent'] }}% used</div>
+@php($B = \App\Services\Billing\MonthlyBundle::class)
+@include('admin.billing-credits._bundle-styles')
+<x-page-header title="AI wallet" subtitle="One wallet for the whole account. AI replies and images share it. ₹1 = 1 credit · $1 = 80 credits." :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Billing'=>'#','Wallet'=>'#']">
+    <x-slot:actions>
+        <a class="btn btn-outline-navy btn-sm" href="{{ route('admin.billing-credits.current-plan') }}">Package</a>
+        <a class="btn btn-navy btn-sm" href="{{ route('admin.billing-credits.buy-credit-pack') }}">Top up</a>
+    </x-slot:actions>
+</x-page-header>
+
+@if($shortfall)
+    <div class="alert alert-warning">This action needs {{ $B::credits((int) session('credit_shortfall_units')) }} more credits. A top-up of {{ $B::money($shortfall['charge_minor'], $shortfall['currency']) }} covers it.</div>
+@endif
+@if($balance['available'] < $B::rateUnits('ai_reply'))
+    <div class="alert alert-danger d-flex gap-2"><i class="bi bi-pause-circle"></i><div><b>AI replies are paused.</b> The wallet has less than {{ $B::credits($B::rateUnits('ai_reply')) }} credit, so new chats go to your team. Top up to turn AI replies back on.</div></div>
+@endif
+
+<div class="row g-3 mb-4">
+    @php($usedPct = $balance['allowance'] > 0 ? min(100, $balance['used_percent']) : 0)
+    <div class="col-sm-6 col-xl-3"><div class="bundle-card bundle-stat h-100"><div class="label">Spendable now</div><div class="value">{{ $B::credits($balance['available']) }}</div><div class="hint">Included + bought, minus running jobs</div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="bundle-card bundle-stat h-100"><div class="label">Included this cycle</div><div class="value">{{ $B::credits($balance['included']) }}</div>
+        <div class="bundle-meter my-2 {{ $usedPct >= 100 ? 'is-over' : ($usedPct >= 80 ? 'is-warn' : '') }}" role="progressbar" aria-label="Included credits used" aria-valuenow="{{ $usedPct }}" aria-valuemin="0" aria-valuemax="100"><span style="width:{{ $usedPct }}%"></span></div>
+        <div class="hint">{{ $usedPct }}% of {{ $B::credits($balance['allowance']) }} used · used first · end with the cycle</div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="bundle-card bundle-stat h-100"><div class="label">Bought credits</div><div class="value">{{ $B::credits($balance['purchased']) }}</div><div class="hint">Carry forward and never expire</div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="bundle-card bundle-stat h-100"><div class="label">Used this month</div><div class="value">{{ $B::credits($monthUsed) }}</div><div class="hint">{{ $B::credits($balance['reserved']) }} held for running jobs</div></div></div>
 </div>
-<div class="card border-0 shadow-sm mb-4"><div class="card-header bg-white fw-bold">Usage by feature</div><div class="table-responsive"><table class="table align-middle mb-0"><thead class="table-light"><tr><th>Feature</th><th class="text-end">This month</th><th class="text-end">All time</th></tr></thead><tbody>
-@foreach($featureUsage as $row)<tr><td>{{ $row['name'] }}</td><td class="text-end">{{ number_format($row['month']) }}</td><td class="text-end">{{ number_format($row['total']) }}</td></tr>@endforeach
-</tbody><tfoot><tr class="fw-bold"><td>Total</td><td class="text-end">{{ number_format(array_sum(array_column($featureUsage,'month'))) }}</td><td class="text-end">{{ number_format(array_sum(array_column($featureUsage,'total'))) }}</td></tr></tfoot></table></div></div>
-<div class="card border-0 shadow-sm mb-4"><div class="card-header bg-white d-flex justify-content-between align-items-center"><b>Latest transactions</b><a class="btn btn-outline-navy btn-sm" href="{{ route('admin.billing-credits.credit-transactions') }}">See all</a></div>@include('admin.billing-credits._transactions')</div>
-<div class="card border-0 shadow-sm"><div class="card-header bg-white fw-bold">Branch usage</div><div class="card-body">@forelse($branchUsage as $row)<div class="d-flex justify-content-between border-bottom py-2"><span>{{ $row['name'] }}</span><strong>{{ number_format($row['consumed']) }} credits</strong></div>@empty<p class="text-muted mb-0">No branches or usage yet.</p>@endforelse</div></div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-5"><div class="bundle-card h-100"><div class="card-header">What uses credits</div><table class="table mb-0"><tbody>
+        @foreach($rates as $code => $rate)<tr><td>{{ $rate['name'] }}</td><td class="text-end fw-bold">{{ $B::credits($B::rateUnits($code)) }}</td></tr>@endforeach
+    </tbody></table><p class="bundle-note px-3 py-2 mb-0">Example: 4 AI replies = 1 credit. Video, prompts and brand ambassadors show their price before you start.</p></div></div>
+    <div class="col-lg-7"><div class="bundle-card h-100"><div class="card-header">Usage by feature</div><div class="table-responsive"><table class="table align-middle mb-0"><thead class="table-light"><tr><th>Feature</th><th class="text-end">This month</th><th class="text-end">All time</th></tr></thead><tbody>
+        @foreach($featureUsage as $row)<tr><td>{{ $row['name'] }}</td><td class="text-end">{{ $B::credits($row['month']) }}</td><td class="text-end">{{ $B::credits($row['total']) }}</td></tr>@endforeach
+        </tbody><tfoot><tr class="fw-bold"><td>Total</td><td class="text-end">{{ $B::credits(array_sum(array_column($featureUsage,'month'))) }}</td><td class="text-end">{{ $B::credits(array_sum(array_column($featureUsage,'total'))) }}</td></tr></tfoot></table></div></div></div>
+</div>
+
+<div class="bundle-card mb-4"><div class="card-header d-flex justify-content-between align-items-center"><span>Latest transactions</span><a class="btn btn-outline-navy btn-sm" href="{{ route('admin.billing-credits.credit-transactions') }}">See all</a></div>@include('admin.billing-credits._transactions')</div>
+<div class="bundle-card"><div class="card-header">Branch usage</div><div class="p-3">@forelse($branchUsage as $row)<div class="d-flex justify-content-between border-bottom py-2"><span>{{ $row['name'] }}</span><strong>{{ $B::credits($row['consumed']) }} credits</strong></div>@empty<p class="text-muted mb-0">No branches or usage yet.</p>@endforelse</div></div>
 @endsection

@@ -22,6 +22,12 @@ class CreditWallet extends Model
         'lifetime_consumed',
         'last_transaction_at',
         'version',
+        'included_units',
+        'purchased_units',
+        'reserved_units',
+        'allowance_units',
+        'cycle_key',
+        'alerted_percent',
     ];
 
     protected function casts(): array

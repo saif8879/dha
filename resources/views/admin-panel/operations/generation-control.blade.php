@@ -843,11 +843,11 @@ input[type="checkbox"]:checked + .switch-box::after {
                             <label>
                                 Rate Card (Credits / Gen)
                                 <span style="font-size:11px;color:#059669;font-weight:800;" id="cashTag_{{ $model->id }}">
-                                    ≈ ₹{{ number_format($modelCredits * 10) }}
+                                    ≈ ₹{{ number_format($modelCredits, 2) }}
                                 </span>
                             </label>
                             <input class="input-modern" type="number" name="credits" min="0" max="100000" value="{{ $modelCredits }}" required
-                                oninput="document.getElementById('cashTag_{{ $model->id }}').innerText = '≈ ₹' + (this.value * 10).toLocaleString()">
+                                oninput="document.getElementById('cashTag_{{ $model->id }}').innerText = '≈ ₹' + (this.value * 1).toLocaleString()">
                         </div>
 
                         <!-- Estimated seconds -->

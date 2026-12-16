@@ -72,6 +72,9 @@ Schedule::call(function (): void {
 
 Schedule::command('platform:retention --execute')->dailyAt('02:30')->when(fn (): bool => (bool) config('launch.retention_enabled'))->withoutOverlapping();
 Schedule::command('billing:expire-orders')->hourly()->withoutOverlapping();
+// Monthly Bundle: renew or end package cycles, and list accounts above their business or record limit for review.
+Schedule::command('billing:roll-cycles')->hourly()->withoutOverlapping();
+Schedule::command('billing:review-limits')->dailyAt('04:15')->withoutOverlapping(60);
 Schedule::command('media:archive-whatsapp --limit=30')->everyTenMinutes()->withoutOverlapping(120);
 // Erases accounts whose 30-day deletion grace period is over; also retries requests that failed earlier.
 Schedule::command('privacy:process-deletions --retry-failed')->dailyAt('03:15')->when(fn (): bool => (bool) config('privacy.deletion_processing_enabled', true))->withoutOverlapping(360);

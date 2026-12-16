@@ -16,6 +16,7 @@ class ContactMessageService
     /** Topic code => label. The contact page offers the same list. */
     public const TOPICS = [
         'sales' => 'Sales and pricing',
+        'quote' => 'Empire quote request',
         'demo' => 'Product demo',
         'support' => 'Help with my account',
         'partnership' => 'Partnership',

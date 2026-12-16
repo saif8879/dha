@@ -3,16 +3,25 @@
 namespace App\Http\Controllers\Web\BusinessAdmin;
 
 use App\Models\Invoice;
+use App\Services\Billing\AccountLimits;
+use App\Services\Billing\BillingAccount;
+use App\Services\Billing\BundleCheckout;
+use App\Services\Billing\BundleWallet;
 use App\Services\Billing\CheckoutService;
+use App\Services\Billing\MonthlyBundle;
 use App\Services\Billing\OrderSettlementService;
 use App\Services\Billing\PlanCatalogService;
+use App\Services\Website\ContactMessageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
+/** Billing in the business panel: the Monthly Bundle package, add-ons, the account wallet, orders and invoices. */
 class BillingCreditsController
 {
     private function businessId(): int
@@ -22,56 +31,124 @@ class BillingCreditsController
         return (int) session('active_business_id');
     }
 
-    private function plans()
+    private function account(): BillingAccount
     {
-        return app(PlanCatalogService::class)->plans();
+        return BillingAccount::forBusiness($this->businessId());
     }
 
-    public function currentPlan()
+    /** Account settings: the package, its limits across all businesses, add-ons and included credits. */
+    public function currentPlan(AccountLimits $limits, BundleWallet $wallet)
     {
-        $s = DB::table('subscriptions')->where('business_id', $this->businessId())->latest('id')->first();
-        $plan = $s ? DB::table('plans')->where('id', $s->plan_id)->first() : null;
+        $balance = $wallet->balance($this->businessId());
+        $account = $balance['account'];
+        $subscription = $account->subscription;
+        $meta = json_decode((string) ($subscription->metadata ?? ''), true) ?: [];
+        $next = $meta['next_cycle'] ?? null;
+        $businesses = DB::table('businesses')->whereIn('id', $account->businessIds)->orderBy('id')->get(['id', 'name'])->map(fn ($b) => (object) [
+            'name' => $b->name, 'branches' => DB::table('branches')->where('business_id', $b->id)->whereNull('deleted_at')->count(),
+            'customers' => DB::table('customers')->where('business_id', $b->id)->whereNull('deleted_at')->count(),
+            'numbers' => DB::table('whatsapp_accounts')->where('business_id', $b->id)->whereNull('deleted_at')->where('connection_status', 'connected')->count(),
+        ]);
 
-        return view('admin.billing-credits.current-plan', ['subscription' => $s, 'plan' => $plan, 'features' => $plan ? ($this->plans()->firstWhere('id', $plan->id)->features ?? collect()) : collect()]);
+        return view('admin.billing-credits.current-plan', [
+            'account' => $account, 'subscription' => $subscription, 'balance' => $balance, 'limits' => $limits->summary($account),
+            'nextPlan' => $next ? DB::table('plans')->where('id', $next['plan_id'])->value('name') : null, 'nextCurrency' => $next['currency'] ?? null,
+            'reviews' => DB::table('account_limit_reviews')->where('owner_user_id', $account->ownerId)->where('status', 'open')->get(),
+            'businesses' => $businesses, 'isOwner' => (int) request()->user()->id === $account->ownerId,
+            'canBuyAddOns' => $account->live() && ! $account->onTrial() && in_array($account->planCode, MonthlyBundle::checkoutCodes(), true),
+            'checkoutAvailable' => app(CheckoutService::class)->available(),
+        ]);
     }
 
-    public function planComparison()
+    public function planComparison(Request $r)
     {
-        return view('admin.billing-credits.plan-comparison', ['plans' => $this->plans()]);
+        $account = $this->account();
+        $currency = in_array(strtoupper((string) $r->query('currency')), MonthlyBundle::CURRENCIES, true) ? strtoupper((string) $r->query('currency')) : $account->currency();
+
+        return view('admin.billing-credits.plan-comparison', [
+            'account' => $account, 'currency' => $currency, 'plans' => app(PlanCatalogService::class)->plans(),
+            'trialUsed' => DB::table('subscriptions')->whereIn('business_id', $account->businessIds)->exists(),
+            'checkoutAvailable' => app(CheckoutService::class)->available(), 'addOns' => MonthlyBundle::addOns(),
+        ]);
     }
 
     public function subscriptionDetails()
     {
-        return view('admin.billing-credits.subscription-details', ['subscription' => DB::table('subscriptions')->where('business_id', $this->businessId())->latest('id')->first()]);
+        return view('admin.billing-credits.subscription-details', ['subscription' => $this->account()->subscription]);
     }
 
-    public function upgradeDowngrade()
+    public function upgradeDowngrade(): RedirectResponse
     {
-        return view('admin.billing-credits.upgrade-downgrade', ['plans' => $this->plans()]);
+        return redirect()->route('admin.billing-credits.plan-comparison');
     }
 
-    public function requestPlanChange(Request $r, CheckoutService $checkout, OrderSettlementService $settlement): RedirectResponse
+    /** Launch, Grow or Scale (with add-ons) is paid online. The free trial starts at once. Empire goes to sales. */
+    public function requestPlanChange(Request $r, CheckoutService $checkout, OrderSettlementService $settlement, BundleCheckout $bundle): RedirectResponse
     {
-        $d = $r->validate(['plan_id' => ['required', 'integer', 'exists:plans,id'], 'idempotency_key' => ['required', 'string', 'max:100']]);
+        $d = $r->validate([
+            'plan_id' => ['required', 'integer', 'exists:plans,id'], 'idempotency_key' => ['required', 'string', 'max:100'],
+            'currency' => ['nullable', Rule::in(MonthlyBundle::CURRENCIES)], 'add_ons' => ['nullable', 'array'], 'add_ons.*' => ['nullable', 'integer', 'min:0', 'max:500'],
+        ]);
         $bid = $this->businessId();
         $p = DB::table('plans')->where('id', $d['plan_id'])->where('is_active', true)->firstOrFail();
-        if ((int) $p->price_minor === 0) {
+        if ($p->code === 'trial') {
             $settlement->activatePlan($bid, $p, (int) $r->user()->id, 'direct');
 
-            return redirect()->route('admin.billing-credits.current-plan')->with('success', $p->name.' is now active.');
+            return redirect()->route('admin.billing-credits.current-plan')->with('success', 'Your '.MonthlyBundle::trialDays().'-day free trial has started with '.MonthlyBundle::credits(MonthlyBundle::trialUnits()).' credits.');
         }
-        $no = 'SUB-'.Str::upper($d['idempotency_key']);
+        $built = $bundle->packageOrder($bid, (string) $p->code, $d['currency'] ?? $this->account()->currency(), (array) ($d['add_ons'] ?? []), $d['idempotency_key']);
+
+        return $this->checkout($r, $checkout, $bid, $d['idempotency_key'], $built, 'Your package changes after the payment is confirmed.');
+    }
+
+    /** Extra users, WhatsApp numbers or branches for this cycle. */
+    public function purchaseAddOns(Request $r, CheckoutService $checkout, BundleCheckout $bundle): RedirectResponse
+    {
+        $d = $r->validate(['add_ons' => ['required', 'array'], 'add_ons.*' => ['nullable', 'integer', 'min:0', 'max:500'], 'idempotency_key' => ['required', 'string', 'max:100']]);
+        $bid = $this->businessId();
+
+        return $this->checkout($r, $checkout, $bid, $d['idempotency_key'], $bundle->addOnOrder($bid, (array) $d['add_ons'], $d['idempotency_key']), 'The extras are added after the payment is confirmed.');
+    }
+
+    /** A wallet top-up of any amount: ₹1 = 1 credit, $1 = 80 credits. */
+    public function topUp(Request $r, CheckoutService $checkout, BundleCheckout $bundle): RedirectResponse
+    {
+        $d = $r->validate(['amount' => ['required', 'regex:/^\d{1,7}(\.\d{1,2})?$/'], 'currency' => ['nullable', Rule::in(MonthlyBundle::CURRENCIES)], 'idempotency_key' => ['required', 'string', 'max:100']],
+            ['amount.regex' => 'Enter an amount like 500 or 2.50.']);
+        $bid = $this->businessId();
+        [$whole, $fraction] = array_pad(explode('.', $d['amount']), 2, '0');
+        $minor = (int) $whole * 100 + (int) str_pad(substr($fraction, 0, 2), 2, '0');
+
+        return $this->checkout($r, $checkout, $bid, $d['idempotency_key'], $bundle->topUpOrder($bid, $minor, $d['currency'] ?? null, $d['idempotency_key']), 'Credits are added after the payment is confirmed.');
+    }
+
+    /** Empire is never sold online: the request goes to the sales team with the account details. */
+    public function requestQuote(Request $r, ContactMessageService $messages): RedirectResponse
+    {
+        $d = $r->validate(['message' => ['nullable', 'string', 'max:2000'], 'phone' => ['nullable', 'string', 'max:30']]);
+        $account = $this->account();
+        $business = DB::table('businesses')->where('id', $this->businessId())->first(['name', 'public_id']);
+        $usage = collect(app(AccountLimits::class)->summary($account))->map(fn ($row) => $row['name'].': '.$row['used'])->implode(', ');
+        $messages->save(['name' => (string) $r->user()->name, 'email' => (string) ($r->user()->email ?: 'no-email@dhanode.com'), 'phone' => $d['phone'] ?? $r->user()->mobile,
+            'business' => $business->name ?? null, 'topic' => 'quote',
+            'message' => trim(($d['message'] ?? '')."\n\nEmpire quote request from the business panel.\nAccount business: ".($business->public_id ?? '-')."\nPackage now: ".$account->packageName()."\nUsage: ".$usage)]);
+
+        return back()->with('success', 'Thank you. Our sales team will contact you with an Empire quote.');
+    }
+
+    private function checkout(Request $r, CheckoutService $checkout, int $businessId, string $key, array $built, string $after): RedirectResponse
+    {
         if ($checkout->available()) {
-            return $this->payOnline($r, $checkout, $bid, $d['idempotency_key'], ['plan_id' => $p->id, 'order_number' => $no, 'order_type' => 'subscription_change', 'subtotal_minor' => $p->price_minor, 'discount_minor' => 0, 'total_minor' => $p->price_minor, 'currency' => $p->currency], ['plan_code' => $p->code], 'Dhanode '.$p->name.' plan '.$no);
+            return $this->payOnline($r, $checkout, $businessId, $key, $built['order'], $built['meta'], $built['purpose']);
         }
-        DB::transaction(function () use ($r, $bid, $p, $no) {
-            if (DB::table('orders')->where('order_number', $no)->lockForUpdate()->exists()) {
+        DB::transaction(function () use ($r, $businessId, $built) {
+            if (DB::table('orders')->where('order_number', $built['order']['order_number'])->lockForUpdate()->exists()) {
                 return;
             }
-            DB::table('orders')->insert(['public_id' => (string) Str::ulid(), 'business_id' => $bid, 'user_id' => $r->user()->id, 'plan_id' => $p->id, 'order_number' => $no, 'order_type' => 'subscription_change', 'subtotal_minor' => $p->price_minor, 'tax_minor' => 0, 'discount_minor' => 0, 'total_minor' => $p->price_minor, 'currency' => $p->currency, 'status' => 'pending_payment', 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('orders')->insert($built['order'] + ['public_id' => (string) Str::ulid(), 'business_id' => $businessId, 'user_id' => $r->user()->id, 'tax_minor' => 0, 'status' => 'pending_payment', 'created_at' => now(), 'updated_at' => now()]);
         });
 
-        return back()->with('success', 'Plan change request created. Your subscription changes only after verified payment.');
+        return redirect()->route('admin.billing-credits.orders')->with('success', 'Order created. Online payment is not switched on, so our team will confirm your payment. '.$after);
     }
 
     private function payOnline(Request $r, CheckoutService $checkout, int $businessId, string $key, array $order, array $meta, string $purpose): RedirectResponse
@@ -81,39 +158,52 @@ class BillingCreditsController
             return redirect()->away($checkout->url($order, $payment, $r->user(), $purpose));
         } catch (\Throwable $e) {
             report($e);
+            $message = $order->currency === 'USD'
+                ? 'USD payment could not be opened. International payments may not be switched on yet. Nothing was charged. Please pay in INR or contact us.'
+                : 'The payment page could not be opened. Nothing was charged. Please try again in a few minutes.';
 
-            return redirect()->route('admin.billing-credits.orders')->with('error', 'The payment page could not be opened. Nothing was charged. Please try again in a few minutes.');
+            return redirect()->route('admin.billing-credits.orders')->with('error', $message);
         }
     }
 
-    public function creditWallet()
+    public function creditWallet(BundleWallet $wallet, BundleCheckout $bundle)
     {
         $bid = $this->businessId();
-        $wallet = DB::table('credit_wallets')->where('business_id', $bid)->first();
-        $monthUsed = (int) DB::table('credit_transactions')->where('business_id', $bid)->where('direction', 'debit')->where('created_at', '>=', now()->startOfMonth())->sum('credits');
-        $tx = DB::table('credit_transactions')->where('business_id', $bid)->where('direction', 'debit')->get(['credits', 'metadata']);
-        $branchUsage = DB::table('branches')->where('business_id', $bid)->whereNull('deleted_at')->get(['id', 'name'])->map(fn ($b) => ['name' => $b->name, 'consumed' => (int) $tx->filter(fn ($t) => (int) (json_decode($t->metadata ?: '{}', true)['branch_id'] ?? 0) === (int) $b->id)->sum('credits')]);
+        $balance = $wallet->balance($bid);
+        $account = $balance['account'];
+        $walletRow = DB::table('credit_wallets')->where('business_id', $account->mainBusinessId)->first();
+        $walletIds = DB::table('credit_wallets')->whereIn('business_id', $account->businessIds)->pluck('id');
+        $usage = fn ($query) => (int) $query->whereIn('wallet_id', $walletIds)->where('direction', 'debit')->whereNotIn('transaction_type', ['allowance_expired', 'admin_deduction', 'account_transfer'])->sum(DB::raw('COALESCE(units, credits * 100)'));
+        $monthUsed = $usage(DB::table('credit_transactions')->where('created_at', '>=', now()->startOfMonth()));
+        $branchUsage = DB::table('branches')->whereIn('business_id', $account->businessIds)->whereNull('deleted_at')->get(['id', 'name'])->map(function ($b) use ($walletIds) {
+            $units = DB::table('credit_transactions')->whereIn('wallet_id', $walletIds)->where('direction', 'debit')->whereNotIn('transaction_type', ['allowance_expired', 'admin_deduction', 'account_transfer'])
+                ->where('metadata', 'like', '%"branch_id":'.$b->id.'%')->get(['metadata', 'units', 'credits'])
+                ->filter(fn ($t) => (int) (json_decode($t->metadata ?: '{}', true)['branch_id'] ?? 0) === (int) $b->id)->sum(fn ($t) => (int) ($t->units ?? $t->credits * 100));
 
-        $used = (int) ($wallet->lifetime_consumed ?? 0);
-        $remaining = (int) ($wallet->balance ?? 0);
-        $summary = ['received' => $used + $remaining, 'used' => $used, 'remaining' => $remaining, 'percent' => $used + $remaining > 0 ? round($used / ($used + $remaining) * 100, 1) : 0];
-        $featureUsage = $this->featureUsage($bid);
+            return ['name' => $b->name, 'consumed' => $units];
+        });
+        $featureUsage = $this->featureUsage($walletIds->all());
+        $transactions = DB::table('credit_transactions')->whereIn('wallet_id', $walletIds)->latest('id')->limit(10)->get();
+        $shortfall = session('credit_shortfall_units') ? $bundle->topUpForShortfall((int) session('credit_shortfall_units'), $account->currency()) : null;
 
-        $transactions = DB::table('credit_transactions')->where('business_id', $bid)->latest('id')->limit(10)->get();
-
-        return view('admin.billing-credits.credit-wallet', compact('wallet', 'monthUsed', 'branchUsage', 'summary', 'featureUsage', 'transactions'));
+        return view('admin.billing-credits.credit-wallet', [
+            'wallet' => $walletRow, 'balance' => $balance, 'account' => $account, 'monthUsed' => $monthUsed, 'branchUsage' => $branchUsage, 'featureUsage' => $featureUsage,
+            'transactions' => $transactions, 'rates' => MonthlyBundle::usageRates(), 'currency' => $account->live() && ! $account->onTrial() ? $account->currency() : null,
+            'minimum' => ['INR' => $bundle->minimumTopUp('INR'), 'USD' => $bundle->minimumTopUp('USD')], 'shortfall' => $shortfall,
+            'checkoutAvailable' => app(CheckoutService::class)->available(),
+        ]);
     }
 
-    /** Credits used per feature. Corrections by Dhanode are not usage. */
-    private function featureUsage(int $businessId): array
+    /** Credits used per feature, in wallet units. Corrections by Dhanode and expired included credits are not usage. */
+    private function featureUsage(array $walletIds): array
     {
-        $features = ['prompt' => 'AI prompts', 'image' => 'Image generation', 'video' => 'Video generation', 'voice' => 'Voice agent', 'chat' => 'AI chatbot', 'ambassador' => 'Brand ambassadors', 'other' => 'Other'];
+        $features = ['chat' => 'AI replies', 'image' => 'Image generation', 'prompt' => 'AI prompts', 'video' => 'Video generation', 'voice' => 'Voice agent', 'ambassador' => 'Brand ambassadors', 'other' => 'Other'];
         $rows = array_map(fn ($name) => ['name' => $name, 'month' => 0, 'total' => 0], $features);
-        $sum = fn ($query) => $query->where('business_id', $businessId)->where('direction', 'debit')->where('transaction_type', '!=', 'admin_deduction')
-            ->groupBy('transaction_type')->selectRaw('transaction_type, SUM(credits) as credits')->pluck('credits', 'transaction_type');
+        $sum = fn ($query) => $query->whereIn('wallet_id', $walletIds)->where('direction', 'debit')->whereNotIn('transaction_type', ['admin_deduction', 'allowance_expired', 'account_transfer'])
+            ->groupBy('transaction_type')->selectRaw('transaction_type, SUM(COALESCE(units, credits * 100)) as units')->pluck('units', 'transaction_type');
         $periods = ['total' => $sum(DB::table('credit_transactions')), 'month' => $sum(DB::table('credit_transactions')->where('created_at', '>=', now()->startOfMonth()))];
         foreach ($periods as $period => $types) {
-            foreach ($types as $type => $credits) {
+            foreach ($types as $type => $units) {
                 $key = match (true) {
                     // First, because 'ai_video_prompt' and 'ai_marketing_prompt' pay for text, not for media.
                     str_contains($type, 'prompt') => 'prompt',
@@ -124,22 +214,33 @@ class BillingCreditsController
                     str_contains($type, 'ambassador') => 'ambassador',
                     default => 'other',
                 };
-                $rows[$key][$period] += (int) $credits;
+                $rows[$key][$period] += (int) $units;
             }
         }
 
         // The main features are always listed; the rest only when used.
-        return array_filter($rows, fn ($row, $key) => in_array($key, ['image', 'voice', 'chat'], true) || $row['total'] > 0, ARRAY_FILTER_USE_BOTH);
+        return array_filter($rows, fn ($row, $key) => in_array($key, ['chat', 'image'], true) || $row['total'] > 0, ARRAY_FILTER_USE_BOTH);
     }
 
     public function creditTransactions()
     {
-        return view('admin.billing-credits.credit-transactions', ['transactions' => DB::table('credit_transactions')->where('business_id', $this->businessId())->latest('id')->paginate(15)]);
+        $account = $this->account();
+        $walletIds = DB::table('credit_wallets')->whereIn('business_id', $account->businessIds)->pluck('id');
+
+        return view('admin.billing-credits.credit-transactions', ['transactions' => DB::table('credit_transactions')->whereIn('wallet_id', $walletIds)->latest('id')->paginate(15)]);
     }
 
-    public function buyCreditPack()
+    /** The top-up page: any amount, or one of the ready amounts. */
+    public function buyCreditPack(BundleCheckout $bundle)
     {
-        return view('admin.billing-credits.buy-credit-pack', ['packs' => DB::table('credit_packs')->where('is_active', true)->orderBy('sort_order')->get()]);
+        $account = $this->account();
+        $currency = $account->live() && ! $account->onTrial() ? $account->currency() : null;
+
+        return view('admin.billing-credits.buy-credit-pack', [
+            'packs' => $currency === 'USD' ? collect() : DB::table('credit_packs')->where('is_active', true)->orderBy('sort_order')->get(),
+            'currency' => $currency, 'minimum' => ['INR' => $bundle->minimumTopUp('INR'), 'USD' => $bundle->minimumTopUp('USD')],
+            'checkoutAvailable' => app(CheckoutService::class)->available(),
+        ]);
     }
 
     public function purchaseCreditPack(Request $r, CheckoutService $checkout): RedirectResponse
@@ -147,6 +248,10 @@ class BillingCreditsController
         $d = $r->validate(['credit_pack_id' => ['required', 'integer', 'exists:credit_packs,id'], 'idempotency_key' => ['required', 'string', 'max:100']]);
         $bid = $this->businessId();
         $p = DB::table('credit_packs')->where('id', $d['credit_pack_id'])->where('is_active', true)->firstOrFail();
+        $account = $this->account();
+        if ($account->live() && ! $account->onTrial() && $account->currency() !== $p->currency) {
+            throw ValidationException::withMessages(['credit_pack_id' => 'This billing cycle is in '.$account->currency().'. Enter a top-up amount in '.$account->currency().' instead.']);
+        }
         $no = 'CR-'.Str::upper($d['idempotency_key']);
         if ($checkout->available() && (int) $p->price_minor >= 900) {
             return $this->payOnline($r, $checkout, $bid, $d['idempotency_key'], ['order_number' => $no, 'order_type' => 'credit_pack', 'subtotal_minor' => $p->price_minor, 'discount_minor' => 0, 'total_minor' => $p->price_minor, 'currency' => $p->currency], ['credit_pack_code' => $p->code, 'credits' => (int) $p->credits], 'Dhanode AI Credits '.$no);

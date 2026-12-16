@@ -96,30 +96,66 @@ final class OrderSettlementService
         return $result;
     }
 
-    /** Puts a business on a plan for one billing period. */
-    public function activatePlan(int $businessId, object $plan, int $userId, string $provider): object
+    /**
+     * Puts the account on a package for one billing cycle, in one currency, with its add-ons. Paying the same
+     * package again while its cycle runs queues the next cycle, so no paid day is lost. The free trial is once
+     * per account.
+     *
+     * @param array<string, int> $addOns
+     */
+    public function activatePlan(int $businessId, object $plan, int $userId, string $provider, string $currency = 'INR', array $addOns = [], ?string $order = null): object
     {
-        return DB::transaction(function () use ($businessId, $plan, $userId, $provider): object {
-            $current = DB::table('subscriptions')->where('business_id', $businessId)->latest('id')->lockForUpdate()->first();
-            $trialDays = (int) $plan->trial_days;
-            if ($trialDays > 0 && (int) $plan->price_minor === 0 && $current) {
+        return DB::transaction(function () use ($businessId, $plan, $userId, $provider, $currency, $addOns, $order): object {
+            $account = BillingAccount::forBusiness($businessId);
+            DB::table('businesses')->where('id', $account->mainBusinessId)->lockForUpdate()->first(['id']);
+            $current = $account->subscription ? DB::table('subscriptions')->where('id', $account->subscription->id)->lockForUpdate()->first() : null;
+            // Empire is never self-service: it starts only from an agreed quote, set up by Dhanode.
+            if (MonthlyBundle::has((string) $plan->code) && MonthlyBundle::isCustomQuote((string) $plan->code) && $provider !== 'quote') {
+                throw ValidationException::withMessages(['plan_id' => 'Empire is sold by custom quote. Please request a quote.']);
+            }
+            $isTrial = (int) $plan->trial_days > 0 && (int) $plan->price_minor === 0;
+            if ($isTrial && DB::table('subscriptions')->whereIn('business_id', $account->businessIds)->exists()) {
                 throw ValidationException::withMessages(['plan_id' => 'The free trial can be used only once.']);
             }
-            $end = $this->periodEnd($plan, now());
+            $currency = MonthlyBundle::currency($currency);
+            $addOns = array_filter(array_map('intval', array_intersect_key($addOns, MonthlyBundle::addOns())), fn ($quantity) => $quantity > 0);
+            if ($current && ! $isTrial && BillingAccount::isLive($current) && (int) $current->plan_id === (int) $plan->id) {
+                app(BillingCycles::class)->queue($current, (int) $plan->id, $currency, $addOns, $userId, (string) $order);
+
+                return DB::table('subscriptions')->where('id', $current->id)->first();
+            }
             $values = [
-                'plan_id' => $plan->id, 'provider' => $provider, 'status' => 'active', 'current_period_start' => now(), 'current_period_end' => $end,
+                'plan_id' => $plan->id, 'currency' => $currency, 'add_ons' => json_encode($addOns), 'provider' => $provider, 'status' => 'active',
+                'current_period_start' => now(), 'current_period_end' => $this->periodEnd($plan, now()),
                 'cancelled_at' => null, 'ends_at' => null, 'auto_renew' => false, 'updated_at' => now(),
             ];
             if ($current) {
-                DB::table('subscription_changes')->insert(['subscription_id' => $current->id, 'old_plan_id' => $current->plan_id, 'new_plan_id' => $plan->id, 'change_type' => $provider, 'effective_at' => now(), 'proration_amount_minor' => 0, 'requested_by' => $userId, 'metadata' => null, 'created_at' => now(), 'updated_at' => now()]);
+                DB::table('subscription_changes')->insert(['subscription_id' => $current->id, 'old_plan_id' => $current->plan_id, 'new_plan_id' => $plan->id, 'change_type' => $provider, 'effective_at' => now(), 'proration_amount_minor' => 0, 'requested_by' => $userId, 'metadata' => $order ? json_encode(['order' => $order]) : null, 'created_at' => now(), 'updated_at' => now()]);
                 DB::table('subscriptions')->where('id', $current->id)->update($values + ['starts_at' => $current->starts_at ?: now()]);
 
                 return DB::table('subscriptions')->where('id', $current->id)->first();
             }
-            $id = DB::table('subscriptions')->insertGetId($values + ['public_id' => (string) Str::ulid(), 'business_id' => $businessId, 'starts_at' => now(), 'metadata' => null, 'created_at' => now()]);
+            $id = DB::table('subscriptions')->insertGetId($values + ['public_id' => (string) Str::ulid(), 'business_id' => $account->mainBusinessId, 'starts_at' => now(), 'metadata' => null, 'created_at' => now()]);
 
             return DB::table('subscriptions')->where('id', $id)->first();
         });
+    }
+
+    /** Adds extra users, WhatsApp numbers or branches to the current cycle. */
+    private function addAddOns(object $order, array $items): void
+    {
+        $account = BillingAccount::forBusiness((int) $order->business_id);
+        if (! $account->subscription) {
+            throw ValidationException::withMessages(['reference' => 'This account has no package to add extras to.']);
+        }
+        $subscription = DB::table('subscriptions')->where('id', $account->subscription->id)->lockForUpdate()->first();
+        $current = json_decode((string) $subscription->add_ons, true) ?: [];
+        foreach ($items as $item) {
+            if (($item['type'] ?? null) === 'add_on' && MonthlyBundle::isAddOn((string) $item['resource'])) {
+                $current[$item['resource']] = (int) ($current[$item['resource']] ?? 0) + max(0, (int) $item['quantity']);
+            }
+        }
+        DB::table('subscriptions')->where('id', $subscription->id)->update(['add_ons' => json_encode($current), 'updated_at' => now()]);
     }
 
     /**
@@ -138,7 +174,7 @@ final class OrderSettlementService
             $start = Carbon::parse($paidOn ?: $order->created_at ?: now());
             $end = $this->periodEnd($plan, $start);
             DB::table('subscriptions')->insert([
-                'public_id' => (string) Str::ulid(), 'business_id' => $order->business_id, 'plan_id' => $plan->id, 'provider' => 'paid_order',
+                'public_id' => (string) Str::ulid(), 'business_id' => $order->business_id, 'plan_id' => $plan->id, 'currency' => $order->currency ?: 'INR', 'provider' => 'paid_order',
                 'status' => $end->isFuture() ? 'active' : 'expired', 'starts_at' => $start, 'current_period_start' => $start, 'current_period_end' => $end,
                 'ends_at' => $end->isFuture() ? null : $end, 'auto_renew' => false, 'metadata' => json_encode(['restored_from_order' => $order->public_id]),
                 'created_at' => now(), 'updated_at' => now(),
@@ -190,9 +226,12 @@ final class OrderSettlementService
     {
         if ($order->plan_id) {
             $plan = DB::table('plans')->where('id', $order->plan_id)->first();
-            $this->activatePlan((int) $order->business_id, $plan, (int) $order->user_id, 'paid_order');
+            $addOns = collect($this->items($order))->where('type', 'add_on')->mapWithKeys(fn ($item) => [$item['resource'] => (int) $item['quantity']])->all();
+            $this->activatePlan((int) $order->business_id, $plan, (int) $order->user_id, 'paid_order', $order->currency ?: 'INR', $addOns, $order->order_number);
+        } elseif ($order->order_type === 'add_on') {
+            $this->addAddOns($order, $this->items($order));
         } else {
-            $this->addCredits($order, $this->credits($order, $meta), $meta, $key, $provider);
+            $this->addCredits($order, $this->units($order, $meta), $meta, $key, $provider);
         }
         if ($order->coupon_id) {
             DB::table('coupon_uses')->insert(['coupon_id' => $order->coupon_id, 'business_id' => $order->business_id, 'order_id' => $order->id, 'discount_minor' => $order->discount_minor, 'used_at' => now()]);
@@ -202,8 +241,22 @@ final class OrderSettlementService
         }
     }
 
-    private function credits(object $order, array $meta): int
+    /** @return array<int, array<string, mixed>> */
+    private function items(object $order): array
     {
+        return json_decode((string) ($order->line_items ?? ''), true) ?: [];
+    }
+
+    /** Wallet units bought by this order: a top-up (₹1 = 1 credit, $1 = 80 credits) or an older credit pack. */
+    private function units(object $order, array $meta): int
+    {
+        if ((int) ($meta['units'] ?? 0) > 0) {
+            return (int) $meta['units'];
+        }
+        $topUp = collect($this->items($order))->firstWhere('type', 'top_up');
+        if ($topUp && (int) ($topUp['units'] ?? 0) > 0) {
+            return (int) $topUp['units'];
+        }
         $credits = (int) ($meta['credits'] ?? 0);
         if ($credits < 1) {
             // Orders made on the website before this change kept the number of credits only in the audit log.
@@ -215,23 +268,16 @@ final class OrderSettlementService
             throw ValidationException::withMessages(['reference' => 'The number of credits in this order is not known. Use "Adjust credits" on the business page instead.']);
         }
 
-        return $credits;
+        return $credits * MonthlyBundle::UNITS_PER_CREDIT;
     }
 
-    private function addCredits(object $order, int $credits, array $meta, string $key, string $provider): void
+    private function addCredits(object $order, int $units, array $meta, string $key, string $provider): void
     {
-        $wallet = DB::table('credit_wallets')->where('business_id', $order->business_id)->lockForUpdate()->first();
-        if (! $wallet) {
-            DB::table('credit_wallets')->insert(['business_id' => $order->business_id, 'balance' => 0, 'reserved_balance' => 0, 'lifetime_purchased' => 0, 'lifetime_consumed' => 0, 'version' => 1, 'created_at' => now(), 'updated_at' => now()]);
-            $wallet = DB::table('credit_wallets')->where('business_id', $order->business_id)->lockForUpdate()->first();
-        }
-        $after = (int) $wallet->balance + $credits;
-        DB::table('credit_wallets')->where('id', $wallet->id)->update(['balance' => $after, 'lifetime_purchased' => $wallet->lifetime_purchased + $credits, 'last_transaction_at' => now(), 'version' => $wallet->version + 1, 'updated_at' => now()]);
-        DB::table('credit_transactions')->insert([
-            'public_id' => (string) Str::ulid(), 'business_id' => $order->business_id, 'wallet_id' => $wallet->id, 'transaction_type' => 'purchase', 'direction' => 'credit',
-            'credits' => $credits, 'balance_before' => $wallet->balance, 'balance_after' => $after, 'reference_type' => 'order', 'reference_id' => $order->public_id,
-            'idempotency_key' => $provider.':'.$key, 'description' => $provider === 'offline' ? 'Credit purchase (offline payment)' : ucfirst($provider).' credit purchase',
-            'created_by' => $order->user_id, 'metadata' => json_encode($meta), 'created_at' => now(),
+        $topUp = isset($meta['units']) || collect($this->items($order))->contains('type', 'top_up');
+        app(BundleWallet::class)->add((int) $order->business_id, $units, [
+            'key' => $provider.':'.$key, 'type' => $topUp ? 'top_up' : 'purchase', 'reference_type' => 'order', 'reference_id' => $order->public_id,
+            'description' => ($topUp ? 'Wallet top-up' : 'Credit purchase').($provider === 'offline' ? ' (offline payment)' : ' via '.ucfirst($provider)),
+            'user_id' => $order->user_id, 'metadata' => $meta,
         ]);
     }
 

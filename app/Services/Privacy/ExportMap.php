@@ -299,6 +299,7 @@ final class ExportMap
             'billing/subscriptions.csv' => $of('subscriptions', 'Subscriptions.'),
             'billing/subscription_changes.csv' => $child('subscription_changes', 'Plan changes.', 'subscription_id', 'subscriptions'),
             'billing/credit_wallet.csv' => $of('credit_wallets', 'Credit balance.'),
+            'billing/account_limit_reviews.csv' => $of('account_limit_reviews', 'Package limit reviews (Monthly Bundle).'),
             'billing/credit_transactions.csv' => $of('credit_transactions', 'Credit history.'),
             'billing/credit_reservations.csv' => $of('credit_reservations', 'Credits held for running work.'),
             'billing/coupon_uses.csv' => $of('coupon_uses', 'Coupons used.'),

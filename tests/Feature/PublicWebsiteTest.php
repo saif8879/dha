@@ -32,15 +32,17 @@ class PublicWebsiteTest extends TestCase
         config(['services.website.leads_business_id' => null, 'mail.website_enquiry_address' => null]);
     }
 
-    public function test_the_pricing_page_shows_the_paid_plans_from_the_plans_table(): void
+    public function test_the_pricing_page_shows_the_monthly_bundle_in_both_currencies(): void
     {
-        $this->seed(BillingPlanSeeder::class);
-        DB::table('plans')->where('code', 'starter')->update(['price_minor' => 123450]);
-
         $this->withoutVite()->get('/pricing')->assertOk()->assertInertia(fn ($page) => $page->component('Website/Pricing')
-            ->has('plans', 3)
-            ->where('plans.0.code', 'starter')->where('plans.0.symbol', '₹')->where('plans.0.amount', 1234.5)
-            ->where('plans.1.featured', true)->has('plans.1.features.0'));
+            ->has('bundle.packages', 4)
+            ->where('bundle.packages.0.code', 'launch')->where('bundle.packages.0.name_hi', 'लॉन्च')
+            ->where('bundle.packages.0.price.INR', '₹999')->where('bundle.packages.0.price.USD', '$12')->where('bundle.packages.0.credits', '250')
+            ->where('bundle.packages.1.featured', true)->where('bundle.packages.2.price.USD', '$72')->where('bundle.packages.2.limits.customer_records', '1,00,000')
+            ->where('bundle.packages.3.code', 'empire')->where('bundle.packages.3.custom_quote', true)->where('bundle.packages.3.price', null)
+            ->where('bundle.add_ons.0.price.INR', '₹199')->where('bundle.add_ons.2.price.USD', '$6')
+            ->where('bundle.rates.0.credits', '0.25')->where('bundle.rates.0.price.USD', '$0.003125')->where('bundle.rates.1.price.USD', '$0.10')
+            ->where('bundle.trial.credits', '62.50')->where('bundle.trial.replies', 250));
     }
 
     public function test_the_home_page_no_longer_carries_the_price_list(): void

@@ -208,7 +208,7 @@ class E2eReportGapsTest extends TestCase
         $spend(10, 'ai_image_generation', 'c');
         $this->assertSame(1, $this->alerts('low_credit_balance'));
 
-        $this->web()->get('/admin/billing-credits/credit-wallet')->assertOk()->assertSee('86% used')->assertSeeInOrder(['Image generation', '160', 'Video generation', '700']);
+        $this->web()->get('/admin/billing-credits/credit-wallet')->assertOk()->assertSee('140.00')->assertSeeInOrder(['Image generation', '160.00', 'Video generation', '700.00']);
     }
 
     public function test_customer_reply_alerts_the_responsible_person_once_per_chat(): void

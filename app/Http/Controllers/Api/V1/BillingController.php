@@ -5,6 +5,10 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Services\Api\ApiEndpointService;
 use App\Services\Billing\CheckoutService;
+use App\Services\Billing\PlanCatalogService;
+use App\Services\Billing\OrderSettlementService;
+use App\Services\Billing\BundleCheckout;
+use App\Services\Billing\BillingAccount;
 use App\Services\Payments\RazorpayWebhook;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
@@ -39,70 +43,69 @@ class BillingController extends Controller
 
     public function createBusinessesSubscriptionChange(Request $request, CheckoutService $checkout): Response
     {
-        // SECURITY FIX: this endpoint used to switch the business to ANY paid plan for free
-        // ("gateway_bypassed"). Now only a free plan (price 0) is activated directly; a paid plan
-        // only creates a pending-payment order, the same way the web billing page works.
+        // Monthly Bundle: the free trial starts at once (once per account). Launch, Grow and Scale are paid first,
+        // in INR or USD, with optional add-ons. Empire is sold by quote only. Nothing paid is ever activated for free.
         $business = $request->attributes->get('business');
-        $data = $request->validate(['plan_id' => 'required|string|max:64', 'idempotency_key' => 'nullable|string|max:100']);
+        $data = $request->validate([
+            'plan_id' => 'required|string|max:64', 'idempotency_key' => 'nullable|string|max:100',
+            'currency' => 'nullable|in:INR,USD', 'add_ons' => 'nullable|array', 'add_ons.*' => 'nullable|integer|min:0|max:500',
+        ]);
         $plan = DB::table('plans')->where(fn ($query) => $query->where('public_id', $data['plan_id'])->orWhere('code', $data['plan_id']))->where('is_active', true)->first();
         abort_unless($plan, 422, 'Plan is unavailable.');
-        if ((int) $plan->price_minor > 0) {
-            $key = (string) ($request->header('Idempotency-Key') ?: ($data['idempotency_key'] ?? ''));
-            abort_if($key === '', 422, 'Idempotency-Key header is required.');
-            $orderNumber = 'SUB-'.Str::upper(substr(hash('sha256', $business->id.'|'.$key), 0, 20));
-            if ($checkout->provider() === 'razorpay') {
-                [$order, $payment] = $checkout->open((int) $business->id, (int) $request->user()->id, $key, [
-                    'plan_id' => $plan->id, 'order_number' => $orderNumber, 'order_type' => 'subscription_change',
-                    'subtotal_minor' => $plan->price_minor, 'discount_minor' => 0, 'total_minor' => $plan->price_minor,
-                    'currency' => $plan->currency,
-                ], ['plan_code' => $plan->code]);
+        if ($plan->code === PlanCatalogService::TRIAL) {
+            $subscription = app(OrderSettlementService::class)->activatePlan((int) $business->id, $plan, (int) $request->user()->id, 'direct');
 
-                return ApiResponse::success([
-                    'order_public_id' => $order->public_id, 'status' => $order->status, 'plan' => $plan->code,
-                    'gateway_required' => true, 'provider' => $payment->provider,
-                    'checkout_url' => $checkout->url($order, $payment, $request->user(), 'Dhanode '.$plan->name.' plan'),
-                ], 'Your plan changes after verified payment.', 202);
-            }
-            $order = DB::transaction(function () use ($request, $business, $plan, $orderNumber) {
-                $existing = DB::table('orders')->where('order_number', $orderNumber)->lockForUpdate()->first();
-                if ($existing) {
-                    return $existing;
-                }
-                DB::table('orders')->insert(['public_id' => (string) Str::ulid(), 'business_id' => $business->id, 'user_id' => $request->user()->id, 'plan_id' => $plan->id, 'order_number' => $orderNumber, 'order_type' => 'subscription_change', 'subtotal_minor' => $plan->price_minor, 'tax_minor' => 0, 'discount_minor' => 0, 'total_minor' => $plan->price_minor, 'currency' => $plan->currency, 'status' => 'pending_payment', 'created_at' => now(), 'updated_at' => now()]);
-
-                return DB::table('orders')->where('order_number', $orderNumber)->first();
-            });
-
-            return ApiResponse::success(['order_public_id' => $order->public_id, 'status' => $order->status, 'plan' => $plan->code, 'gateway_required' => true], 'Plan change request created. Your plan changes only after verified payment.', 202);
+            return ApiResponse::success(['public_id' => $subscription->public_id, 'status' => $subscription->status, 'plan' => $plan->code, 'gateway_required' => false], 'Subscription changed');
         }
-        $subscription = DB::transaction(function () use ($request, $business, $plan) {
-            $current = DB::table('subscriptions')->where('business_id', $business->id)->latest('id')->lockForUpdate()->first();
-            // A free TRIAL plan can be taken once, only by a business that never had a plan
-            // (otherwise the trial could be restarted again and again).
-            abort_if((int) ($plan->trial_days ?? 0) > 0 && $current, 409, 'The free trial can be used only once.');
-            if ($current) {
-                DB::table('subscription_changes')->insert(['subscription_id' => $current->id, 'old_plan_id' => $current->plan_id, 'new_plan_id' => $plan->id, 'change_type' => 'direct', 'effective_at' => now(), 'proration_amount_minor' => 0, 'requested_by' => $request->user()->id, 'metadata' => json_encode(['free_plan' => true]), 'created_at' => now(), 'updated_at' => now()]);
-                DB::table('subscriptions')->where('id', $current->id)->update(['plan_id' => $plan->id, 'provider' => 'direct', 'status' => 'active', 'starts_at' => $current->starts_at ?: now(), 'current_period_start' => now(), 'current_period_end' => now()->addMonth(), 'cancelled_at' => null, 'ends_at' => null, 'auto_renew' => false, 'updated_at' => now()]);
-                return DB::table('subscriptions')->where('id', $current->id)->first();
+        $key = (string) ($request->header('Idempotency-Key') ?: ($data['idempotency_key'] ?? ''));
+        abort_if($key === '', 422, 'Idempotency-Key header is required.');
+        $currency = $data['currency'] ?? BillingAccount::forBusiness((int) $business->id)->currency();
+        $built = app(BundleCheckout::class)->packageOrder((int) $business->id, (string) $plan->code, $currency, (array) ($data['add_ons'] ?? []), $key);
+        $built['order']['order_number'] = 'SUB-'.Str::upper(substr(hash('sha256', $business->id.'|'.$key), 0, 20));
+        if ($checkout->provider() === 'razorpay') {
+            [$order, $payment] = $checkout->open((int) $business->id, (int) $request->user()->id, $key, $built['order'], $built['meta']);
+
+            return ApiResponse::success([
+                'order_public_id' => $order->public_id, 'status' => $order->status, 'plan' => $plan->code, 'currency' => $order->currency, 'total_minor' => (int) $order->total_minor,
+                'gateway_required' => true, 'provider' => $payment->provider,
+                'checkout_url' => $checkout->url($order, $payment, $request->user(), $built['purpose']),
+            ], 'Your plan changes after verified payment.', 202);
+        }
+        $order = DB::transaction(function () use ($request, $business, $built) {
+            $existing = DB::table('orders')->where('order_number', $built['order']['order_number'])->lockForUpdate()->first();
+            if ($existing) {
+                return $existing;
             }
-            $periodEnd = (int) ($plan->trial_days ?? 0) > 0 ? now()->addDays((int) $plan->trial_days) : now()->addMonth();
-            $id = DB::table('subscriptions')->insertGetId(['public_id' => (string) Str::ulid(), 'business_id' => $business->id, 'plan_id' => $plan->id, 'provider' => 'direct', 'status' => 'active', 'starts_at' => now(), 'current_period_start' => now(), 'current_period_end' => $periodEnd, 'auto_renew' => false, 'metadata' => json_encode(['free_plan' => true]), 'created_at' => now(), 'updated_at' => now()]);
-            return DB::table('subscriptions')->where('id', $id)->first();
+            DB::table('orders')->insert($built['order'] + ['public_id' => (string) Str::ulid(), 'business_id' => $business->id, 'user_id' => $request->user()->id, 'tax_minor' => 0, 'status' => 'pending_payment', 'created_at' => now(), 'updated_at' => now()]);
+
+            return DB::table('orders')->where('order_number', $built['order']['order_number'])->first();
         });
-        return ApiResponse::success(['public_id' => $subscription->public_id, 'status' => $subscription->status, 'plan' => $plan->code, 'gateway_required' => false], 'Subscription changed');
+
+        return ApiResponse::success(['order_public_id' => $order->public_id, 'status' => $order->status, 'plan' => $plan->code, 'currency' => $order->currency, 'total_minor' => (int) $order->total_minor, 'gateway_required' => true],
+            'Plan change request created. Your plan changes only after verified payment.', 202);
     }
 
     public function getBusinessesCredits(Request $request): Response
     {
         $business = $request->attributes->get('business');
-        $wallet = DB::table('credit_wallets')->where('business_id', $business->id)->first();
-        $summary = $wallet ? collect((array) $wallet)->except(['id', 'business_id'])->all() : ['balance' => 0, 'reserved_balance' => 0, 'lifetime_purchased' => 0, 'lifetime_consumed' => 0];
+        // Monthly Bundle: one wallet for the whole account. The whole-credit fields stay for older app versions.
+        $balance = app(\App\Services\Billing\BundleWallet::class)->balance((int) $business->id);
+        $account = $balance['account'];
+        $wallet = DB::table('credit_wallets')->where('business_id', $account->mainBusinessId)->first();
+        $summary = $wallet ? collect((array) $wallet)->except(['id', 'business_id', 'cycle_key'])->all() : ['balance' => 0, 'reserved_balance' => 0, 'lifetime_purchased' => 0, 'lifetime_consumed' => 0];
         $summary['balance'] = max(0, (int) ($summary['balance'] ?? 0));
+        $credits = fn (int $units) => \App\Services\Billing\MonthlyBundle::credits($units, true);
+        $summary['credits'] = [
+            'available' => $credits($balance['available']), 'included' => $credits($balance['included']), 'purchased' => $credits($balance['purchased']),
+            'reserved' => $credits($balance['reserved']), 'allowance' => $credits($balance['allowance']), 'allowance_used_percent' => $balance['used_percent'],
+        ];
+        $summary['package'] = ['code' => $account->live() ? $account->planCode : null, 'name' => $account->packageName(), 'currency' => $account->currency(),
+            'period_end' => $account->live() ? $account->subscription->current_period_end : null];
         $usage = DB::table('ai_generations')->where('business_id', $business->id)
             ->whereNotNull('branch_id')->where('status', 'completed')
             ->selectRaw('branch_id, COALESCE(SUM(credits_charged), 0) as credits_consumed')
             ->groupBy('branch_id')->pluck('credits_consumed', 'branch_id');
-        $summary['scope'] = 'business_shared';
+        $summary['scope'] = 'account_shared';
         $summary['business'] = ['public_id' => $business->public_id, 'name' => $business->name];
         $summary['branches'] = DB::table('branches')->where('business_id', $business->id)
             ->whereNull('deleted_at')->where('status', 'active')->orderByDesc('is_head_office')->orderBy('name')
@@ -111,7 +114,7 @@ class BillingController extends Controller
                 'is_head_office' => (bool) $branch->is_head_office,
                 'available_credits' => $summary['balance'],
                 'credits_consumed' => (int) ($usage[$branch->id] ?? 0),
-                'wallet_mode' => 'business_shared',
+                'wallet_mode' => 'account_shared',
             ])->values();
         return ApiResponse::success($summary, 'Credit wallet loaded');
     }
@@ -119,7 +122,8 @@ class BillingController extends Controller
     public function getBusinessesCreditTransactions(Request $request): Response
     {
         $business = $request->attributes->get('business');
-        $rows = DB::table('credit_transactions')->where('business_id', $business->id)->orderByDesc('created_at')->paginate(max(1, min(100, $request->integer('limit', 20))));
+        $walletIds = DB::table('credit_wallets')->whereIn('business_id', \App\Services\Billing\BillingAccount::forBusiness((int) $business->id)->businessIds)->pluck('id');
+        $rows = DB::table('credit_transactions')->whereIn('wallet_id', $walletIds)->orderByDesc('created_at')->paginate(max(1, min(100, $request->integer('limit', 20))));
         return ApiResponse::success(collect($rows->items())->map(fn ($r) => collect((array) $r)->except(['id', 'business_id', 'wallet_id', 'created_by'])->all())->values(), 'Credit transactions loaded', 200, ['pagination' => ['current_page' => $rows->currentPage(), 'last_page' => $rows->lastPage(), 'total' => $rows->total()]]);
     }
 

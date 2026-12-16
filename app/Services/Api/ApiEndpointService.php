@@ -287,6 +287,9 @@ class ApiEndpointService
 
             app(PrimaryAddressWriter::class)->save('business', $id, $address);
 
+            // Monthly Bundle: a business above the package limit is never blocked; the account goes to review.
+            app(\App\Services\Billing\AccountLimits::class)->assertCanAdd((int) $id, 'businesses', 0);
+
             return DB::table('businesses')->where('id', $id)->first();
         });
 

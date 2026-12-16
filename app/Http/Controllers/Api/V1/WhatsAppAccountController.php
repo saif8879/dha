@@ -64,6 +64,7 @@ class WhatsAppAccountController extends Controller
         $alreadyConnected = WhatsappAccount::where('business_id', $business->id)
             ->where('branch_id', $branchId)->where('connection_status', 'connected')->exists();
         abort_if($alreadyConnected, 409, $branchId ? 'This branch already has a connected WhatsApp number.' : 'This business already has a business-level WhatsApp number.');
+        app(\App\Services\Billing\AccountLimits::class)->assertCanAdd((int) $business->id, 'whatsapp_numbers', 1, 'branch_id');
         $instance = 'dhanode-'.$business->public_id.'-'.Str::lower(Str::random(8));
         $provider = $this->evolution->createInstance($instance);
         $account = WhatsappAccount::create(['public_id' => (string) Str::ulid(), 'business_id' => $business->id, 'branch_id' => $branchId, 'provider' => 'evolution', 'waba_id' => $instance, 'phone_number_id' => $instance, 'display_phone_number' => 'Pending scan', 'access_token_encrypted' => 'managed-by-server', 'connection_status' => 'pending', 'connected_by' => $request->user()->id, 'settings' => ['instance_name' => $instance]]);
