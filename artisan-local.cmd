@@ -12,5 +12,6 @@ if not defined phpdir (
 )
 set "DB_HOST=127.0.0.1"
 set "DB_PORT=5433"
+set "REDIS_HOST=127.0.0.1"
 "%phpdir%\php.exe" -n -d "extension_dir=%phpdir%\ext" -d extension=pdo_pgsql -d extension=mbstring -d extension=openssl -d extension=fileinfo -d extension=curl scripts\artisan-local.php %*
 exit /b %errorlevel%

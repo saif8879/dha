@@ -1,0 +1,52 @@
+name: dhanode-preview
+
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "/run/secrets/redis.conf", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    secrets:
+      - redis.conf
+    networks:
+      default:
+        aliases: [dhanode-redis]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          REDISCLI_AUTH=$$(awk '/^requirepass / {print $$2}' /run/secrets/redis.conf | tr -d '\r')
+          redis-cli ping | grep -q PONG
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  worker:
+    image: dhanode-preview-php-pg
+    profiles: [preview]
+    restart: on-failure
+    depends_on:
+      redis:
+        condition: service_healthy
+        restart: true
+    working_dir: /app
+    volumes:
+      - ../..:/app
+      - ../../storage/app/private/dhanode-local.env:/app/.env:ro
+    command: ["php", "artisan", "queue:work", "redis", "--queue=default,ai-generation,linkedin,youtube,social", "--sleep=2", "--timeout=900", "--memory=512"]
+    stop_grace_period: 16m
+
+networks:
+  default:
+    external: true
+    name: dhanode-preview-network
+
+volumes:
+  redis_data:
+
+secrets:
+  redis.conf:
+    file: ../../storage/app/private/dhanode-redis.conf
