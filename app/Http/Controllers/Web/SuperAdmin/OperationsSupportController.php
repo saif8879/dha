@@ -186,6 +186,94 @@ class OperationsSupportController extends Controller
             'Run "php artisan linkedin:check" on the server for a full setup check. Access tokens are never shown.', $metrics);
     }
 
+    /**
+     * Instagram and Threads across all businesses: setup, account health, publishing, webhooks and the audit trail.
+     * Tokens, app secrets and webhook payloads are never selected, so they cannot appear on this page.
+     */
+    public function socialMonitor(): View
+    {
+        $view = in_array(request()->query('view'), ['problems', 'webhooks', 'accounts', 'businesses', 'audit'], true) ? request()->query('view') : 'problems';
+        $destinations = DB::table('social_post_destinations');
+        $connections = DB::table('social_connections');
+        $setup = fn (string $p) => \App\Services\Social\SocialOAuthService::configured($p) ? 'Set up' : 'Setup required';
+        $metrics = [
+            'Instagram app' => $setup('instagram').' · '.collect(['messaging_enabled' => 'messages', 'comments_enabled' => 'comments', 'insights_enabled' => 'insights'])
+                ->map(fn ($label, $key) => $label.' '.(config('instagram.'.$key) ? 'on' : 'off'))->implode(', '),
+            'Threads app' => $setup('threads').' · '.collect(['replies_enabled' => 'replies', 'insights_enabled' => 'insights'])
+                ->map(fn ($label, $key) => $label.' '.(config('threads.'.$key) ? 'on' : 'off'))->implode(', '),
+            'Connected Instagram accounts' => (clone $connections)->where('provider', 'instagram')->where('status', 'connected')->count(),
+            'Connected Threads accounts' => (clone $connections)->where('provider', 'threads')->where('status', 'connected')->count(),
+            'Businesses using them' => (clone $connections)->where('status', '!=', 'disconnected')->distinct()->count('business_id'),
+            'Reconnect needed' => (clone $connections)->whereIn('status', ['reconnect_required', 'expired'])->count()
+                + (clone $connections)->where('status', 'connected')->where('expires_at', '<', now())->count(),
+            'Access ends within 7 days' => (clone $connections)->where('status', 'connected')->whereBetween('expires_at', [now(), now()->addDays(7)])->count(),
+            'Messages not received (webhook error)' => (clone $connections)->where('status', 'connected')->where('provider', 'instagram')->whereNull('webhook_subscribed_at')->whereNotNull('webhook_error')->count(),
+            'Published (30 days)' => (clone $destinations)->where('status', 'published')->where('published_at', '>=', now()->subDays(30))->count(),
+            'Failed (30 days)' => (clone $destinations)->where('status', 'failed')->where('updated_at', '>=', now()->subDays(30))->count(),
+            'Waiting for a person to check' => (clone $destinations)->where('status', 'verification_required')->count(),
+            'Scheduled or queued now' => (clone $destinations)->whereIn('status', ['scheduled', 'queued', 'processing'])->count(),
+            'Webhook events (24 hours)' => DB::table('social_webhook_events')->where('received_at', '>=', now()->subDay())->count(),
+            'Webhook events failed (7 days)' => DB::table('social_webhook_events')->where('status', 'failed')->where('received_at', '>=', now()->subDays(7))->count(),
+            'Jobs waiting on the social queue' => $this->socialQueueSize(),
+            'Failed queue jobs (social, 7 days)' => \Illuminate\Support\Facades\Schema::hasTable('failed_jobs')
+                ? DB::table('failed_jobs')->where('queue', 'social')->where('failed_at', '>=', now()->subDays(7))->count() : 'Not tracked',
+            'Scheduler' => \App\Services\Platform\SchedulerHeartbeat::running() ? 'Running'
+                : 'Not running: add the schedule:run cron (see php artisan social:check)',
+        ];
+        $base = route('super-admin.operations-support.social-monitor');
+        $links = $this->links() + ['Problems' => $base, 'Webhook events' => $base.'?view=webhooks', 'Accounts' => $base.'?view=accounts',
+            'By business' => $base.'?view=businesses', 'Audit log' => $base.'?view=audit'];
+        $note = 'Run "php artisan social:check" on the server for a full setup check. Access tokens, app secrets and message contents are never shown.';
+        $title = 'Instagram & Threads';
+
+        return match ($view) {
+            'webhooks' => $this->platformPage($title.': webhook events', 'Every Instagram and Threads webhook delivery, newest first. Duplicates are stored once.',
+                DB::table('social_webhook_events')->orderByDesc('id')->select('id', 'received_at', 'provider', 'field', 'status', 'error', 'processed_at')->paginate(25)
+                    ->through(fn ($row) => $this->labels($this->dates($row, ['received_at', 'processed_at']), ['provider', 'status'])),
+                ['received_at' => 'Received', 'provider' => 'App', 'field' => 'Event', 'status' => 'Result', 'error' => 'Problem', 'processed_at' => 'Handled'], $links, $note, $metrics),
+            'accounts' => $this->platformPage($title.': accounts', 'Connected accounts with their access dates and the last problem the app reported.',
+                DB::table('social_connections')->leftJoin('businesses', 'businesses.id', '=', 'social_connections.business_id')->orderByRaw("CASE WHEN social_connections.status = 'connected' THEN 1 ELSE 0 END")
+                    ->orderBy('social_connections.expires_at')->select('social_connections.id', 'businesses.name as business_name', 'social_connections.provider', 'social_connections.username',
+                        'social_connections.status', 'social_connections.expires_at', 'social_connections.last_checked_at', 'social_connections.last_error')->paginate(25)
+                    ->through(fn ($row) => $this->labels($this->dates($row, ['expires_at', 'last_checked_at']), ['provider', 'status'])),
+                ['business_name' => 'Business', 'provider' => 'App', 'username' => 'Account', 'status' => 'Status', 'expires_at' => 'Access until', 'last_checked_at' => 'Last check', 'last_error' => 'Last problem'], $links, $note, $metrics),
+            'businesses' => $this->platformPage($title.': by business', 'Accounts and the last 30 days of publishing, AI replies and leads for each business.',
+                DB::table('businesses')->whereExists(fn ($q) => $q->from('social_connections')->whereColumn('social_connections.business_id', 'businesses.id'))->orderBy('businesses.name')
+                    ->select('businesses.id', 'businesses.name as business_name')
+                    ->selectSub(DB::table('social_connections')->whereColumn('business_id', 'businesses.id')->where('status', 'connected')->selectRaw('count(*)'), 'accounts')
+                    ->selectSub(DB::table('social_post_destinations')->whereColumn('business_id', 'businesses.id')->where('status', 'published')->where('published_at', '>=', now()->subDays(30))->selectRaw('count(*)'), 'published')
+                    ->selectSub(DB::table('social_post_destinations')->whereColumn('business_id', 'businesses.id')->where('status', 'failed')->where('updated_at', '>=', now()->subDays(30))->selectRaw('count(*)'), 'failed')
+                    ->selectSub(DB::table('social_messages')->whereColumn('business_id', 'businesses.id')->where('sender_type', 'ai')->where('created_at', '>=', now()->subDays(30))->selectRaw('count(*)'), 'ai_replies')
+                    ->selectSub(DB::table('social_conversations')->whereColumn('business_id', 'businesses.id')->where('last_message_at', '>=', now()->subDays(30))->selectRaw('count(*)'), 'conversations')
+                    ->paginate(25),
+                ['business_name' => 'Business', 'accounts' => 'Accounts', 'published' => 'Published', 'failed' => 'Failed', 'conversations' => 'Chats', 'ai_replies' => 'AI replies'], $links, $note, $metrics),
+            'audit' => $this->platformPage($title.': audit log', 'Connections, disconnections, approvals and other changes, newest first.',
+                DB::table('social_audit_logs')->leftJoin('businesses', 'businesses.id', '=', 'social_audit_logs.business_id')->leftJoin('users', 'users.id', '=', 'social_audit_logs.user_id')
+                    ->orderByDesc('social_audit_logs.id')->select('social_audit_logs.id', 'social_audit_logs.created_at', 'businesses.name as business_name', 'users.name as user_name',
+                        'social_audit_logs.provider', 'social_audit_logs.action')->paginate(25)
+                    ->through(fn ($row) => $this->labels($this->dates($row, ['created_at']), ['provider', 'action'])),
+                ['created_at' => 'Time', 'business_name' => 'Business', 'user_name' => 'Person', 'provider' => 'App', 'action' => 'What happened'], $links, $note, $metrics),
+            default => $this->platformPage($title, 'Instagram and Threads connections, publishing and recent API problems across all businesses.',
+                DB::table('social_publish_attempts')->join('social_post_destinations', 'social_post_destinations.id', '=', 'social_publish_attempts.destination_id')
+                    ->leftJoin('businesses', 'businesses.id', '=', 'social_post_destinations.business_id')->whereIn('social_publish_attempts.outcome', ['failed', 'uncertain'])
+                    ->orderByDesc('social_publish_attempts.id')->select('social_publish_attempts.id', 'social_publish_attempts.created_at', 'businesses.name as business_name',
+                        'social_post_destinations.provider', 'social_post_destinations.format', 'social_publish_attempts.outcome', 'social_publish_attempts.http_status',
+                        'social_publish_attempts.error_code', 'social_publish_attempts.message')->paginate(25)
+                    ->through(fn ($row) => $this->labels($this->dates($row, ['created_at']), ['provider', 'format', 'outcome'])),
+                ['created_at' => 'Time', 'business_name' => 'Business', 'provider' => 'App', 'format' => 'Format', 'outcome' => 'Result', 'http_status' => 'HTTP', 'error_code' => 'Code', 'message' => 'Message'],
+                $links, $note, $metrics),
+        };
+    }
+
+    private function socialQueueSize(): int|string
+    {
+        try {
+            return \Illuminate\Support\Facades\Queue::size('social');
+        } catch (\Throwable) {
+            return 'Unknown';
+        }
+    }
+
     /** The LinkedIn scheduler state in words, with the last error for platform staff only. */
     private function linkedInScheduler(): string
     {

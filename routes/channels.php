@@ -47,3 +47,25 @@ Broadcast::channel('whatsapp.conversation.{publicId}', function ($user, string $
         $user->id, $chat->business_id, $membership->role_id, $chat->branch_id
     ), 'whatsapp.view');
 });
+
+// Instagram inbox updates for one business (new message, comment or status). Members with social.inbox only.
+Broadcast::channel('social.business.{publicId}', function ($user, string $publicId) {
+    $businessId = DB::table('businesses')->where('public_id', $publicId)->whereNull('deleted_at')->value('id');
+    if (! $businessId) {
+        return false;
+    }
+    if (request()->hasSession() && ($active = request()->session()->get('active_business_id')) && (int) $active !== (int) $businessId) {
+        return false;
+    }
+    if ($user->platform_role === 'super_admin') {
+        return true;
+    }
+    $membership = BusinessUser::where('business_id', $businessId)->where('user_id', $user->id)->where('employment_status', 'active')->first();
+    if (! $membership) {
+        return false;
+    }
+    $rbac = app(RbacService::class);
+
+    return $rbac->isBusinessAdmin($user->id, (int) $businessId)
+        || $rbac->allows($rbac->effectivePermissions($user->id, (int) $businessId, $membership->role_id), 'social.inbox');
+});

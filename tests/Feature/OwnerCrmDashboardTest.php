@@ -153,6 +153,37 @@ class OwnerCrmDashboardTest extends TestCase
         $this->assertSame(['whatsapp' => 1, 'instagram' => 1, 'meta' => 0], array_column($metrics['conversations']['channels'], 'total', 'key'));
     }
 
+    public function test_instagram_direct_chats_join_the_inbox_as_their_own_channel(): void
+    {
+        $whatsapp = $this->conversation($this->lead(), 'Rahul Sharma');
+        $this->message($whatsapp, 'inbound', now()->subMinutes(20));
+        $connection = DB::table('social_connections')->insertGetId(['public_id' => (string) Str::ulid(), 'business_id' => $this->business, 'user_id' => $this->owner->id, 'provider' => 'instagram',
+            'provider_user_id' => '1784', 'username' => 'shop', 'access_token' => '', 'status' => 'connected', 'created_at' => now(), 'updated_at' => now()]);
+        $chat = DB::table('social_conversations')->insertGetId(['public_id' => $publicId = (string) Str::ulid(), 'business_id' => $this->business, 'connection_id' => $connection,
+            'provider' => 'instagram', 'channel' => 'instagram_dm', 'participant_id' => '555', 'participant_username' => 'priya.n', 'participant_name' => 'Priya Nair', 'handling_mode' => 'ai',
+            'ai_enabled' => true, 'status' => 'open', 'unread_count' => 2, 'last_message_at' => now()->subMinutes(5), 'last_inbound_at' => now()->subMinutes(5), 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('social_messages')->insert(['public_id' => (string) Str::ulid(), 'business_id' => $this->business, 'conversation_id' => $chat, 'provider_message_id' => 'm1', 'direction' => 'inbound', 'sender_type' => 'customer',
+            'message_type' => 'text', 'text' => 'Is the blue kurta in stock?', 'status' => 'received', 'sent_at' => now()->subMinutes(5), 'created_at' => now()->subMinutes(5), 'updated_at' => now()]);
+
+        $inbox = $this->web()->getJson('/admin/whatsapp/conversations')->assertOk()->json();
+        $this->assertSame(['all' => 2, 'whatsapp' => 1, 'instagram' => 1, 'meta' => 0], array_column($inbox['filters'], 'total', 'key'));
+        $this->assertSame([['Priya Nair', 'instagram', 'Is the blue kurta in stock?', 2], ['Rahul Sharma', 'whatsapp', 'Hello', 1]],
+            array_map(fn ($c) => [$c['name'], $c['channel'], $c['topic'], $c['unread']], $inbox['conversations']));
+        $this->assertSame(['Priya Nair'], array_column($this->web()->getJson('/admin/whatsapp/conversations?channel=instagram')->json('conversations'), 'name'));
+        $this->web()->getJson($inbox['conversations'][0]['messages_url'].'?latest=1')->assertOk()->assertJsonPath('messages.0.text_body', 'Is the blue kurta in stock?')->assertJsonPath('unread_count', 0);
+        $this->assertSame(2, $this->web()->getJson(self::METRICS)->json('conversations.total'));
+
+        // Support staff have no social inbox permission: they see WhatsApp chats only.
+        $support = $this->user('Support Employee');
+        DB::table('business_user')->insert(['business_id' => $this->business, 'user_id' => $support->id, 'role_id' => DB::table('roles')->where('code', 'support_employee')->value('id'),
+            'employment_status' => 'active', 'joined_at' => now(), 'is_primary' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $session = ['active_business_id' => $this->business];
+        $this->assertSame(['whatsapp'], array_values(array_unique(array_column($this->actingAs($support)->withSession($session)->getJson('/admin/whatsapp/conversations')->assertOk()->json('conversations'), 'channel'))));
+        $this->actingAs($support)->withSession($session)->getJson('/admin/social/conversations/'.$publicId.'/messages')->assertForbidden();
+        // Sales staff answer Instagram chats too.
+        $this->assertContains('instagram', array_column($this->actingAs($this->employee())->withSession($session + ['active_branch_id' => $this->pune])->getJson('/admin/whatsapp/conversations')->json('conversations'), 'channel'));
+    }
+
     public function test_an_empty_business_has_no_invented_numbers(): void
     {
         $metrics = $this->web()->getJson(self::METRICS)->assertOk()->json();
@@ -176,7 +207,10 @@ class OwnerCrmDashboardTest extends TestCase
 
         $inbox = $this->web()->getJson('/admin/whatsapp/conversations')->assertOk()->json();
 
-        $this->assertSame(['all' => 3, 'whatsapp' => 1, 'instagram' => 1, 'meta' => 1], array_column($inbox['filters'], 'total', 'key'));
+        // WhatsApp and Instagram are channels: all three chats run on WhatsApp. "Meta ads" is where a customer came from.
+        $this->assertSame(['all' => 3, 'whatsapp' => 3, 'instagram' => 0, 'meta' => 1], array_column($inbox['filters'], 'total', 'key'));
+        $this->assertSame(['Priya Nair' => 'instagram', 'Amit Verma' => 'meta', 'Rahul Sharma' => 'whatsapp'], array_column($inbox['conversations'], 'origin', 'name'));
+        $this->assertSame(['whatsapp'], array_values(array_unique(array_column($inbox['conversations'], 'channel'))));
         $this->assertSame(['Priya Nair' => 'follow_up', 'Amit Verma' => 'qualified', 'Rahul Sharma' => 'replied'], array_column($inbox['conversations'], 'status', 'name'));
         $this->assertSame(['PN', 'Appointment request', 1], [$inbox['conversations'][0]['initials'], $inbox['conversations'][0]['topic'], $inbox['conversations'][0]['unread']]);
         $this->assertSame(['Amit Verma'], array_column($this->web()->getJson('/admin/whatsapp/conversations?channel=meta')->json('conversations'), 'name'));

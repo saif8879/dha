@@ -15,6 +15,7 @@ import '../../features/whatsapp/presentation/screens/dynamic_ai_reply_settings_s
 import '../../features/whatsapp/presentation/screens/msgking_workspace_screen.dart';
 import '../../features/voice/presentation/voice_calling_screen.dart';
 import '../../features/linkedin/presentation/linkedin_screen.dart';
+import '../../features/social/presentation/social_screen.dart';
 import '../../features/auth/presentation/screens/verify_otp_screen.dart';
 import '../../features/auth/presentation/screens/onboarding_screens.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
@@ -377,6 +378,21 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const LinkedInScreen(),
       ),
       GoRoute(
+        path: '/instagram',
+        builder: (context, state) => SocialScreen(
+            provider: 'instagram', initialTab: state.uri.queryParameters['tab']),
+      ),
+      GoRoute(
+        path: '/threads',
+        builder: (context, state) => SocialScreen(
+            provider: 'threads', initialTab: state.uri.queryParameters['tab']),
+      ),
+      GoRoute(
+        path: '/social',
+        builder: (context, state) =>
+            SocialScreen(initialTab: state.uri.queryParameters['tab']),
+      ),
+      GoRoute(
         path: '/whatsapp/inbox',
         builder: (context, state) => const ScopedUnifiedInboxScreen(),
       ),
@@ -488,7 +504,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/ai-studio/social-connect',
-        builder: (context, state) => const ConnectSocialAccountsScreen(),
+        builder: (context, state) => const SocialScreen(initialTab: 'accounts'),
       ),
       GoRoute(
         path: '/marketing/create-ad',

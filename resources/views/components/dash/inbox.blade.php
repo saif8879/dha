@@ -7,7 +7,7 @@
         <a href="{{ route('admin.whatsapp.whatsapp-inbox') }}" class="dash-inbox-open" title="Open conversation inbox"><x-lucide name="maximize-2" size="16" /><span class="visually-hidden">Open conversation inbox</span></a>
     </header>
     <div class="dash-inbox-filters" role="group" aria-label="Filter conversations" data-filters>
-        @foreach (['all' => 'All', 'whatsapp' => 'WhatsApp', 'instagram' => 'Instagram', 'meta' => 'Meta'] as $key => $label)
+        @foreach (['all' => 'All', 'whatsapp' => 'WhatsApp', 'instagram' => 'Instagram', 'meta' => 'Meta ads'] as $key => $label)
             <button type="button" data-channel="{{ $key }}" aria-pressed="{{ $key === 'all' ? 'true' : 'false' }}">{{ $label }}</button>
         @endforeach
     </div>

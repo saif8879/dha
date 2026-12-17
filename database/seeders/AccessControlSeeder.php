@@ -47,10 +47,10 @@ class AccessControlSeeder extends Seeder
             ],
             'sales_manager' => [
                 'dashboard.view', 'analytics.view', 'reports.view',
-                'leads.view', 'customers.view', 'employees.view', 'whatsapp.view', 'linkedin.view',
+                'leads.view', 'customers.view', 'employees.view', 'whatsapp.view', 'linkedin.view', 'social.view', 'social.inbox',
             ],
             'sales_employee' => [
-                'dashboard.view', 'leads.view', 'customers.view', 'whatsapp.view',
+                'dashboard.view', 'leads.view', 'customers.view', 'whatsapp.view', 'social.view', 'social.inbox',
             ],
             'support_employee' => [
                 'dashboard.view', 'leads.view', 'customers.view', 'whatsapp.view',
@@ -59,10 +59,11 @@ class AccessControlSeeder extends Seeder
                 'dashboard.view', 'analytics.view', 'reports.view', 'leads.view',
                 'customers.view', 'meta.view', 'images.view', 'videos.view', 'content.view',
                 'linkedin.view', 'linkedin.create', 'linkedin.update',
+                'social.view', 'social.create', 'social.update', 'social.inbox',
             ],
             'viewer' => [
                 'dashboard.view', 'analytics.view', 'reports.view',
-                'leads.view', 'customers.view', 'linkedin.view',
+                'leads.view', 'customers.view', 'linkedin.view', 'social.view',
             ],
         ];
 

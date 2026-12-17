@@ -149,9 +149,15 @@ class AccountErasureTest extends TestCase
             'whatsapp_contacts', 'whatsapp_conversations', 'whatsapp_messages', 'knowledge_sources', 'ai_generations',
             'generated_assets', 'content_projects', 'social_accounts', 'integration_connections', 'youtube_connections',
             'employee_invitations', 'employee_profiles', 'branches', 'business_user', 'business_settings',
+            'social_connections', 'social_posts', 'social_post_destinations', 'social_media', 'social_conversations', 'social_messages',
+            'social_comments', 'social_automation_rules', 'social_settings', 'social_analytics_snapshots', 'social_audit_logs',
         ] as $table) {
             $this->assertSame(0, DB::table($table)->where('business_id', $target['id'])->count(), "$table must be empty for the deleted business");
         }
+        $this->assertSame(0, DB::table('social_publish_attempts')->count() - DB::table('social_publish_attempts')->whereIn('destination_id', DB::table('social_post_destinations')->pluck('id'))->count());
+        $this->assertSame(1, DB::table('social_conversation_notes')->count(), 'only the other business keeps its chat note');
+        $this->assertSame(0, DB::table('social_webhook_events')->where('account_id', $target['igAccount'])->count());
+        $this->assertSame(1, DB::table('social_webhook_events')->where('account_id', $control['igAccount'])->count());
         $this->assertSame(0, DB::table('lead_pipeline_stages')->where('pipeline_id', $target['pipeline'])->count());
         $this->assertSame(0, DB::table('content_prompts')->where('content_project_id', $target['project'])->count());
         $this->assertSame(0, DB::table('branch_user')->where('branch_id', $target['branch'])->count());
@@ -582,6 +588,23 @@ class AccountErasureTest extends TestCase
         DB::table('integration_connections')->insert($scoped + ['public_id' => (string) Str::ulid(), 'provider' => 'sheets', 'connection_name' => 'Sheets', 'credentials_encrypted' => encrypt('creds'), 'status' => 'connected', 'connected_by' => $owner->id]);
         DB::table('youtube_connections')->insert($scoped + ['user_id' => $owner->id, 'channel_id' => 'UC'.$id, 'channel_title' => $name.' Channel', 'access_token' => Crypt::encryptString('google-access'), 'refresh_token' => Crypt::encryptString('google-refresh-'.$id), 'status' => 'connected']);
 
+        // Instagram and Threads
+        $igAccount = 'ig-'.$id;
+        $igConnection = (int) DB::table('social_connections')->insertGetId($scoped + ['public_id' => (string) Str::ulid(), 'user_id' => $owner->id, 'provider' => 'instagram', 'provider_user_id' => $igAccount, 'alt_user_id' => 'igalt-'.$id, 'username' => Str::slug($name), 'access_token' => Crypt::encryptString('ig-token-'.$id), 'status' => 'connected']);
+        $socialPost = (int) DB::table('social_posts')->insertGetId($scoped + ['public_id' => (string) Str::ulid(), 'created_by' => $owner->id, 'caption' => 'New stock at '.$name, 'status' => 'published']);
+        $destination = (int) DB::table('social_post_destinations')->insertGetId($scoped + ['public_id' => (string) Str::ulid(), 'post_id' => $socialPost, 'connection_id' => $igConnection, 'provider' => 'instagram', 'format' => 'image', 'status' => 'published', 'provider_post_id' => 'm-'.$id]);
+        DB::table('social_publish_attempts')->insert(['destination_id' => $destination, 'attempt' => 1, 'stage' => 'publish', 'outcome' => 'published', 'created_at' => $now]);
+        DB::table('social_media')->insert($scoped + ['public_id' => (string) Str::ulid(), 'post_id' => $socialPost, 'uploaded_by' => $owner->id, 'kind' => 'image', 'disk' => 'local', 'path' => "social/$id/post/photo.jpg", 'mime' => 'image/jpeg', 'size_bytes' => 7]);
+        $socialChat = (int) DB::table('social_conversations')->insertGetId($scoped + ['public_id' => (string) Str::ulid(), 'connection_id' => $igConnection, 'provider' => 'instagram', 'channel' => 'instagram_dm', 'participant_id' => 'igsid-'.$id, 'participant_username' => 'lalit.k', 'participant_name' => 'Lalit Kulkarni', 'lead_id' => $lead, 'assigned_to' => $staff?->id]);
+        DB::table('social_messages')->insert($scoped + ['public_id' => (string) Str::ulid(), 'conversation_id' => $socialChat, 'direction' => 'inbound', 'sender_type' => 'customer', 'text' => 'Hi, price please']);
+        DB::table('social_conversation_notes')->insert($stamp + ['conversation_id' => $socialChat, 'user_id' => $owner->id, 'body' => 'Call Lalit back']);
+        DB::table('social_comments')->insert($scoped + ['public_id' => (string) Str::ulid(), 'connection_id' => $igConnection, 'provider' => 'instagram', 'provider_comment_id' => 'c-'.$id, 'author_username' => 'lalit.k', 'text' => 'PRICE', 'assigned_to' => $staff?->id]);
+        DB::table('social_automation_rules')->insert($scoped + ['public_id' => (string) Str::ulid(), 'created_by' => $owner->id, 'provider' => 'instagram', 'trigger' => 'comment_keyword', 'action' => 'comment_reply', 'keywords' => json_encode(['price'])]);
+        DB::table('social_settings')->insert($scoped + ['provider' => 'instagram', 'settings' => json_encode(['auto_reply' => true])]);
+        DB::table('social_analytics_snapshots')->insert(['business_id' => $id, 'connection_id' => $igConnection, 'provider' => 'instagram', 'scope' => 'account', 'captured_on' => $now->toDateString(), 'metrics' => json_encode(['reach' => 10]), 'captured_at' => $now]);
+        DB::table('social_audit_logs')->insert(['business_id' => $id, 'user_id' => $owner->id, 'provider' => 'instagram', 'action' => 'connected', 'created_at' => $now]);
+        DB::table('social_webhook_events')->insert(['provider' => 'instagram', 'event_key' => hash('sha256', 'ig-event-'.$id), 'account_id' => $igAccount, 'field' => 'messages', 'payload' => json_encode(['text' => 'Hi, price please']), 'status' => 'processed', 'received_at' => $now]);
+
         // AI and content
         $model = DB::table('ai_models')->first();
         $generation = (int) DB::table('ai_generations')->insertGetId($scoped + ['public_id' => (string) Str::ulid(), 'user_id' => $owner->id, 'conversation_id' => $conversation, 'lead_id' => $lead, 'provider_id' => $model->provider_id, 'model_id' => $model->id, 'generation_type' => 'image', 'currency' => 'INR', 'status' => 'completed']);
@@ -614,13 +637,14 @@ class AccountErasureTest extends TestCase
             ['local', "knowledge/$publicId/prices.pdf"],
             ['local', 'whatsapp-media/'.DB::table('whatsapp_accounts')->where('id', $account)->value('public_id').'/in-'.$id.'.jpg'],
             ['local', "original-videos/$publicId/video.mp4"],
+            ['local', "social/$id/post/photo.jpg"],
             ['local', "invoices/INV-$id.pdf"],
         ];
         foreach ($files as [$disk, $path]) {
             Storage::disk($disk)->put($path, 'content');
         }
 
-        return compact('id', 'instance', 'pipeline', 'stage', 'lead', 'customer', 'branch', 'project', 'files') + ['public_id' => $publicId, 'whatsapp_account' => $account];
+        return compact('id', 'instance', 'pipeline', 'stage', 'lead', 'customer', 'branch', 'project', 'files', 'igAccount') + ['public_id' => $publicId, 'whatsapp_account' => $account];
     }
 
     /** Cleanup work still to do (the saved WhatsApp instance names for later sweeps are not work). */
@@ -638,6 +662,7 @@ class AccountErasureTest extends TestCase
             'whatsapp_contacts', 'whatsapp_conversations', 'whatsapp_messages', 'social_accounts', 'integration_connections',
             'youtube_connections', 'ai_generations', 'generated_assets', 'content_projects', 'knowledge_sources', 'branches',
             'business_user', 'employee_invitations', 'orders', 'payments', 'invoices', 'credit_transactions', 'subscriptions', 'audit_logs',
+            'social_connections', 'social_posts', 'social_conversations', 'social_messages', 'social_comments', 'social_audit_logs',
         ] as $table) {
             $counts[$table] = DB::table($table)->where('business_id', $businessId)->count();
         }

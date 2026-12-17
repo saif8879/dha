@@ -1892,6 +1892,494 @@
         "methods": [
             "POST"
         ],
+        "uri": "api/v1/businesses/{business}/social/accounts/{connection}/check",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialController@check"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/accounts/{connection}/disconnect",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialController@disconnect"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social/accounts/{connection}/media/{media}/comments",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialController@mediaComments"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social/accounts/{connection}/posts",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialController@remotePosts"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social/accounts",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialController@accounts"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/ai/captions",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@captions"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social/analytics/export",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialController@export"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/analytics/sync",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialController@syncAnalytics"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social/analytics",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialController@analytics"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social/calendar",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@calendar"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/comments/{comment}/hide",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@hideComment"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/comments/{comment}/lead",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@commentLead"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/comments/{comment}/private-reply",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@privateReply"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/comments/{comment}/reply",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@replyComment"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/comments/{comment}/suggest",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@suggestComment"
+    },
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/businesses/{business}/social/comments/{comment}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@deleteComment"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/social/comments/{comment}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@updateComment"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social/comments",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@comments"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/connect/{provider}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialController@connect"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/conversations/{conversation}/follow-up",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@followUp"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social/conversations/{conversation}/messages",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@messages"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/conversations/{conversation}/messages",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@send"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/conversations/{conversation}/notes",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@note"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/conversations/{conversation}/read",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@read"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/conversations/{conversation}/release",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@release"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/conversations/{conversation}/suggest",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@suggest"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/conversations/{conversation}/summarize",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@summarize"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/conversations/{conversation}/takeover",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@takeover"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social/conversations/{conversation}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@conversation"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/social/conversations/{conversation}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@updateConversation"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social/conversations",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@conversations"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/destinations/{destination}/resolve",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@resolve"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social/lead-forms/discover",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialLeadFormController@discover"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/lead-forms/retry",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialLeadFormController@retry"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/lead-forms/subscribe",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialLeadFormController@subscribe"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social/lead-forms",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialLeadFormController@index"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/social/lead-forms",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialLeadFormController@save"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/posts/bulk-schedule",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@bulkSchedule"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/posts/{post}/cancel",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@cancel"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/posts/{post}/duplicate",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@duplicate"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social/posts/{post}/media/{media}/file",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@mediaFile"
+    },
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/businesses/{business}/social/posts/{post}/media/{media}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@removeMedia"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/posts/{post}/media",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@addMedia"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/posts/{post}/publish",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@publish"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/posts/{post}/retry",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@retry"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/posts/{post}/schedule",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@schedule"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/posts/{post}/unschedule",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@unschedule"
+    },
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/businesses/{business}/social/posts/{post}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@destroy"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social/posts/{post}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@show"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/social/posts/{post}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@update"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social/posts",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@index"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/posts",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@store"
+    },
+    {
+        "methods": [
+            "DELETE"
+        ],
+        "uri": "api/v1/businesses/{business}/social/rules/{rule}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@deleteRule"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/social/rules/{rule}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@saveRule"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social/rules",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@rules"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/rules",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@saveRule"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social/settings/{provider}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialController@settings"
+    },
+    {
+        "methods": [
+            "PUT"
+        ],
+        "uri": "api/v1/businesses/{business}/social/settings/{provider}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialController@saveSettings"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social/team",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialInboxController@team"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/threads/sync",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialController@syncThreads"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/social",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialController@overview"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
         "uri": "api/v1/businesses/{business}/subscription/cancel",
         "name": "api.v1.187",
         "action": "App\\Http\\Controllers\\Api\\V1\\BillingController@createBusinessesSubscriptionCancel"
@@ -2460,6 +2948,14 @@
         "methods": [
             "GET"
         ],
+        "uri": "api/v1/instagram/callback",
+        "name": "api.instagram.callback",
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialController@callback"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
         "uri": "api/v1/linkedin/callback",
         "name": "api.linkedin.callback",
         "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInController@callback"
@@ -2692,6 +3188,22 @@
         "methods": [
             "GET"
         ],
+        "uri": "api/v1/social/deletion/{code}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialWebhookController@deletionStatus"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/social/media/{media}",
+        "name": "social.media.public",
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialWebhookController@media"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
         "uri": "api/v1/support-tickets/{ticket}/attachments/{attachment}",
         "name": "api.v1.support.attachment",
         "action": "App\\Http\\Controllers\\Api\\V1\\SupportController@downloadSupportAttachment"
@@ -2735,6 +3247,22 @@
         "uri": "api/v1/support/content",
         "name": "api.v1.199",
         "action": "App\\Http\\Controllers\\Api\\V1\\NotificationController@getSupportContent"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/threads/callback",
+        "name": "api.threads.callback",
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialController@callback"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/webhooks/meta/lead-ads",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\MarketingController@verifyWebhooksMetaLeadAds"
     },
     {
         "methods": [
@@ -2797,8 +3325,40 @@
         "methods": [
             "GET"
         ],
+        "uri": "api/v1/webhooks/{provider}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialWebhookController@verify"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/webhooks/{provider}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialWebhookController@receive"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
         "uri": "api/v1/youtube/callback",
         "name": null,
         "action": "App\\Http\\Controllers\\Api\\V1\\YouTubeController@callback"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/{provider}/data-deletion",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialWebhookController@dataDeletion"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/{provider}/deauthorize",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialWebhookController@deauthorize"
     }
 ]

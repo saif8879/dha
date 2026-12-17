@@ -53,6 +53,9 @@ return [
         'graph_version' => env('META_GRAPH_VERSION', 'v23.0'),
         'redirect_uri' => env('META_REDIRECT_URI') ?: env('FACEBOOK_LEAD_ADS_REDIRECT_URI') ?: rtrim(env('APP_URL', ''), '/').'/api/v1/oauth/meta/callback',
         'webhook_secret' => env('META_WEBHOOK_SECRET'),
+        // Lead Ads webhook: the verify token typed in the Meta app's Webhooks page, and the extra Page permissions for lead forms.
+        'webhook_verify_token' => env('META_WEBHOOK_VERIFY_TOKEN'),
+        'lead_ads_enabled' => (bool) env('META_LEAD_ADS_ENABLED', false),
     ],
     'payment' => ['enabled' => (bool) env('PAYMENT_PROVIDER_KEY'), 'key' => env('PAYMENT_PROVIDER_KEY'), 'secret' => env('PAYMENT_PROVIDER_SECRET'), 'webhook_secret' => env('PAYMENT_WEBHOOK_SECRET')],
     'payment_gateway' => env('PAYMENT_GATEWAY', 'auto'),

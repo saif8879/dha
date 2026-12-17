@@ -30,6 +30,11 @@
 @if($menuAllows('videos.create'))
 <x-workspace.nav-item :href="route('admin.youtube.index')" icon="youtube" :active="request()->routeIs('admin.youtube.*')">YouTube Publishing</x-workspace.nav-item>
 @endif
+@if($menuAllows('social.view'))
+<x-workspace.nav-item :href="route('admin.social')" icon="share-2" :active="request()->routeIs('admin.social')">Social Media</x-workspace.nav-item>
+<x-workspace.nav-item :badge="\App\Services\Social\SocialOAuthService::configured('instagram') ? null : 'Setup required'" :href="route('admin.instagram')" icon="instagram" :active="request()->routeIs('admin.instagram')">Instagram</x-workspace.nav-item>
+<x-workspace.nav-item :badge="\App\Services\Social\SocialOAuthService::configured('threads') ? null : 'Setup required'" :href="route('admin.threads')" icon="threads" :active="request()->routeIs('admin.threads')">Threads</x-workspace.nav-item>
+@endif
 @if($menuAllows('linkedin.view'))
 <x-workspace.nav-item :badge="\App\Services\LinkedIn\LinkedInOAuthService::configured() ? null : 'Setup required'" :href="route('admin.linkedin')" icon="linkedin" :active="request()->routeIs('admin.linkedin')">LinkedIn Automation</x-workspace.nav-item>
 @endif

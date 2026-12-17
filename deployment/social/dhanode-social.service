@@ -1,0 +1,20 @@
+[Unit]
+Description=Dhanode Instagram and Threads worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+# The live release folder. Check it on the server: the other units in deployment/ still say /var/www/dhanode.com.
+WorkingDirectory=/var/www/dhanode_new
+ExecStart=/usr/bin/php artisan queue:work --queue=social --sleep=1 --timeout=600 --memory=512 --max-time=3600 --no-interaction
+Restart=always
+RestartSec=3
+TimeoutStopSec=660
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

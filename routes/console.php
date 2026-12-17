@@ -112,3 +112,27 @@ Schedule::command('queue:work --queue=youtube --sleep=1 --stop-when-empty-for=22
     ->withoutOverlapping(20)
     ->runInBackground();
 Schedule::command('youtube:recover-uploads')->everyFiveMinutes()->withoutOverlapping(10);
+
+// Instagram and Threads: due posts every minute, token refresh hourly, Threads replies every 15 minutes, metrics every 6 hours.
+// Their jobs (publishing, webhook items, automatic replies) use the "social" queue; without a dedicated worker
+// the scheduler starts a short worker while that queue has work, as for LinkedIn and YouTube.
+Schedule::command('social:dispatch')->everyMinute()->withoutOverlapping(10)
+    ->when(fn (): bool => (bool) config('instagram.enabled') || (bool) config('threads.enabled'));
+Schedule::command('social:maintain')->hourly()->withoutOverlapping(30)
+    ->when(fn (): bool => (bool) config('instagram.enabled') || (bool) config('threads.enabled'));
+Schedule::command('social:sync')->everyFifteenMinutes()->withoutOverlapping(15)->when(fn (): bool => (bool) config('threads.enabled'));
+// Follower counts once a day for every connected account (Instagram reads them from the profile, without insights).
+Schedule::command('social:sync --followers')->dailyAt('05:30')->withoutOverlapping(60)
+    ->when(fn (): bool => (bool) config('instagram.enabled') || (bool) config('threads.enabled'));
+Schedule::command('social:sync --analytics')->everySixHours()->withoutOverlapping(60)
+    ->when(fn (): bool => (bool) config('instagram.insights_enabled') || (bool) config('threads.insights_enabled'));
+Schedule::command('queue:work --queue=social --sleep=1 --stop-when-empty-for=22 --max-time=55 --timeout=600 --memory=512')
+    ->name('work-social-queue')
+    ->everyMinute()
+    ->when(function (): bool {
+        $driver = config('queue.connections.'.config('queue.default').'.driver');
+
+        return in_array($driver, ['database', 'redis'], true) && Queue::size('social') > 0;
+    })
+    ->withoutOverlapping(20)
+    ->runInBackground();
