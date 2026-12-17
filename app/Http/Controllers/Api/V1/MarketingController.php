@@ -30,7 +30,7 @@ class MarketingController extends Controller
             'redirect_uri' => $redirectUri, 'expires_at' => now()->addMinutes(15),
             'created_at' => now(), 'updated_at' => now(),
         ]);
-        $scopes = ['ads_management', 'ads_read', 'business_management', 'pages_show_list', 'pages_read_engagement'];
+        $scopes = \App\Services\Meta\MetaMarketingService::scopes();
         $url = 'https://www.facebook.com/'.config('services.meta.graph_version').'/dialog/oauth?'.http_build_query([
             'client_id' => config('services.meta.app_id'), 'redirect_uri' => $redirectUri,
             'state' => $state, 'scope' => implode(',', $scopes), 'response_type' => 'code',
@@ -244,10 +244,12 @@ class MarketingController extends Controller
         abort_if($code === '' || $plainState === '', 422, 'Missing Meta authorization code or state.');
         $state = DB::table('social_oauth_states')->where('state', hash('sha256', $plainState))->whereNull('consumed_at')->first();
         abort_unless($state && now()->lessThan($state->expires_at), 422, 'This Meta connection request expired. Start again.');
-        $short = Http::get($this->graphUrl('/oauth/access_token'), [
+        // Connections started on the web use PKCE: Meta refuses the code without the matching verifier.
+        $verifier = ! empty($state->code_verifier_encrypted) ? Crypt::decryptString($state->code_verifier_encrypted) : null;
+        $short = Http::get($this->graphUrl('/oauth/access_token'), array_filter([
             'client_id' => config('services.meta.app_id'), 'client_secret' => config('services.meta.app_secret'),
-            'redirect_uri' => $state->redirect_uri, 'code' => $code,
-        ]);
+            'redirect_uri' => $state->redirect_uri, 'code' => $code, 'code_verifier' => $verifier,
+        ]));
         abort_if($short->failed(), 422, 'Meta token exchange failed: '.$short->json('error.message', 'Unknown error'));
         $long = Http::get($this->graphUrl('/oauth/access_token'), [
             'grant_type' => 'fb_exchange_token', 'client_id' => config('services.meta.app_id'),
@@ -348,6 +350,14 @@ class MarketingController extends Controller
     public function getBusinessesMetaLeads2(Request $request): Response
     {
         return $this->endpoints->execute($request, 173);
+    }
+
+    /** Meta checks the Lead Ads webhook URL with a GET request before sending leads. */
+    public function verifyWebhooksMetaLeadAds(Request $request)
+    {
+        $challenge = $this->metaLeads->challenge($request);
+
+        return $challenge === null ? response('Forbidden', 403) : response($challenge, 200)->header('Content-Type', 'text/plain');
     }
 
     public function createWebhooksMetaLeadAds(Request $request): Response

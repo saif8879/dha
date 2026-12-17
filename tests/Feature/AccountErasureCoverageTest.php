@@ -161,6 +161,12 @@ class AccountErasureCoverageTest extends TestCase
 
             return DB::table($table)->insertGetId(['provider' => 'evolution', 'event_id' => Str::random(20), 'event_type' => 'messages.upsert', 'signature_valid' => true, 'payload' => json_encode(['instance' => $instance, 'data' => ['text' => 'hello']]), 'processing_status' => 'processed', 'attempts' => 1, 'created_at' => now(), 'updated_at' => now()]);
         }
+        if ($table === 'social_webhook_events') {
+            $connection = DB::table('social_connections')->where('id', $this->created['social_connections'] ?? 0)->first(['provider', 'provider_user_id']);
+            throw_unless($connection, \RuntimeException::class, 'needs social_connections first');
+
+            return DB::table($table)->insertGetId(['provider' => $connection->provider, 'event_key' => hash('sha256', Str::random(20)), 'account_id' => $connection->provider_user_id, 'field' => 'messages', 'payload' => json_encode(['text' => 'hello']), 'status' => 'processed', 'received_at' => now()]);
+        }
         if ($table === 'notifications') {
             $id = (string) Str::uuid();
             DB::table($table)->insert(['id' => $id, 'type' => 'lead', 'notifiable_type' => User::class, 'notifiable_id' => '999999', 'data' => json_encode(['business_id' => DB::table('businesses')->where('id', $businessId)->value('public_id')]), 'created_at' => now(), 'updated_at' => now()]);

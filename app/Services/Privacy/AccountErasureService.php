@@ -44,7 +44,7 @@ class AccountErasureService
 
     /** The only step names ErasureMap may refer to ("before" and "handler"). */
     private const STEPS = [
-        'queueOutboundMediaFolders', 'queueWhatsappLogout', 'queueGoogleRevoke', 'whatsappWebhookEvents', 'businessNotifications',
+        'queueOutboundMediaFolders', 'queueWhatsappLogout', 'queueGoogleRevoke', 'whatsappWebhookEvents', 'socialWebhookEvents', 'businessNotifications',
     ];
 
     /** Cleanup to-do lines collected while the transaction runs. */
@@ -587,6 +587,30 @@ class AccountErasureService
         });
 
         return $execute ? $this->deleteById($query, 'whatsapp_webhook_events') : $query->count();
+    }
+
+    /** Instagram and Threads events name the account (Instagram or Threads id), not the business. */
+    private function socialWebhookEvents(Collection $businesses, bool $execute): int
+    {
+        $ids = [];
+        foreach (DB::table('social_connections')->whereIn('business_id', $businesses->pluck('id')->all())
+            ->get(['provider', 'provider_user_id', 'alt_user_id']) as $connection) {
+            foreach ([$connection->provider_user_id, $connection->alt_user_id] as $id) {
+                if (filled($id)) {
+                    $ids[$connection->provider][] = (string) $id;
+                }
+            }
+        }
+        if (! $ids) {
+            return 0;
+        }
+        $query = DB::table('social_webhook_events')->where(function ($where) use ($ids) {
+            foreach ($ids as $provider => $accountIds) {
+                $where->orWhere(fn ($one) => $one->where('provider', $provider)->whereIn('account_id', array_values(array_unique($accountIds))));
+            }
+        });
+
+        return $execute ? $this->deleteById($query, 'social_webhook_events') : $query->count();
     }
 
     /** Notifications carry the business public id inside their JSON data, for any staff member. */

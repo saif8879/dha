@@ -19,7 +19,7 @@ class AccountErasureMapTest extends TestCase
     private const ACTIONS = [ErasureMap::DELETE, ErasureMap::ANONYMIZE, ErasureMap::KEEP, ErasureMap::NULLIFY];
 
     /** Columns that look like a user link by name but are not one. */
-    private const NOT_USER_COLUMNS = ['branch_user.business_user_id'];
+    private const NOT_USER_COLUMNS = ['branch_user.business_user_id', 'social_connections.provider_user_id', 'social_connections.alt_user_id'];
 
     public function test_every_table_with_a_business_id_is_in_the_map(): void
     {

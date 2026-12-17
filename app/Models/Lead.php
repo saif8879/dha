@@ -61,6 +61,8 @@ class Lead extends Model
         'lost_at',
         'lost_reason_id',
         'metadata',
+        'instagram_username',
+        'threads_username',
     ];
 
     protected function casts(): array

@@ -44,7 +44,7 @@ window.connectWhatsAppInbox = function ({ key, endpoint, port, channel, csrf, re
                     if (frame.event === 'pusher_internal:subscription_succeeded') {
                         attempts = 0;
                         refresh();
-                    } else if (frame.event === 'whatsapp.message.created') {
+                    } else if (frame.event === 'whatsapp.message.created' || frame.event === 'social.inbox.updated') {
                         refresh();
                     } else if (frame.event === 'whatsapp.message.updated') {
                         updateStatus(payload.message);

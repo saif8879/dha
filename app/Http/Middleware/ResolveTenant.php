@@ -209,6 +209,11 @@ class ResolveTenant
         if ($resource === 'ai' && ($segments[$businessPosition + 3] ?? null) === 'auto-reply') {
             return 'ai_training.'.($isRead ? 'view' : 'update');
         }
+        if ($resource === 'social') {
+            // Instagram and Threads: reading needs social.view; every change is checked per action by the Social controllers
+            // (publishing, inbox replies and account management need different permissions).
+            return $isRead ? 'social.view' : null;
+        }
         $module = self::MODULES[$resource] ?? null;
         if (! $module) {
             // Unknown sub-resource: reads stay open, changes need full business admin rights.

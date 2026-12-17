@@ -366,6 +366,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('dashboard/analytics-drill-down', [DashboardController::class, 'showAnalyticsDrilldown'])->name('dashboard.analytics-drill-down');
         Route::view('voice-calling', 'admin.voice-calling')->middleware('web.permission:voice.view')->name('voice-calling');
         Route::view('linkedin', 'admin.linkedin')->middleware('web.permission:linkedin.view')->name('linkedin');
+        // Instagram, Threads and the shared social Content Studio (screens call /api/v1/businesses/{id}/social).
+        Route::view('social', 'admin.social')->middleware('web.permission:social.view')->name('social');
+        Route::view('instagram', 'admin.instagram')->middleware('web.permission:social.view')->name('instagram');
+        Route::view('threads', 'admin.threads')->middleware('web.permission:social.view')->name('threads');
+        Route::get('social/conversations/{conversation}/messages', [\App\Http\Controllers\Web\BusinessAdmin\SocialInboxWebController::class, 'messages'])->middleware('web.permission:social.inbox')->name('social.messages');
+        Route::post('social/conversations/{conversation}/messages', [\App\Http\Controllers\Web\BusinessAdmin\SocialInboxWebController::class, 'send'])->middleware(['web.permission:social.inbox', 'throttle:60,1'])->name('social.messages.send');
+        Route::post('social/conversations/{conversation}/read', [\App\Http\Controllers\Web\BusinessAdmin\SocialInboxWebController::class, 'read'])->middleware('web.permission:social.inbox')->name('social.read');
         Route::prefix('youtube')->name('youtube.')->middleware('web.permission:videos.create')->group(function (): void {
             Route::get('/', [YouTubePublishingController::class, 'index'])->name('index');
             Route::post('connect', [YouTubePublishingController::class, 'connect'])->middleware('throttle:10,1')->name('connect');
@@ -787,6 +794,7 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['super-admin', '
     Route::get('operations-support/data-export-monitor', [OperationsSupportController::class, 'dataExportMonitor'])->name('operations-support.data-export-monitor');
     Route::get('operations-support/integration-connections-monitor', [OperationsSupportController::class, 'integrationConnectionsMonitor'])->name('operations-support.integration-connections-monitor');
     Route::get('operations-support/linkedin-monitor', [OperationsSupportController::class, 'linkedinMonitor'])->name('operations-support.linkedin-monitor');
+    Route::get('operations-support/social-monitor', [OperationsSupportController::class, 'socialMonitor'])->name('operations-support.social-monitor');
     Route::get('operations-support/outgoing-webhook-failures', [OperationsSupportController::class, 'outgoingWebhookFailures'])->name('operations-support.outgoing-webhook-failures');
     Route::get('operations-support/audit-log-explorer', fn () => redirect()->route('platform-admin.audit'))->name('operations-support.audit-log-explorer');
     Route::get('operations-support/security-events-suspicious-sessions', fn () => redirect()->route('platform-admin.authentication-security.index'))->name('operations-support.security-events-suspicious-sessions');

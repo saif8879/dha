@@ -46,6 +46,7 @@ use Illuminate\Support\Facades\Route;
 require __DIR__.'/api_voice.php';
 require __DIR__.'/api_youtube.php';
 require __DIR__.'/api_linkedin.php';
+require __DIR__.'/api_social.php';
 Route::post('/businesses/{business}/knowledge-sources/website', [\App\Http\Controllers\Api\V1\WebsiteKnowledgeController::class, 'store'])->middleware(['auth:sanctum', 'tenant', 'throttle:10,1']);
 Route::put('/businesses/{business}/training-sessions/{session}/language', [AiTrainingController::class, 'language'])->middleware(['auth:sanctum', 'tenant']);
 
@@ -276,6 +277,7 @@ Route::get('/businesses/{business}/ad-campaigns', [MarketingController::class, '
 Route::get('/businesses/{business}/ad-campaigns/{campaign}/performance', [MarketingController::class, 'getBusinessesAdCampaignsPerformance'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.171');
 Route::get('/businesses/{business}/meta-leads', [MarketingController::class, 'getBusinessesMetaLeads'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.172');
 Route::get('/businesses/{business}/meta-leads/{lead}', [MarketingController::class, 'getBusinessesMetaLeads2'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.173');
+Route::get('/webhooks/meta/lead-ads', [MarketingController::class, 'verifyWebhooksMetaLeadAds'])->middleware('throttle:30,1,meta-lead-verify');
 Route::post('/webhooks/meta/lead-ads', [MarketingController::class, 'createWebhooksMetaLeadAds'])->middleware('throttle:600,1,meta-lead-callback')->name('api.v1.174');
 // Screens 086-094: Plans, credits and billing.
 Route::get('/plans', [BillingController::class, 'getPlans'])->name('api.v1.175');

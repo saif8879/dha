@@ -271,6 +271,29 @@ final class ExportMap
             'marketing/linkedin_publish_attempts.csv' => $child('linkedin_publish_attempts', 'Every LinkedIn publishing attempt and its result.', 'post_id', 'linkedin_posts'),
             'marketing/linkedin_analytics.csv' => $of('linkedin_analytics_snapshots', 'Engagement numbers LinkedIn returned for the posts.'),
             'marketing/linkedin_settings.csv' => $of('linkedin_settings', 'LinkedIn automation settings.'),
+            'marketing/instagram_threads_accounts.csv' => $of('social_connections', 'Connected Instagram and Threads accounts (no access keys).', [
+                'only' => ['id', 'public_id', 'provider', 'provider_user_id', 'username', 'name', 'account_type', 'followers_count', 'media_count', 'status', 'scopes', 'expires_at', 'last_synced_at', 'created_at'], 'lookup' => $person('user_id'),
+            ]),
+            'marketing/instagram_threads_posts.csv' => $of('social_posts', 'Instagram and Threads drafts, scheduled and published posts.', [
+                'except' => ['approved_hash', 'idempotency_key', 'metadata'], 'lookup' => $person('created_by'),
+            ]),
+            'marketing/instagram_threads_post_accounts.csv' => $of('social_post_destinations', 'Accounts each post was sent to, with the result and the link.', [
+                'except' => ['container_id', 'child_container_ids', 'metadata'],
+            ]),
+            'marketing/instagram_threads_media.csv' => $of('social_media', 'Files attached to Instagram and Threads posts (the files themselves are not included).', [
+                'only' => ['id', 'public_id', 'post_id', 'kind', 'role', 'original_name', 'mime', 'size_bytes', 'width', 'height', 'duration_seconds', 'created_at'],
+            ]),
+            'marketing/instagram_threads_publish_attempts.csv' => $child('social_publish_attempts', 'Every Instagram and Threads publishing attempt and its result.', 'destination_id', 'social_post_destinations', [
+                'except' => ['response'],
+            ]),
+            'marketing/instagram_chats.csv' => $of('social_conversations', 'Instagram direct message chats.', ['lookup' => $person('assigned_to')]),
+            'marketing/instagram_messages.csv' => $of('social_messages', 'Instagram direct messages.'),
+            'marketing/instagram_chat_notes.csv' => $child('social_conversation_notes', 'Team notes on Instagram chats.', 'conversation_id', 'social_conversations'),
+            'marketing/instagram_threads_comments.csv' => $of('social_comments', 'Instagram comments and Threads replies and mentions.'),
+            'marketing/instagram_threads_rules.csv' => $of('social_automation_rules', 'Instagram and Threads keyword rules.'),
+            'marketing/instagram_threads_settings.csv' => $of('social_settings', 'Instagram and Threads automation settings.'),
+            'marketing/instagram_threads_analytics.csv' => $of('social_analytics_snapshots', 'Numbers Instagram and Threads returned for the accounts and posts.'),
+            'marketing/instagram_threads_activity.csv' => $of('social_audit_logs', 'Instagram and Threads activity log (connects, posts, replies).', ['lookup' => $person('user_id')]),
             'marketing/voice_campaigns.csv' => $of('obd_campaigns', 'Voice call campaigns.'),
             'marketing/voice_templates.csv' => $of('obd_templates', 'Voice recordings (the audio files are not included).'),
             'marketing/voice_batches.csv' => $child('obd_batches', 'Voice call batches.', 'campaign_id', 'obd_campaigns'),
@@ -339,6 +362,7 @@ final class ExportMap
             'whatsapp_webhook_events' => $raw.' The chats themselves are in whatsapp/messages.csv.',
             'msgking_webhook_events' => $raw,
             'ad_lead_events' => $raw.' The leads made from them are in leads/leads.csv.',
+            'social_webhook_events' => $raw.' The messages and comments are in marketing/instagram_messages.csv and marketing/instagram_threads_comments.csv.',
             'webhook_deliveries' => $raw,
             'meta_operations' => $raw,
             'obd_dlr_events' => $raw.' The call results are in marketing/voice_recipients.csv.',

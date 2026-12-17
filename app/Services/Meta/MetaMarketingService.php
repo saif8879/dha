@@ -11,6 +11,13 @@ use Illuminate\Support\Str;
 
 class MetaMarketingService
 {
+    /** Meta permissions asked for. Lead form discovery and the Page leadgen webhook need two more, after Meta approves them. */
+    public static function scopes(): array
+    {
+        return array_merge(['ads_management', 'ads_read', 'business_management', 'pages_show_list', 'pages_read_engagement', 'leads_retrieval'],
+            config('services.meta.lead_ads_enabled') ? ['pages_manage_ads', 'pages_manage_metadata'] : []);
+    }
+
     public function authorization(int $businessId, int $userId): array
     {
         abort_unless(config('services.meta.enabled'), 503, 'Meta connection is not configured.');
@@ -28,7 +35,7 @@ class MetaMarketingService
 
         $query = [
             'client_id' => config('services.meta.app_id'), 'redirect_uri' => $redirect, 'state' => $state,
-            'scope' => 'ads_management,ads_read,business_management,pages_show_list,pages_read_engagement,leads_retrieval',
+            'scope' => implode(',', self::scopes()),
             'response_type' => 'code', 'code_challenge' => $challenge, 'code_challenge_method' => 'S256',
         ];
 

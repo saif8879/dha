@@ -118,8 +118,20 @@ class OwnerDashboardMetrics
 
     private function conversations(): array
     {
-        $channel = ConversationChannel::expression();
+        $channel = ConversationChannel::origin();
         $found = ConversationChannel::join($this->activeConversations())->selectRaw("$channel as channel, COUNT(*) as total")->groupByRaw($channel)->pluck('total', 'channel');
+        // Instagram Direct chats with a message in this period, grouped the same way (by where the customer came from).
+        if (DB::getSchemaBuilder()->hasTable('social_conversations')) {
+            $instagram = ConversationChannel::join(DB::table('social_conversations as conversations')->where('conversations.business_id', $this->businessId)->where('conversations.provider', 'instagram')
+                ->whereExists(fn ($query) => $query->selectRaw('1')->from('social_messages as activity')->whereColumn('activity.conversation_id', 'conversations.id')
+                    ->where('activity.created_at', '>=', $this->from)->where('activity.created_at', '<', $this->until)))
+                ->selectRaw("$channel as channel, COUNT(*) as total")->groupByRaw($channel)->pluck('total', 'channel');
+            foreach ($instagram as $key => $total) {
+                // A customer who wrote on Instagram without any other source came from Instagram.
+                $key = $key === 'whatsapp' ? 'instagram' : $key;
+                $found[$key] = (int) ($found[$key] ?? 0) + (int) $total;
+            }
+        }
         $channels = [];
         foreach (ConversationChannel::LABELS as $key => $label) {
             $channels[] = ['key' => $key, 'label' => $label, 'total' => (int) ($found[$key] ?? 0)];
