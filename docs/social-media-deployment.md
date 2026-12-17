@@ -6,6 +6,7 @@ This guide covers the server side. The Meta app setup is in `docs/instagram-inte
 ## 1. Before deploying
 
 - [ ] `APP_URL` is the public **https** address. Meta downloads post files from it and calls the webhooks on it.
+- [ ] PHP GD with PNG and JPEG support is enabled in the web and queue worker runtimes for automatic Instagram feed photo conversion.
 - [ ] The queue driver is `database` or `redis` (`QUEUE_CONNECTION`). `sync` would publish inside the web request.
 - [ ] The Laravel scheduler cron runs for the website's user (step 4).
 - [ ] The secrets are in the secret store (AWS Secrets Manager on live), never in Git:

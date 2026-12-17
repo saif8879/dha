@@ -89,7 +89,7 @@ class SocialPublisher
         $caption = (string) ($d->caption ?? $post->caption);
         $options = array_merge((array) $post->metadata, (array) $d->options);
         $params = match ($d->format) {
-            'image' => array_filter(['image_url' => $this->media->publicUrl($items[0]), 'caption' => $caption, 'alt_text' => $options['alt_text'] ?? null]),
+            'image' => array_filter(['image_url' => $this->media->publicUrl($items[0], forInstagramFeed: true), 'caption' => $caption, 'alt_text' => $options['alt_text'] ?? null]),
             'reel' => array_filter([
                 'media_type' => 'REELS', 'video_url' => $this->media->publicUrl($items[0]), 'caption' => $caption,
                 'share_to_feed' => array_key_exists('share_to_feed', $options) ? ($options['share_to_feed'] ? 'true' : 'false') : null,
@@ -113,7 +113,7 @@ class SocialPublisher
             }
             $params = $item->kind === 'video'
                 ? ['media_type' => 'VIDEO', 'video_url' => $this->media->publicUrl($item), 'is_carousel_item' => 'true']
-                : ['image_url' => $this->media->publicUrl($item), 'is_carousel_item' => 'true'];
+                : ['image_url' => $this->media->publicUrl($item, forInstagramFeed: true), 'is_carousel_item' => 'true'];
             $done[$i] = $this->createContainer('instagram', $c, 'me/media', $params, $d, 'carousel_item');
             $d->forceFill(['child_container_ids' => $done])->save();
         }

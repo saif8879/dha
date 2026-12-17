@@ -2210,6 +2210,14 @@
     },
     {
         "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/social/posts/{post}/media/uploads/{upload}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialPostController@addVideoChunk"
+    },
+    {
+        "methods": [
             "GET"
         ],
         "uri": "api/v1/businesses/{business}/social/posts/{post}/media/{media}/file",

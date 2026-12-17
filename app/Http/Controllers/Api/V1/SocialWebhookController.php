@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\SocialAuditLog;
 use App\Models\SocialConnection;
 use App\Models\SocialMedia;
+use App\Services\Social\InstagramFeedPhoto;
 use App\Services\Social\SocialAudit;
 use App\Services\Social\SocialOAuthService;
 use App\Services\Social\SocialWebhookService;
@@ -85,10 +86,18 @@ class SocialWebhookController extends Controller
     public function media(Request $r, string $media)
     {
         $file = SocialMedia::where('public_id', $media)->firstOrFail();
-        abort_unless(Storage::disk($file->disk)->exists($file->path), 404);
+        $disk = Storage::disk($file->disk);
+        abort_unless($disk->exists($file->path), 404);
+        $headers = ['Cache-Control' => 'private, max-age=600', 'X-Content-Type-Options' => 'nosniff', 'X-Robots-Tag' => 'noindex'];
+        if ($r->query('instagram_feed') === '1') {
+            abort_unless(InstagramFeedPhoto::canConvert($file), 422);
+            $jpeg = InstagramFeedPhoto::jpeg($disk->path($file->path));
+            abort_if($jpeg === null, 422);
 
-        return Storage::disk($file->disk)->response($file->path, basename($file->path), ['Content-Type' => $file->mime, 'Cache-Control' => 'private, max-age=600',
-            'X-Content-Type-Options' => 'nosniff', 'X-Robots-Tag' => 'noindex']);
+            return response($jpeg, 200, $headers + ['Content-Type' => 'image/jpeg', 'Content-Length' => (string) strlen($jpeg)]);
+        }
+
+        return $disk->response($file->path, basename($file->path), $headers + ['Content-Type' => $file->mime]);
     }
 
     private function signedUserId(string $provider, string $signed): ?string

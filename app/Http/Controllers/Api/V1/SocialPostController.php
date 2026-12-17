@@ -12,10 +12,13 @@ use App\Services\Social\SocialEntitlements;
 use App\Services\Social\SocialMediaService;
 use App\Services\Social\SocialPostService;
 use App\Services\Social\SocialPresenter;
+use App\Services\Social\SocialVideoUpload;
 use App\Support\ApiResponse;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -86,18 +89,51 @@ class SocialPostController extends Controller
         $post = $this->find($bid, $r);
         $this->posts->assertEditable($post);
         $data = $r->validate(['file' => 'required|file|max:1048576|mimetypes:image/jpeg,image/png,video/mp4,video/quicktime', 'role' => 'nullable|in:item,cover']);
-        if ($post->media()->where('role', 'item')->count() >= 20 && ($data['role'] ?? 'item') === 'item') {
-            throw ValidationException::withMessages(['file' => 'A post can have at most 20 photos or videos.']);
-        }
-        if (($data['role'] ?? 'item') === 'cover') {
-            $post->media()->where('role', 'cover')->get()->each(fn ($m) => $this->media->delete($m));
-        }
-        $media = $this->media->store($post, $data['file'], $r->user()->id, $data['role'] ?? 'item');
-        if ($post->status === 'scheduled') {
-            $this->posts->update($post->fresh(), $r->user()->id, []);
-        }
+        $media = $this->attachMedia($post, $data['file'], $r->user()->id, $data['role'] ?? 'item');
 
         return ApiResponse::success(SocialPresenter::media($media, $post), status: 201);
+    }
+
+    public function addVideoChunk(Request $r, SocialVideoUpload $videos)
+    {
+        $bid = SocialController::authorizeSocial($r, 'social.update');
+        $post = $this->find($bid, $r);
+        $this->posts->assertEditable($post);
+        $data = $r->validate([
+            'chunk' => 'required|file|max:'.SocialVideoUpload::CHUNK_KB,
+            'offset' => 'required|integer|min:0',
+            'size' => 'required|integer|min:1|max:'.(SocialVideoUpload::MAX_KB * 1024),
+            'name' => 'required|string|max:255',
+        ]);
+        $userId = $r->user()->id;
+        $result = $videos->receive($post, $userId, (string) $r->route('upload'), $data,
+            fn (UploadedFile $file, string $id) => $this->attachMedia($post, $file, $userId, 'item', $id));
+        if (isset($result['media'])) {
+            return ApiResponse::success(SocialPresenter::media($result['media'], $post), status: 201);
+        }
+
+        return ApiResponse::success(['received' => $result['received']]);
+    }
+
+    private function attachMedia(SocialPost $post, UploadedFile $file, int $userId, string $role, ?string $id = null): SocialMedia
+    {
+        return Cache::lock('social:attach-media:'.$post->id, 180)->block(5, function () use ($post, $file, $userId, $role, $id) {
+            $post->refresh();
+            $this->posts->assertEditable($post);
+            if ($role === 'item' && $post->media()->where('role', 'item')->count() >= 20) {
+                throw ValidationException::withMessages(['file' => 'A post can have at most 20 photos or videos.']);
+            }
+
+            if ($role === 'cover') {
+                $post->media()->where('role', 'cover')->get()->each(fn ($m) => $this->media->delete($m));
+            }
+            $media = $this->media->store($post, $file, $userId, $role, $id);
+            if ($post->status === 'scheduled') {
+                $this->posts->update($post->fresh(), $userId, []);
+            }
+
+            return $media;
+        });
     }
 
     public function removeMedia(Request $r)

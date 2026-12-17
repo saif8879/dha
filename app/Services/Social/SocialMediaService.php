@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
+use Throwable;
 
 /**
  * Photos and videos for Instagram and Threads. Files are stored privately; Meta fetches each one through a signed
@@ -27,7 +29,7 @@ class SocialMediaService
     /** Largest file read fully into memory to measure a video's length; bigger files are left for Meta to check. */
     private const PROBE_MAX_BYTES = 150 * 1024 * 1024;
 
-    public function store(SocialPost $post, UploadedFile $file, int $userId, string $role = 'item'): SocialMedia
+    public function store(SocialPost $post, UploadedFile $file, int $userId, string $role = 'item', ?string $publicId = null): SocialMedia
     {
         $mime = (string) $file->getMimeType();
         $kind = in_array($mime, self::IMAGE_MIMES, true) ? 'image' : (in_array($mime, self::VIDEO_MIMES, true) ? 'video' : null);
@@ -48,7 +50,7 @@ class SocialMediaService
                 throw ValidationException::withMessages(['file' => 'This photo could not be read. Save it again as JPEG and upload it.']);
             }
             [$width, $height] = $size;
-        } elseif ($file->getSize() <= self::PROBE_MAX_BYTES) {
+        } elseif ($file->getSize() <= $this->videoProbeBudget()) {
             $probe = Mp4Inspector::probe((string) file_get_contents($file->getRealPath()));
             if ($probe) {
                 $duration = (float) $probe['format']['duration'];
@@ -61,20 +63,45 @@ class SocialMediaService
             'image/jpeg' => 'jpg', 'image/png' => 'png', 'video/quicktime' => 'mov', default => 'mp4'
         };
         $path = $file->storeAs('social/'.$post->business_id.'/'.$post->public_id, Str::ulid().'.'.$extension, self::DISK);
+        if ($path === false) {
+            throw new RuntimeException('Could not save the uploaded media.');
+        }
 
-        return SocialMedia::create([
-            'public_id' => (string) Str::ulid(), 'business_id' => $post->business_id, 'post_id' => $post->id, 'uploaded_by' => $userId,
-            'kind' => $kind, 'role' => $role, 'disk' => self::DISK, 'path' => $path,
-            'original_name' => Str::limit(preg_replace('/[^\pL\pN ._-]/u', '', $file->getClientOriginalName()) ?: 'file', 190, ''),
-            'mime' => $mime, 'size_bytes' => (int) $file->getSize(), 'width' => $width, 'height' => $height, 'duration_seconds' => $duration,
-            'sort_order' => (int) SocialMedia::where('post_id', $post->id)->max('sort_order') + 1,
-        ]);
+        try {
+            return SocialMedia::create([
+                'public_id' => $publicId ?? (string) Str::ulid(), 'business_id' => $post->business_id, 'post_id' => $post->id, 'uploaded_by' => $userId,
+                'kind' => $kind, 'role' => $role, 'disk' => self::DISK, 'path' => $path,
+                'original_name' => Str::limit(preg_replace('/[^\pL\pN ._-]/u', '', $file->getClientOriginalName()) ?: 'file', 190, ''),
+                'mime' => $mime, 'size_bytes' => (int) $file->getSize(), 'width' => $width, 'height' => $height, 'duration_seconds' => $duration,
+                'sort_order' => (int) SocialMedia::where('post_id', $post->id)->max('sort_order') + 1,
+            ]);
+        } catch (Throwable $e) {
+            Storage::disk(self::DISK)->delete($path);
+
+            throw $e;
+        }
+    }
+
+    private function videoProbeBudget(): int
+    {
+        $memoryLimit = ini_parse_quantity((string) ini_get('memory_limit'));
+        if ($memoryLimit <= 0) {
+            return self::PROBE_MAX_BYTES;
+        }
+
+        // Leave room for the request, the file buffer, and the parser's copies.
+        return max(0, min(self::PROBE_MAX_BYTES, intdiv($memoryLimit - memory_get_usage(true), 2)));
     }
 
     /** The link Meta downloads the file from. Signed and short-lived; it only serves this one file. */
-    public function publicUrl(SocialMedia $media): string
+    public function publicUrl(SocialMedia $media, bool $forInstagramFeed = false): string
     {
-        return URL::temporarySignedRoute('social.media.public', now()->addMinutes((int) config('instagram.media_link_minutes', 120)), ['media' => $media->public_id]);
+        $parameters = ['media' => $media->public_id];
+        if ($forInstagramFeed && InstagramFeedPhoto::needsConversion($media)) {
+            $parameters['instagram_feed'] = '1';
+        }
+
+        return URL::temporarySignedRoute('social.media.public', now()->addMinutes((int) config('instagram.media_link_minutes', 120)), $parameters);
     }
 
     public function delete(SocialMedia $media): void
@@ -106,9 +133,7 @@ class SocialMediaService
             if (preg_match_all('/(^|\s)@[\w.]+/u', $caption) > (int) config('instagram.mentions_max')) {
                 $problems[] = 'Instagram allows at most '.config('instagram.mentions_max').' @mentions.';
             }
-            $jpegOnly = fn ($m) => $m->mime === 'image/jpeg';
-            $ratioOk = fn ($m) => ! $m->width || ! $m->height || (($r = $m->width / $m->height) >= 0.8 - 0.005 && $r <= 1.91 + 0.005);
-            $widthOk = fn ($m) => ! $m->width || ($m->width >= 320 && $m->width <= 1440);
+            $isFeed = in_array($format, ['image', 'carousel'], true);
             match ($format) {
                 'image' => $items->count() !== 1 || $images->count() !== 1 ? $problems[] = 'An Instagram photo post needs exactly one photo.' : null,
                 'carousel' => $items->count() < 2 || $items->count() > (int) config('instagram.carousel_max') ? $problems[] = 'An Instagram carousel needs 2 to '.config('instagram.carousel_max').' photos or videos.' : null,
@@ -117,13 +142,16 @@ class SocialMediaService
                 default => $problems[] = 'Unknown Instagram format.',
             };
             foreach ($images as $m) {
-                if (! $jpegOnly($m)) {
+                if ($isFeed && InstagramFeedPhoto::canConvert($m)) {
+                    continue;
+                }
+                if ($m->mime !== 'image/jpeg') {
                     $problems[] = $m->original_name.': Instagram accepts JPEG photos only. Save it as JPEG.';
                 }
-                if ($format !== 'story' && ! $ratioOk($m)) {
+                if ($format !== 'story' && ! InstagramFeedPhoto::ratioIsSupported($m)) {
                     $problems[] = $m->original_name.': feed photos must be between 4:5 (portrait) and 1.91:1 (landscape).';
                 }
-                if ($format !== 'story' && ! $widthOk($m)) {
+                if ($format !== 'story' && ! InstagramFeedPhoto::widthIsSupported($m)) {
                     $problems[] = $m->original_name.': feed photos must be 320 to 1440 pixels wide.';
                 }
             }

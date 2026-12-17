@@ -5,6 +5,7 @@ use App\Jobs\LaunchMsgKingBulkCampaign;
 use App\Jobs\SendLeadFollowupAutoReply;
 use App\Models\MsgKingBulkCampaign;
 use App\Services\Platform\SchedulerHeartbeat;
+use App\Services\Social\SocialVideoUpload;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -72,6 +73,7 @@ Schedule::call(function (): void {
 
 Schedule::command('platform:retention --execute')->dailyAt('02:30')->when(fn (): bool => (bool) config('launch.retention_enabled'))->withoutOverlapping();
 Schedule::command('billing:expire-orders')->hourly()->withoutOverlapping();
+Schedule::call(fn () => app(SocialVideoUpload::class)->prune())->name('prune-social-video-uploads')->hourly()->withoutOverlapping();
 // Monthly Bundle: renew or end package cycles, and list accounts above their business or record limit for review.
 Schedule::command('billing:roll-cycles')->hourly()->withoutOverlapping();
 Schedule::command('billing:review-limits')->dailyAt('04:15')->withoutOverlapping(60);

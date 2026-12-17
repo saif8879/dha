@@ -42,6 +42,7 @@ Route::prefix('/businesses/{business}/social')->middleware(['auth:sanctum', 'ten
     Route::put('/posts/{post}', [SocialPostController::class, 'update']);
     Route::delete('/posts/{post}', [SocialPostController::class, 'destroy']);
     Route::post('/posts/{post}/media', [SocialPostController::class, 'addMedia'])->middleware('throttle:60,1,social-media-upload');
+    Route::post('/posts/{post}/media/uploads/{upload}', [SocialPostController::class, 'addVideoChunk'])->where('upload', '[a-f0-9]{26}');
     Route::delete('/posts/{post}/media/{media}', [SocialPostController::class, 'removeMedia']);
     Route::get('/posts/{post}/media/{media}/file', [SocialPostController::class, 'mediaFile']);
     Route::post('/posts/{post}/publish', [SocialPostController::class, 'publish'])->middleware('throttle:20,1,social-publish');

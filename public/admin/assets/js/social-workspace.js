@@ -19,6 +19,9 @@ document.addEventListener('DOMContentLoaded', () => {
         partially_published: 'warning', failed: 'danger', cancelled: 'secondary', pending: 'secondary', verification_required: 'warning'};
     const HEALTH = {healthy: ['success', 'Connected'], expiring: ['warning', 'Expires soon'], warning: ['warning', 'Check needed'], reconnect_required: ['danger', 'Reconnect required'], disconnected: ['secondary', 'Disconnected']};
     const LIMIT = {instagram: 2200, threads: 500};
+    const VIDEO_CHUNK_BYTES = 16 * 1024 * 1024;
+    const MIN_VIDEO_CHUNK_BYTES = 512 * 1024;
+    const MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
     let ov = null, saving = false, modalAction = null, dirty = false;
     const loaded = new Set();
 
@@ -380,31 +383,86 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!files.length) return;
             try {
                 if (!post) await save();
+                const postId = post.id;
                 const bar = el.querySelector('[data-so-progress]');
                 for (const [i, file] of files.entries()) {
                     bar.classList.remove('d-none');
-                    await uploadOne(file, role, pct => { bar.firstElementChild.style.width = `${Math.round((i + pct) * 100 / files.length)}%`; });
+                    await uploadOne(postId, file, role, pct => { bar.firstElementChild.style.width = `${Math.round((i + pct) * 100 / files.length)}%`; });
                 }
-                post = await api(`/posts/${post.id}`);
+                if (post?.id !== postId) return;
+                post = await api(`/posts/${postId}`);
                 toast(files.length > 1 ? `${files.length} files added.` : 'File added.');
                 rerender();
             } catch (error) { fail(error); }
         }
     }
-    function uploadOne(file, role, progress) {
+    async function uploadOne(postId, file, role, progress) {
+        const path = `/posts/${postId}/media`;
+        const video = role === 'item' && (/^video\/(mp4|quicktime)$/.test(file.type) || /\.(mp4|mov)$/i.test(file.name));
+        if (video && file.size > MAX_VIDEO_BYTES) throw new Error('Videos can be at most 1 GB.');
+
+        let chunkSize = VIDEO_CHUNK_BYTES;
+        if (!video || file.size <= VIDEO_CHUNK_BYTES) {
+            const body = new FormData();
+            body.append('file', file);
+            body.append('role', role);
+            try {
+                return await sendUpload(path, body, file.name, progress);
+            } catch (error) {
+                if (error.status !== 413) throw error;
+                if (!video) throw new Error(`${file.name} exceeds the server upload limit. Choose a smaller file.`);
+                chunkSize = Math.max(MIN_VIDEO_CHUNK_BYTES, Math.floor(file.size / 2));
+            }
+        }
+        return uploadVideo(path, file, progress, chunkSize);
+    }
+    async function uploadVideo(path, file, progress, chunkSize) {
+        const id = Array.from(crypto.getRandomValues(new Uint8Array(13)), b => b.toString(16).padStart(2, '0')).join('');
+        let offset = 0, retries = 0;
+        while (offset < file.size) {
+            const end = Math.min(file.size, offset + chunkSize);
+            const body = new FormData();
+            body.append('chunk', file.slice(offset, end), 'video-part');
+            body.append('offset', offset);
+            body.append('size', file.size);
+            body.append('name', file.name);
+            try {
+                const result = await sendUpload(`${path}/uploads/${id}`, body, file.name,
+                    pct => progress((offset + (end - offset) * pct) / file.size));
+                if (result?.id) return result;
+                const received = Number(result?.received);
+                if (received !== end || received >= file.size) throw new Error('The server did not finish the video upload. Select the file again.');
+                offset = received;
+                retries = 0;
+            } catch (error) {
+                if (error.status === 413) {
+                    if (end - offset <= MIN_VIDEO_CHUNK_BYTES) throw new Error('The server rejected even the smallest video part. Check the server upload limit.');
+                    chunkSize = Math.max(MIN_VIDEO_CHUNK_BYTES, Math.floor((end - offset) / 2));
+                    continue;
+                }
+                if ((error.status === 429 || error.status === 0 || error.status >= 500) && retries < 2) {
+                    retries++;
+                    await new Promise(resolve => setTimeout(resolve, error.status === 429 ? (error.retryAfter || 60) * 1000 : retries * 1000));
+                    continue;
+                }
+                throw error;
+            }
+        }
+    }
+    function sendUpload(path, body, filename, progress) {
         return new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest();
-            xhr.open('POST', `${base}/posts/${post.id}/media`);
+            xhr.open('POST', base + path);
             Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
             xhr.withCredentials = true;
             xhr.upload.onprogress = e => e.lengthComputable && progress(e.loaded / e.total);
             xhr.onload = () => {
                 const result = (() => { try { return JSON.parse(xhr.responseText); } catch { return {}; } })();
                 if (xhr.status >= 200 && xhr.status < 300) resolve(result.data);
-                else reject(new Error(Object.values(result.error?.fields || result.errors || {}).flat().join(' ') || result.message || `${file.name} could not be uploaded (${xhr.status}).`));
+                else reject(Object.assign(new Error(Object.values(result.error?.fields || result.errors || {}).flat().join(' ') || result.message || `${filename} could not be uploaded (${xhr.status}).`),
+                    {status: xhr.status, retryAfter: Number(xhr.getResponseHeader('Retry-After'))}));
             };
-            xhr.onerror = () => reject(new Error(`No connection. ${file.name} was not uploaded.`));
-            const body = new FormData(); body.append('file', file); body.append('role', role);
+            xhr.onerror = () => reject(Object.assign(new Error(`No connection. ${filename} was not uploaded.`), {status: 0}));
             xhr.send(body);
         });
     }

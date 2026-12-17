@@ -284,7 +284,7 @@ class SocialMediaIntegrationTest extends TestCase
         [$user, $business, $base] = $this->tenant();
         $c = $this->account($business);
         $post = $this->draft($base, [['connection_id' => $c->public_id, 'format' => 'image']], ['alt_text' => 'Red kurta']);
-        $this->upload($base, $post['id'], UploadedFile::fake()->image('kurta.jpg', 1080, 1350));
+        $this->upload($base, $post['id'], UploadedFile::fake()->image('wide.png', 2000, 500));
         $this->routes = [
             'POST graph.instagram.com/v27.0/me/media' => ['id' => 'container-1'],
             'GET graph.instagram.com/v27.0/container-1' => ['status_code' => 'FINISHED'],
@@ -306,7 +306,14 @@ class SocialMediaIntegrationTest extends TestCase
         $this->assertSame('Red kurta', $container['alt_text']);
         $this->assertCount(1, $this->calls('POST', 'graph.instagram.com/v27.0/me/media_publish'));
         // The signed link serves the file to Meta; a tampered link is refused.
-        $this->get(str_replace('https://dhanode.test', '', $container['image_url']))->assertOk();
+        $imageUrl = str_replace('https://dhanode.test', '', $container['image_url']);
+        $image = $this->get($imageUrl)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->assertSame([0 => 1440, 1 => 754, 'mime' => 'image/jpeg'], array_intersect_key(
+            getimagesizefromstring($image->getContent()),
+            [0 => true, 1 => true, 'mime' => true],
+        ));
+        $this->assertSame('image/png', $published['media'][0]['mime'], 'the original attachment stays available');
+        $this->get(str_replace('&instagram_feed=1', '', $imageUrl))->assertForbidden();
         $this->get(preg_replace('/signature=[a-f0-9]+/', 'signature=bad', $container['image_url']))->assertForbidden();
         // Running again never publishes twice.
         app(SocialPublisher::class)->run($d->id);
@@ -318,16 +325,45 @@ class SocialMediaIntegrationTest extends TestCase
         Queue::fake();
         [$user, $business, $base] = $this->tenant();
         $c = $this->account($business);
-        $post = $this->draft($base, [['connection_id' => $c->public_id, 'format' => 'image']]);
+        $post = $this->draft($base, [['connection_id' => $c->public_id, 'format' => 'story']]);
         $this->upload($base, $post['id'], UploadedFile::fake()->image('wide.png', 2000, 500));
         $errors = $this->postJson($base.'/posts/'.$post['id'].'/publish')->assertStatus(422)->json('error.fields.post');
         $text = implode(' ', (array) $errors);
         $this->assertStringContainsString('JPEG photos only', $text);
-        $this->assertStringContainsString('4:5', $text);
         $this->assertSame([], $this->calls);
         $reel = $this->draft($base, [['connection_id' => $c->public_id, 'format' => 'reel']]);
         $this->postJson($base.'/posts/'.$reel['id'].'/publish')->assertStatus(422);
         Queue::assertNothingPushed();
+    }
+
+    public function test_video_upload_joins_ordered_chunks_and_only_attaches_once(): void
+    {
+        [$user, $business, $base] = $this->tenant();
+        $account = $this->account($business);
+        $post = $this->draft($base, [['connection_id' => $account->public_id, 'format' => 'reel']]);
+        $id = str_repeat('a', 26);
+        $path = $base.'/posts/'.$post['id'].'/media/uploads/'.$id;
+        $video = pack('N', 24).'ftypisom'.pack('N', 0).'isommp42'.pack('N', 8).'mdat';
+        $send = fn (int $offset, string $bytes) => $this->post($path, [
+            'chunk' => UploadedFile::fake()->createWithContent('video-part', $bytes),
+            'offset' => $offset,
+            'size' => strlen($video),
+            'name' => 'reel.mp4',
+        ], ['Accept' => 'application/json']);
+
+        $first = substr($video, 0, 12);
+        $last = substr($video, 12);
+        $send(12, $last)->assertUnprocessable();
+        $send(0, $first)->assertOk()->assertJsonPath('data.received', 12);
+        $send(0, $first)->assertOk()->assertJsonPath('data.received', 12);
+        $this->getJson($base.'/posts/'.$post['id'])->assertOk()->assertJsonCount(0, 'data.media');
+
+        $completed = $send(12, $last)->assertCreated()->assertJsonPath('data.mime', 'video/mp4')->assertJsonPath('data.id', $id)->json('data');
+        $send(12, $last)->assertCreated()->assertJsonPath('data.id', $id);
+        $this->getJson($base.'/posts/'.$post['id'])->assertOk()->assertJsonCount(1, 'data.media');
+        $download = $this->get($completed['url'])->assertOk()->assertHeader('Content-Type', 'video/mp4');
+        $this->assertSame($video, $download->streamedContent());
+        $this->assertSame([], Storage::disk('local')->allFiles('social-video-uploads'));
     }
 
     public function test_carousel_and_reel_wait_for_processing(): void
@@ -337,7 +373,7 @@ class SocialMediaIntegrationTest extends TestCase
         $c = $this->account($business);
         $post = $this->draft($base, [['connection_id' => $c->public_id, 'format' => 'carousel']]);
         $this->upload($base, $post['id'], UploadedFile::fake()->image('a.jpg', 1080, 1080));
-        $this->upload($base, $post['id'], UploadedFile::fake()->image('b.jpg', 1080, 1080));
+        $this->upload($base, $post['id'], UploadedFile::fake()->image('b.png', 200, 400));
         $n = 0;
         $statusCalls = 0;
         $this->routes = [
@@ -361,7 +397,11 @@ class SocialMediaIntegrationTest extends TestCase
         $this->assertSame('published', $d->status);
         $parent = collect($this->calls('POST', 'graph.instagram.com/v27.0/me/media'))->firstWhere('data.media_type', 'CAROUSEL');
         $this->assertSame('child-1,child-2', $parent['data']['children']);
-        $this->assertCount(3, $this->calls('POST', 'graph.instagram.com/v27.0/me/media'), 'children are not created again while waiting');
+        $calls = $this->calls('POST', 'graph.instagram.com/v27.0/me/media');
+        $this->assertCount(3, $calls, 'children are not created again while waiting');
+        $image = $this->get(str_replace('https://dhanode.test', '', $calls[1]['data']['image_url']))->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $size = getimagesizefromstring($image->getContent());
+        $this->assertSame([320, 400], array_slice($size, 0, 2));
     }
 
     public function test_timeout_after_publish_call_never_posts_twice(): void
