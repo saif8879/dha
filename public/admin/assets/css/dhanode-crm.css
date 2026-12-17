@@ -193,3 +193,52 @@
 /* Soft edges where a scrolling row or the menu is cut off, so it reads as "more" rather than "broken" */
 .dn-crm.dn-workspace .sidebar-menu { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent); }
 .dn-crm .dash-inbox-filters { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); padding-right: 24px; }
+
+/* Menu arranged by each person (dhanode-sidebar.js): options under a page, and "Hidden" right below System Settings */
+.dn-nav-tree [hidden] { display: none !important; }
+.dn-nav-tree a.nav-link { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.dn-crm.dn-workspace .dn-nav-tree a.nav-link.is-pressed { background: rgb(10 102 255 / 10%); color: var(--dn-primary); }
+.dn-crm.dn-workspace .dn-nav-tree a.nav-link.is-customizing { background: rgb(10 102 255 / 8%); box-shadow: inset 0 0 0 1.5px rgb(10 102 255 / 45%); color: var(--dn-primary); }
+.dn-crm.dn-workspace .dn-nav-tree a.nav-link.active.is-customizing { box-shadow: inset 3px 0 var(--dn-primary), inset 0 0 0 1.5px rgb(10 102 255 / 45%); }
+
+.dn-nav-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 30px; gap: 3px; margin: 3px 0 7px; padding: 4px; border: 1px solid var(--dn-border); border-radius: 12px; background: var(--dn-surface); box-shadow: 0 6px 18px rgb(30 84 170 / 12%); }
+.dn-nav-options button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 46px; padding: 4px 2px; border: 0; border-radius: 9px; background: none; color: var(--dn-text-main); font-size: 11.5px; font-weight: 700; line-height: 1.1; white-space: nowrap; transition: background-color .15s, color .15s; }
+.dn-nav-options button:hover:not(:disabled) { background: rgb(10 102 255 / 8%); color: var(--dn-primary); }
+.dn-nav-options button[data-nav-action="hide"]:hover:not(:disabled) { background: rgb(209 26 65 / 8%); color: #d11a41; }
+.dn-nav-options button:disabled { opacity: .35; cursor: not-allowed; }
+.dn-nav-options button:focus-visible { outline: 2px solid var(--dn-primary); outline-offset: -2px; }
+.dn-nav-options .dn-nav-options-close { color: var(--dn-muted); }
+
+.dn-crm.dn-workspace :is(.sidebar, .offcanvas) .dn-nav-hidden-toggle { width: 100%; border: 0; background: none; text-align: left; color: var(--dn-muted); }
+.dn-crm.dn-workspace :is(.sidebar, .offcanvas) .dn-nav-hidden-toggle:hover { color: var(--dn-primary); }
+.dn-nav-hidden-toggle .dn-nav-label { flex: 1; }
+.dn-nav-count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: rgb(10 102 255 / 11%); color: var(--dn-primary); font-size: 11px; font-weight: 800; line-height: 20px; text-align: center; }
+.dn-nav-caret { opacity: .7; transition: transform .2s ease; }
+.dn-nav-hidden-toggle[aria-expanded="true"] .dn-nav-caret { transform: rotate(180deg); }
+.dn-nav-hidden-panel { overflow: hidden; margin: 0 0 4px 16px; padding-left: 6px; border-left: 1px dashed var(--dn-border); }
+.dn-nav-hidden-row { display: flex; align-items: center; gap: 2px; }
+.dn-crm.dn-workspace :is(.sidebar, .offcanvas) .dn-nav-hidden-row > .nav-link { flex: 1; min-width: 0; color: var(--dn-muted); }
+.dn-crm.dn-workspace :is(.sidebar, .offcanvas) .dn-nav-hidden-row > .nav-link:is(:hover, .active) { color: var(--dn-primary); }
+.dn-nav-restore { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--dn-muted); transition: background-color .15s, color .15s; }
+.dn-nav-restore:hover { background: rgb(10 102 255 / 9%); color: var(--dn-primary); }
+.dn-nav-hidden-empty { margin: 4px 0 4px; padding: 6px 8px; color: var(--dn-muted); font-size: 12.5px; line-height: 1.45; }
+.dn-nav-reset { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 8px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--dn-muted); font-size: 12.5px; font-weight: 700; }
+.dn-nav-reset:hover { background: rgb(10 102 255 / 7%); color: var(--dn-primary); }
+
+.dn-nav-toast { position: fixed; left: 16px; bottom: 16px; z-index: 1090; display: flex; align-items: center; gap: 12px; max-width: min(380px, calc(100vw - 32px)); padding: 10px 10px 10px 14px; border-radius: 12px; background: #0b1533; color: #fff; font-size: 13px; font-weight: 600; line-height: 1.35; box-shadow: 0 12px 32px rgb(11 21 51 / 28%); animation: dn-nav-toast-in .22s ease-out; }
+.dn-nav-toast[hidden] { display: none; }
+.dn-nav-toast.is-error { background: #b4123a; }
+.dn-nav-toast button { flex-shrink: 0; min-height: 32px; padding: 5px 12px; border: 0; border-radius: 8px; background: rgb(255 255 255 / 15%); color: #fff; font-weight: 800; }
+.dn-nav-toast button:hover { background: rgb(255 255 255 / 26%); }
+@keyframes dn-nav-toast-in { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .dn-nav-toast { animation: none; } .dn-nav-caret { transition: none; } }
+
+@media (min-width: 1200px) {
+    /* Icon rail: icons only. A dot on "Hidden" says something is in it; widen the menu to restore pages. */
+    .dn-crm.layout-collapsed .sidebar :is(.dn-nav-count, .dn-nav-caret, .dn-nav-restore, .dn-nav-hidden-empty, .dn-nav-reset, .dn-nav-options span) { display: none !important; }
+    .dn-crm.layout-collapsed .sidebar .dn-nav-hidden-toggle { position: relative; }
+    .dn-crm.layout-collapsed .sidebar .dn-nav-hidden-toggle:has(.dn-nav-count:not([hidden]))::after { content: ""; position: absolute; top: 7px; right: 14px; width: 7px; height: 7px; border-radius: 50%; background: var(--dn-primary); }
+    .dn-crm.layout-collapsed .sidebar .dn-nav-hidden-panel { margin: 0; padding: 0; border: 0; }
+    .dn-crm.layout-collapsed .sidebar .dn-nav-options { grid-template-columns: 1fr; padding: 3px; }
+    .dn-crm.layout-collapsed .sidebar .dn-nav-options button { min-height: 32px; }
+}
