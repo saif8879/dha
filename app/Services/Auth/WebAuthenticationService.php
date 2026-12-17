@@ -141,6 +141,23 @@ class WebAuthenticationService
         });
     }
 
+    /**
+     * A correct code sent to the user's current email or mobile proves they own it. Before this, only the
+     * sign-up code marked a contact verified, so someone who signed up by mobile and signs in by email code
+     * kept an "unverified" email (and Google sign-in turned them away).
+     */
+    public function markContactVerified(User $user, string $channel, string $destination): void
+    {
+        if (! in_array($channel, ['email', 'mobile'], true) || $user->{$channel.'_verified_at'}) {
+            return;
+        }
+        $normalise = fn (string $value): string => $channel === 'email' ? Str::lower(trim($value)) : (string) preg_replace('/\D+/', '', $value);
+        $current = $normalise((string) ($channel === 'email' ? $user->email : $user->mobile));
+        if ($current !== '' && hash_equals($current, $normalise($destination))) {
+            $user->forceFill([$channel.'_verified_at' => now()])->save();
+        }
+    }
+
     public function verifySecondFactor(User $user, string $code): bool
     {
         if (! $user->two_factor_confirmed_at || ! $user->two_factor_secret) {

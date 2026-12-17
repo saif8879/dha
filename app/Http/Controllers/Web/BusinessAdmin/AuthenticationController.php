@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web\BusinessAdmin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\Auth\GoogleSignIn;
 use App\Services\Auth\WebAuthenticationService;
 use App\Services\Notifications\MemberNotifier;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
@@ -51,6 +52,8 @@ class AuthenticationController extends Controller
             }
         }]]);
         $login = trim($data['login']);
+        // A fresh sign-in drops any earlier "link this Google account" offer.
+        $request->session()->forget('google_link');
         // SECURITY: match by email OR by mobile, never both. The old OR query also matched any user
         // whose mobile was an empty string when an email was typed.
         $digits = preg_replace('/\D+/', '', $login);
@@ -252,6 +255,13 @@ class AuthenticationController extends Controller
         return back()->withErrors([
             'two_factor_code' => 'Valid authenticator or recovery code required.'
         ]);
+    }
+
+    // The code went to the account's current email or mobile (checked above), so that contact is now verified.
+    $this->auth->markContactVerified($user, $channel, (string) ($channel === 'email' ? $user->email : $user->mobile));
+    // Arrived from "Continue with Google" with an unverified email: link that Google account now.
+    if ($channel === 'email') {
+        app(GoogleSignIn::class)->linkAfterEmailCode($user, $request);
     }
 
     return $this->auth->completeLogin($user, $request);

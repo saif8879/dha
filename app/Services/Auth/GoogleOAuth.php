@@ -47,7 +47,12 @@ final class GoogleOAuth
             'state' => $state,
             'code_challenge' => rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '='),
             'code_challenge_method' => 'S256',
-            'scope' => $flow === 'visitor' ? $client['scope'] : trim('openid email '.$client['scope']),
+            // Sign-in also asks for the basic profile: a new account is named after the Google name.
+            'scope' => match ($flow) {
+                'visitor' => $client['scope'],
+                'login' => 'openid email profile',
+                default => trim('openid email '.$client['scope']),
+            },
             'prompt' => 'select_account',
         ];
         if (in_array($flow, ['calendar', 'ads', 'sheets'], true)) {
@@ -112,7 +117,9 @@ final class GoogleOAuth
 
             $profile = Http::withToken($access)->acceptJson()->withoutRedirecting()->timeout(10)
                 ->get('https://openidconnect.googleapis.com/v1/userinfo');
-            if (! $profile->successful() || $profile->json('email_verified') !== true
+            $verified = $profile->json('email_verified') === true;
+            // Sign-in reports an unverified email itself (GoogleSignIn refuses it); every other flow stops here.
+            if (! $profile->successful() || (! $verified && $flow !== 'login')
                 || ! is_string($profile->json('sub')) || blank($profile->json('sub'))
                 || ! filter_var($profile->json('email'), FILTER_VALIDATE_EMAIL)) {
                 return null;
@@ -123,7 +130,13 @@ final class GoogleOAuth
                 'email' => Str::lower($profile->json('email')),
                 'hd' => $profile->json('hd'),
             ];
-            if (in_array($flow, ['login', 'booking'], true)) {
+            if ($flow === 'login') {
+                return $identity + [
+                    'email_verified' => $verified,
+                    'name' => is_string($profile->json('name')) ? $profile->json('name') : null,
+                ];
+            }
+            if ($flow === 'booking') {
                 return $identity;
             }
 

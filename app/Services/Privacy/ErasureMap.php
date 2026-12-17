@@ -290,6 +290,7 @@ final class ErasureMap
             'user_devices.user_id' => $delete('Phones registered for push messages.'),
             'otp_requests.user_id' => $delete('One-time codes. Codes sent to the same email or mobile are removed too.'),
             'social_oauth_states.user_id' => $delete('Half-finished social sign-ins.'),
+            'user_oauth_identities.user_id' => $delete('Google accounts linked for signing in.'),
             'google_calendar_connections.user_id' => $delete('Google Calendar credentials for the demo inbox.'),
             'api_idempotency_keys.user_id' => $delete('Saved copies of API answers.'),
 

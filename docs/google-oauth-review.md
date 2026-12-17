@@ -6,12 +6,13 @@ This checklist covers the production integrations in [Google integrations](googl
 
 1. After deployment, open the [privacy policy](https://dhanode.com/privacy-policy#google-data) and [terms](https://dhanode.com/terms) while signed out. Check that the Google data section, revocation link and YouTube terms are visible.
 2. Match each production client ID and callback to the [OAuth setup table](google-integrations.md#oauth-setup). Check YouTube separately because it has independent credentials. Declare only the permissions used by the clients in each project.
-3. In Google Auth Platform, check **Data Access**. For a project serving all five active integrations, expect the six entries below. The application requests `email` as the alias for `userinfo.email`.
+3. In Google Auth Platform, check **Data Access**. For a project serving all five active integrations, expect the seven entries below. The application requests `email` and `profile` as the aliases for `userinfo.email` and `userinfo.profile`. Sign-in uses `profile` only to name a new account. It is a non-sensitive scope.
 4. After saving, open Data Access in a fresh tab. Check the persisted scope list and justification before closing the editing tab.
 
 ```text
 openid
 https://www.googleapis.com/auth/userinfo.email
+https://www.googleapis.com/auth/userinfo.profile
 https://www.googleapis.com/auth/spreadsheets.readonly
 https://www.googleapis.com/auth/calendar.events.owned
 https://www.googleapis.com/auth/youtube.readonly

@@ -31,6 +31,7 @@
     <button type="submit" class="entry-submit"><span data-button-label>Send OTP</span><i class="bi bi-arrow-right" aria-hidden="true"></i></button>
     <p class="entry-security"><i class="bi bi-lock" aria-hidden="true"></i><span>Verify your contact securely with a one-time password.</span></p>
 </form>
+@include('admin.authentication._google-sign-in')
 <footer class="entry-footer">
     <p>Already have an account? <a class="entry-link" href="{{ route('login') }}">Sign in</a></p>
     <a href="{{ route('admin.authentication.forgot-recover-access') }}" class="entry-link entry-help">Need help?</a>

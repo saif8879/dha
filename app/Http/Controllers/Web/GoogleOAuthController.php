@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Auth\GoogleOAuth;
+use App\Services\Auth\GoogleSignIn;
 use App\Services\Auth\WebAuthenticationService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 final class GoogleOAuthController extends Controller
 {
@@ -20,7 +22,11 @@ final class GoogleOAuthController extends Controller
 
     private const DEMOS = 'super-admin.operations-support.demo-requests';
 
-    public function __construct(private readonly GoogleOAuth $google) {}
+    public function __construct(
+        private readonly GoogleOAuth $google,
+        private readonly GoogleSignIn $signIn,
+        private readonly WebAuthenticationService $auth,
+    ) {}
 
     public function start(Request $request, string $flow): RedirectResponse
     {
@@ -60,19 +66,36 @@ final class GoogleOAuthController extends Controller
         };
     }
 
+    /** Existing and new users go straight to the dashboard. See GoogleSignIn for who is linked and when. */
     private function login(Request $request, array $account): RedirectResponse
     {
-        $email = $account['email'];
-        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
-        // A Google account created with an external mailbox may no longer own that mailbox.
-        $hosted = str_ends_with($email, '@gmail.com') || (is_string($account['hd']) && filled($account['hd']));
-        if (! $hosted || ! $user || $user->status !== 'active' || $user->platform_role !== 'user'
-            || ! $user->email_verified_at || $user->two_factor_confirmed_at) {
-            return redirect()->route(self::SIGN_IN)->withInput(['login' => $email])
-                ->with('status', 'Continue with your sign-in code or create an account.');
-        }
+        $result = $this->signIn->resolve($account);
 
-        return app(WebAuthenticationService::class)->completeLogin($user, $request);
+        return match ($result['status']) {
+            'login' => $this->auth->completeLogin($result['user'], $request),
+            'confirm' => $this->confirmEmailOnce($request, $result['user'], $account),
+            default => $this->failure('login', $result['message'], $account['email']),
+        };
+    }
+
+    /**
+     * The account's email was never verified. One code to that address proves it belongs to the person
+     * who owns the Google account; the Google account is then linked and later sign-ins skip this step.
+     */
+    private function confirmEmailOnce(Request $request, User $user, array $account): RedirectResponse
+    {
+        try {
+            $otp = $this->auth->requestOtp($user, 'email', (string) $user->email, 'login', $request);
+        } catch (RuntimeException $e) {
+            return $this->failure('login', $e->getMessage(), $account['email']);
+        }
+        $request->session()->forget('login_unknown');
+        $request->session()->put(['login_user_id' => $user->id, 'login_channel' => 'email', 'login_otp_request_id' => $otp['id']]);
+        $this->signIn->offerLink($user, $account, $request);
+
+        return redirect()->route('admin.authentication.otp-verification')
+            ->with('status', 'Confirm your email once: enter the code we sent to '.$account['email'].'. After this, Continue with Google signs you straight in.')
+            ->with('debug_otp', $otp['debug_otp']);
     }
 
     private function connect(Request $request, string $flow, array $account): RedirectResponse
@@ -143,10 +166,10 @@ final class GoogleOAuthController extends Controller
         return $this->failure('visitor', 'Could not confirm the reminder. Check your Google Calendar.');
     }
 
-    private function failure(string $flow, string $message): RedirectResponse
+    private function failure(string $flow, string $message, ?string $email = null): RedirectResponse
     {
         if ($flow === 'login') {
-            return redirect()->route(self::SIGN_IN)->with('status', $message);
+            return redirect()->route(self::SIGN_IN)->withInput(array_filter(['login' => $email]))->with('google_error', $message);
         }
 
         return redirect()->route(match ($flow) {

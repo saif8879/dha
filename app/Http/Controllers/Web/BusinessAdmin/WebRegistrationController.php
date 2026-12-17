@@ -60,7 +60,7 @@ class WebRegistrationController extends Controller
         }
         $user = $existing ?: User::create(['public_id' => (string) Str::ulid(), 'name' => $data['name'], 'email' => $email, 'mobile_country_code' => $countryCode, 'mobile' => $mobile, 'timezone' => 'Asia/Kolkata', 'platform_role' => 'user', 'status' => 'pending']);
         $user->update(['name' => $data['name'], 'email' => $email, 'mobile_country_code' => $countryCode, 'mobile' => $mobile,
-            'terms_accepted_at' => now(), 'terms_version' => (string) config('legal.version')]);
+            'terms_accepted_at' => now(), 'terms_version' => (string) config('legal.version'), 'terms_accepted_via' => 'web_registration']);
         DB::table('registration_profiles')->updateOrInsert(['user_id' => $user->id], ['onboarding_step' => 1, 'completed_steps' => json_encode([]), 'created_at' => now(), 'updated_at' => now()]);
         $request->session()->put('registration_user_id', $user->id);
         $debug = [];
