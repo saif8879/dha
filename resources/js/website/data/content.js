@@ -159,33 +159,58 @@ export const FOOTER_ABOUT = 'Capture every lead, reply with trained AI and follo
    Icons available: linkedin, instagram, facebook, youtube. The footer shows the row once a link is added. */
 export const SOCIAL = [];
 
-export const FOOTER_PRODUCT = [
-  { href: '/#product', label: 'Product tour' },
-  { href: '/#features', label: 'Features' },
-  { href: '/#how', label: 'How it works' },
-  { href: '/#industries', label: 'Industries' },
-  { href: '/pricing', label: 'Pricing' },
+/*
+ * Footer link columns. Only pages that exist: add About and Blog once those pages are written.
+ * `demo: true` opens the Book free demo form; `prefs: true` opens the cookie choice again (public/assets/website/consent.js).
+ * Every published policy is listed (config/legal.php has the same pages; the policy pages repeat these columns
+ * in resources/views/website/_site-footer.blade.php).
+ */
+export const FOOTER_COLUMNS = [
+  {
+    id: 'product',
+    title: 'Product',
+    links: [
+      { href: '/#product', label: 'Product tour' },
+      { href: '/#features', label: 'Features' },
+      { href: '/#how', label: 'How it works' },
+      { href: '/#industries', label: 'Industries' },
+      { href: '/pricing', label: 'Pricing' },
+    ],
+  },
+  {
+    id: 'company',
+    title: 'Company',
+    links: [
+      { href: '/contact', label: 'Contact us' },
+      { demo: true, label: 'Book a free demo' },
+      { href: SIGN_UP_URL, label: 'Start free trial' },
+      { href: LOGIN_URL, label: 'Log in' },
+    ],
+  },
+  {
+    id: 'resources',
+    title: 'Resources',
+    links: [
+      { href: '/#faq', label: 'FAQ' },
+      { href: '/support', label: 'Customer support' },
+      { href: '/grievance-redressal-policy', label: 'Grievance redressal' },
+      { href: '/account-deletion-request', label: 'Account deletion' },
+      { prefs: true, label: 'Cookie preferences' },
+    ],
+  },
+  {
+    id: 'legal',
+    title: 'Legal',
+    links: [
+      { href: '/privacy-policy', label: 'Privacy Policy' },
+      { href: '/terms', label: 'Terms of Service' },
+      { href: '/cookie-policy', label: 'Cookie Policy' },
+      { href: '/acceptable-use-policy', label: 'Acceptable Use Policy' },
+      { href: '/refund-and-cancellation-policy', label: 'Refunds and cancellation' },
+      { href: '/copyright-and-takedown-policy', label: 'Copyright and takedown' },
+    ],
+  },
 ];
-
-/* Only pages that exist. Add About and Blog here once those pages are written. */
-export const FOOTER_COMPANY = [
-  { href: '/#faq', label: 'FAQ' },
-  { href: '/contact', label: 'Contact' },
-];
-/* Every published policy (config/legal.php lists the same pages). The footer adds a Cookie preferences link after them. */
-export const FOOTER_LEGAL = [
-  { href: '/privacy-policy', label: 'Privacy Policy' },
-  { href: '/terms', label: 'Terms of Service' },
-  { href: '/cookie-policy', label: 'Cookie Policy' },
-  { href: '/acceptable-use-policy', label: 'Acceptable Use Policy' },
-  { href: '/refund-and-cancellation-policy', label: 'Refunds and cancellation' },
-  { href: '/copyright-and-takedown-policy', label: 'Copyright and takedown' },
-  { href: '/grievance-redressal-policy', label: 'Grievance redressal' },
-  { href: '/account-deletion-request', label: 'Account deletion' },
-];
-
-/* The Grievance Officer named in every policy (config/legal.php has the same details). */
-export const GRIEVANCE_OFFICER = { name: 'Sudarshan', title: 'Technical Head', email: 'connect@dhanode.com' };
 
 /* ===== Home page product tour (real screenshots, sample data) ===== */
 /* `shot` is a screenshot in assets/shots; `demo: 'chat'` shows the moving chat instead. */

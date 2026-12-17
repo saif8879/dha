@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScrollFrame } from '../lib/hooks.js';
-import { LOGIN_URL, MENU } from '../data/content.js';
+import { CONTACT, LOGIN_URL, MENU } from '../data/content.js';
 import { DemoButton } from './DemoContext.jsx';
 import Icon from './Icon.jsx';
 import HomeLogo from './HomeLogo.jsx';
 import './Nav.css';
 
+/**
+ * The top bar. At the top of the page it sits on the hero with the large logo; once the reader scrolls
+ * it becomes a floating glass bar with a smaller logo. Below 1080px the links move into a full-screen menu.
+ */
 export default function Nav({ page }) {
   const [scrolled, setScrolled] = useState(false);
   const [drawer, setDrawer] = useState(false); // phone menu
@@ -57,8 +61,8 @@ export default function Nav({ page }) {
   return (
     <>
       <div className="prog" ref={progRef} />
-      <header ref={headRef} className={`nav${scrolled || drawer ? ' scrolled' : ''}`}>
-        <div className="wrap">
+      <header ref={headRef} className={`nav${scrolled ? ' scrolled' : ''}${drawer ? ' open' : ''}`}>
+        <div className="nav-bar">
           <HomeLogo className="brand" width={116} height={121} onClick={close} />
           <nav className="links" aria-label="Main">
             <ul>
@@ -70,20 +74,21 @@ export default function Nav({ page }) {
             </ul>
           </nav>
           <div className="acts">
-            <a className="btn sec login" href={LOGIN_URL}>Log in</a>
-            <DemoButton className="btn pri" onClick={close}>
-              <span>Book <span className="lg">free </span>demo</span>
+            <a className="btn ghost sm login" href={LOGIN_URL}>Log in</a>
+            <DemoButton className="btn pri sm" onClick={close}>
+              <span>Book <span className="nav-free">free </span>demo</span>
+              <Icon name="arrow" />
             </DemoButton>
             <button
               id="burger"
               className="burger"
               type="button"
-              aria-label="Menu"
+              aria-label={drawer ? 'Close menu' : 'Open menu'}
               aria-expanded={drawer}
               aria-controls="mnav"
               onClick={() => setDrawer((d) => !d)}
             >
-              <Icon name={drawer ? 'x' : 'menu'} />
+              <span aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -91,15 +96,22 @@ export default function Nav({ page }) {
 
       <nav className={`mnav${drawer ? ' open' : ''}`} id="mnav" aria-label="Mobile" inert={!drawer}>
         <ul className="mlist">
-          {MENU.map((m) => (
-            <li key={m.id}>
-              <a className="mg" href={m.href} onClick={close} aria-current={m.page === page ? 'page' : undefined}>{m.label}</a>
+          {MENU.map((m, i) => (
+            <li key={m.id} style={{ '--k': i }}>
+              <a className="mg" href={m.href} onClick={close} aria-current={m.page === page ? 'page' : undefined}>
+                {m.label}
+                <Icon name="chevr" />
+              </a>
             </li>
           ))}
         </ul>
         <div className="mnav-acts">
-          <a className="btn sec" href={LOGIN_URL} onClick={close}>Log in</a>
-          <DemoButton className="btn pri" onClick={close}>Book free demo<Icon name="arrow" /></DemoButton>
+          <DemoButton className="btn pri lg" onClick={close}>Book free demo<Icon name="arrow" /></DemoButton>
+          <a className="btn sec lg" href={LOGIN_URL} onClick={close}>Log in</a>
+        </div>
+        <div className="mnav-reach">
+          <a href={CONTACT.phoneHref}><Icon name="phone" />{CONTACT.phone}</a>
+          <a href={`mailto:${CONTACT.email}`}><Icon name="mail" />{CONTACT.email}</a>
         </div>
       </nav>
     </>

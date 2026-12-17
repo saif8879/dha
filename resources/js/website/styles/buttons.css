@@ -1,0 +1,113 @@
+/*
+ * One button system for the whole website.
+ *   .btn          base (48px high, 12px corners)
+ *   .pri          main action (blue)          .sec   second action (white, outlined)
+ *   .ghost        quiet action (text only)     .wht   main action on blue or navy
+ *   .ghb          second action on blue or navy
+ *   .sm / .lg     40px / 56px high
+ * Every button has hover, pressed, keyboard focus, disabled and busy (aria-busy="true") states.
+ */
+.btn {
+  --bh: 48px;
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--bh);
+  padding: 0 22px;
+  border: 1px solid transparent;
+  border-radius: var(--r-btn);
+  font: 600 15.5px/1 Inter, system-ui, sans-serif;
+  letter-spacing: -0.005em;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--fast) var(--ease), background-color var(--fast), border-color var(--fast), color var(--fast), box-shadow 0.25s var(--ease);
+}
+.btn.sm { --bh: 40px; padding: 0 16px; font-size: 14.5px; border-radius: var(--r-sm); }
+.btn.lg { --bh: 56px; padding: 0 28px; font-size: 16.5px; border-radius: 14px; }
+.btn .i { width: 18px; height: 18px; transition: transform 0.25s var(--ease); }
+.btn:hover .i:last-child { transform: translateX(3px); }
+.btn:focus-visible { outline: none; box-shadow: var(--ring), var(--btn-sh, none); }
+.btn:active { transform: translateY(0) scale(0.98); }
+.btn:disabled, .btn[aria-disabled='true'] { cursor: not-allowed; opacity: 0.55; transform: none; box-shadow: none; }
+
+/* Main action */
+.pri {
+  --btn-sh: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(11, 27, 51, 0.18), 0 10px 24px -12px rgba(11, 108, 255, 0.85);
+  background: linear-gradient(180deg, #2a82ff 0%, var(--blue) 55%, #075fe6 100%);
+  color: #fff;
+  box-shadow: var(--btn-sh);
+}
+.pri::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.3) 50%, transparent 65%);
+  transform: translateX(-100%);
+  transition: transform 0.8s var(--ease);
+}
+@media (hover: hover) {
+  .pri:hover { --btn-sh: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 2px 4px rgba(11, 27, 51, 0.16), 0 16px 30px -12px rgba(11, 108, 255, 0.9); background: linear-gradient(180deg, #3b8cff 0%, #1673ff 55%, var(--blue) 100%); transform: translateY(-1px); }
+  .pri:hover::after { transform: translateX(100%); }
+}
+
+/* Second action */
+.sec {
+  --btn-sh: 0 1px 2px rgba(11, 27, 51, 0.06);
+  background: #fff;
+  color: var(--ink);
+  border-color: var(--line-2);
+  box-shadow: var(--btn-sh);
+}
+@media (hover: hover) {
+  .sec:hover { background: var(--surface); border-color: #b4c6e3; transform: translateY(-1px); --btn-sh: 0 1px 2px rgba(11, 27, 51, 0.06), 0 10px 20px -14px rgba(11, 27, 51, 0.35); }
+}
+
+/* Quiet action */
+.ghost { background: transparent; color: var(--ink-2); }
+@media (hover: hover) { .ghost:hover { background: rgba(11, 27, 51, 0.05); color: var(--ink); } }
+
+/* On blue or navy backgrounds */
+.wht { --btn-sh: 0 1px 2px rgba(0, 0, 0, 0.12), 0 12px 26px -14px rgba(0, 0, 0, 0.55); background: #fff; color: var(--blue-d); box-shadow: var(--btn-sh); }
+.ghb { background: rgba(255, 255, 255, 0.06); color: #fff; border-color: rgba(255, 255, 255, 0.32); }
+@media (hover: hover) {
+  .wht:hover { background: #f1f6ff; transform: translateY(-1px); }
+  .ghb:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.55); transform: translateY(-1px); }
+}
+.wht:focus-visible, .ghb:focus-visible { box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.45); }
+
+/* Busy: the label stays for screen readers, a spinner shows on screen. */
+.btn[aria-busy='true'] { color: transparent; pointer-events: none; }
+.btn[aria-busy='true'] > * { visibility: hidden; }
+.btn[aria-busy='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-color: rgba(255, 255, 255, 0.4);
+  border-top-color: #fff;
+  animation: btn-spin 0.7s linear infinite;
+}
+.sec[aria-busy='true']::before, .wht[aria-busy='true']::before { border-color: rgba(11, 108, 255, 0.25); border-top-color: var(--blue); }
+@keyframes btn-spin { to { transform: rotate(360deg); } }
+
+/* A text link with an arrow, for "Learn more" style actions. */
+.tl { display: inline-flex; align-items: center; gap: 6px; color: var(--blue-d); font-weight: 600; text-decoration: none; border-radius: 6px; }
+.tl .i { width: 17px; height: 17px; transition: transform 0.25s var(--ease); }
+.tl:hover .i { transform: translateX(3px); }
+.tl:focus-visible { outline: 3px solid rgba(11, 108, 255, 0.45); outline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .btn .i, .pri::after { transition: none; }
+  .btn[aria-busy='true']::before { animation-duration: 1.6s; }
+}

@@ -9,7 +9,8 @@ export default defineConfig({
     plugins: [
         laravel({
             // website.tsx: the smaller start file for the public website pages (see app.blade.php).
-            input: ['resources/css/app.css', 'resources/js/app.js', 'resources/js/app.tsx', 'resources/js/website.tsx'],
+            // chrome.css: the website's top bar, footer and buttons for the plain policy pages (components/website-page.blade.php).
+            input: ['resources/css/app.css', 'resources/js/app.js', 'resources/js/app.tsx', 'resources/js/website.tsx', 'resources/js/website/styles/chrome.css'],
             refresh: true,
             fonts: [
                 bunny('Instrument Sans', {

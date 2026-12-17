@@ -1,18 +1,33 @@
-import { CONTACT, CONTACT_MAP_URL, FOOTER_ABOUT, FOOTER_COMPANY, FOOTER_LEGAL, FOOTER_PRODUCT, GRIEVANCE_OFFICER, SOCIAL } from '../data/content.js';
+import { CONTACT, CONTACT_MAP_URL, FOOTER_ABOUT, FOOTER_COLUMNS, SIGN_UP_URL, SOCIAL } from '../data/content.js';
+import { returnToTop } from '../lib/utils.js';
 import logoOnDark from '../assets/logo-full-dark.webp';
+import { DemoButton } from './DemoContext.jsx';
 import HomeLogo from './HomeLogo.jsx';
 import Icon from './Icon.jsx';
 import './Footer.css';
+
+/* One footer link: a page link, the demo form, or the cookie choice. */
+function FooterLink({ link }) {
+  if (link.demo) return <DemoButton className="flink">{link.label}</DemoButton>;
+  // Opens the cookie choice again (public/assets/website/consent.js).
+  if (link.prefs) return <button type="button" className="flink" data-cookie-preferences>{link.label}</button>;
+  return <a className="flink" href={link.href}>{link.label}</a>;
+}
 
 export default function Footer() {
   const year = new Date().getFullYear();
   return (
     <footer className="foot">
+      <div className="foot-bg" aria-hidden="true" />
       <div className="wrap">
         <div className="fg">
           <div className="fbr">
             <HomeLogo className="flogo" src={logoOnDark} width={104} height={108} />
             <p className="fabout">{FOOTER_ABOUT}</p>
+            <div className="fcta">
+              <DemoButton className="btn wht sm">Book free demo<Icon name="arrow" /></DemoButton>
+              <a className="btn ghb sm" href={SIGN_UP_URL}>Start free trial</a>
+            </div>
             {SOCIAL.length > 0 && (
               <ul className="fsoc" aria-label="Dhanode on social media">
                 {SOCIAL.map((s) => (
@@ -25,53 +40,49 @@ export default function Footer() {
               </ul>
             )}
           </div>
-          <nav className="fcol" aria-labelledby="foot-product">
-            <h2 id="foot-product">Product</h2>
-            <ul>
-              {FOOTER_PRODUCT.map((l) => (
-                <li key={l.href}><a href={l.href}>{l.label}</a></li>
-              ))}
-            </ul>
-          </nav>
-          <nav className="fcol" aria-labelledby="foot-company">
-            <h2 id="foot-company">Company</h2>
-            <ul>
-              {FOOTER_COMPANY.map((l) => (
-                <li key={l.label}><a href={l.href}>{l.label}</a></li>
-              ))}
-            </ul>
-          </nav>
-          <nav className="fcol" aria-labelledby="foot-legal">
-            <h2 id="foot-legal">Legal</h2>
-            <ul>
-              {FOOTER_LEGAL.map((l) => (
-                <li key={l.label}><a href={l.href}>{l.label}</a></li>
-              ))}
-              {/* Opens the cookie choice again (public/assets/website/consent.js). */}
-              <li><button type="button" className="fprefs" data-cookie-preferences>Cookie preferences</button></li>
-            </ul>
-          </nav>
-          <div className="fcol fct">
-            <h2>Get in touch</h2>
-            <ul>
-              <li><a href={CONTACT.phoneHref}><Icon name="phone" />{CONTACT.phone}</a></li>
-              <li><a href={`mailto:${CONTACT.email}`}><Icon name="mail" />{CONTACT.email}</a></li>
-              <li>
-                <a href={CONTACT_MAP_URL} target="_blank" rel="noopener noreferrer">
-                  <Icon name="pin" /><span>{CONTACT.address}</span>
-                </a>
-              </li>
-            </ul>
+          <div className="fcols">
+            {FOOTER_COLUMNS.map((col) => (
+              <nav className="fcol" key={col.id} aria-labelledby={`foot-${col.id}`}>
+                <h2 id={`foot-${col.id}`}>{col.title}</h2>
+                <ul>
+                  {col.links.map((l) => (
+                    <li key={l.label}><FooterLink link={l} /></li>
+                  ))}
+                </ul>
+              </nav>
+            ))}
           </div>
         </div>
+
+        <ul className="freach" aria-label="Contact Dhanode">
+          <li>
+            <a href={CONTACT.phoneHref}>
+              <span className="fic"><Icon name="phone" /></span>
+              <span><small>Call us</small>{CONTACT.phone}</span>
+            </a>
+          </li>
+          <li>
+            <a href={`mailto:${CONTACT.email}`}>
+              <span className="fic"><Icon name="mail" /></span>
+              <span><small>Email us</small>{CONTACT.email}</span>
+            </a>
+          </li>
+          <li>
+            <a href={CONTACT_MAP_URL} target="_blank" rel="noopener noreferrer">
+              <span className="fic"><Icon name="pin" /></span>
+              <span><small>Visit us</small>{CONTACT.address}</span>
+            </a>
+          </li>
+        </ul>
+
         <div className="fl">
           <p>© {year} {CONTACT.company}. All rights reserved.</p>
-          <p>
-            Grievance Officer: {GRIEVANCE_OFFICER.name}, {GRIEVANCE_OFFICER.title},{' '}
-            <a href={`mailto:${GRIEVANCE_OFFICER.email}`}>{GRIEVANCE_OFFICER.email}</a>
-          </p>
+          <button type="button" className="ftop" onClick={returnToTop}>
+            Back to top<Icon name="up" />
+          </button>
         </div>
       </div>
+      <p className="fword" aria-hidden="true">Dhanode</p>
     </footer>
   );
 }

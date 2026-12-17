@@ -1,7 +1,7 @@
 {{-- The Grievance Officer named in every policy (config/legal.php). --}}
 @php($officer = config('legal.grievance_officer'))
 <dl class="officer">
-    <dt>Grievance Officer</dt><dd>{{ $officer['name'] }}, {{ $officer['title'] }}</dd>
+    <dt>Grievance Officer</dt><dd>{{ filled($officer['name']) ? $officer['name'].', ' : '' }}{{ $officer['title'] }}</dd>
     <dt>Company</dt><dd>{{ config('company.name') }}</dd>
     <dt>Address</dt><dd>{{ config('company.address') }}</dd>
     <dt>Email</dt><dd><a href="mailto:{{ $officer['email'] }}">{{ $officer['email'] }}</a></dd>

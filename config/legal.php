@@ -8,9 +8,11 @@ return [
     'updated_on' => '15 December 2026',
     'version' => '1.0',
 
-    // Indian law (IT Rules 2021, Consumer Protection (E-Commerce) Rules 2020, DPDP Act 2023) requires a named Grievance Officer.
+    // The Grievance Officer's contact details, shown on every policy page.
+    // The person's name is not shown on the website. Indian rules (IT Rules 2021, Consumer Protection
+    // (E-Commerce) Rules 2020) expect a named officer: set GRIEVANCE_OFFICER_NAME on the server to show one.
     'grievance_officer' => [
-        'name' => 'Sudarshan',
+        'name' => env('GRIEVANCE_OFFICER_NAME'),
         'title' => 'Technical Head',
         'email' => 'connect@dhanode.com',
         'phone' => '+91 90360 41446',

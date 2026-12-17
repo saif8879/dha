@@ -1,0 +1,26 @@
+/*
+ * The website's top bar, footer and buttons for the plain policy pages
+ * (resources/views/components/website-page.blade.php). Those pages need no JavaScript,
+ * so the phone menu opens with <details> instead.
+ */
+@import './tokens.css';
+@import './buttons.css';
+@import '../components/Nav.css';
+@import '../components/Footer.css';
+
+.wrap { width: 100%; max-width: 1200px; margin: 0 auto; padding-inline: max(20px, env(safe-area-inset-left, 0px)); }
+.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+svg { display: block; }
+
+/* The bar stays on screen and is always the floating style. No blur, so the menu panel below it is placed on the page. */
+.nav.static { position: sticky; }
+.nav.static .nav-bar { background: rgba(255, 255, 255, 0.97); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.mnav-d { display: block; }
+.mnav-d > summary { list-style: none; }
+.mnav-d > summary::-webkit-details-marker { display: none; }
+.mnav-d[open] .burger span::before { transform: translateY(4px) rotate(45deg); }
+.mnav-d[open] .burger span::after { transform: translateY(-4px) rotate(-45deg); }
+.nav.static .mnav { inset: calc(var(--nav) + 10px) 0 0; padding-top: 18px; pointer-events: auto; background: #fff; border-top: 1px solid var(--line); }
+.nav.static .mnav .mlist > li { opacity: 1; transform: none; }
+html:has(.mnav-d[open]) { overflow: hidden; }
+@media (min-width: 1080px) { .mnav-d { display: none; } }

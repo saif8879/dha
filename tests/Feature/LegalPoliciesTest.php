@@ -18,7 +18,8 @@ class LegalPoliciesTest extends TestCase
                 ->assertSee('<h1>'.$title.'</h1>', false)
                 ->assertSee('Last updated: '.config('legal.updated_on'))
                 ->assertSee('Version '.config('legal.version'))
-                ->assertSee(config('legal.grievance_officer.name'))
+                ->assertSee('Grievance Officer')
+                ->assertSee(config('legal.grievance_officer.title'))
                 ->assertSee(config('legal.grievance_officer.email'))
                 ->assertSee('data-cookie-preferences', false)
                 ->assertSee('/assets/website/consent.js', false);
@@ -26,6 +27,17 @@ class LegalPoliciesTest extends TestCase
         foreach (['/terms-of-service' => '/terms', '/cookies' => '/cookie-policy', '/refund-policy' => '/refund-and-cancellation-policy', '/grievance' => '/grievance-redressal-policy'] as $from => $to) {
             $this->get($from)->assertRedirect($to);
         }
+    }
+
+    public function test_the_grievance_officer_is_named_only_when_the_server_sets_a_name(): void
+    {
+        config(['legal.grievance_officer.name' => null]);
+        $this->get(route('website.privacy'))->assertOk()
+            ->assertSee('<dd>'.config('legal.grievance_officer.title').'</dd>', false);
+
+        config(['legal.grievance_officer.name' => 'Test Officer']);
+        $this->get(route('website.privacy'))->assertOk()
+            ->assertSee('<dd>Test Officer, '.config('legal.grievance_officer.title').'</dd>', false);
     }
 
     public function test_the_website_footer_links_every_policy(): void

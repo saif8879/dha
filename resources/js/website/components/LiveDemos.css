@@ -5,7 +5,7 @@
 .showc .tag { background: rgba(255, 255, 255, 0.09); color: #9cc3ff; }
 .showc .s { color: #7db4ff; }
 .demos { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; }
-.demo { background: #fff; color: var(--ink); border-radius: 26px; padding: 24px; display: grid; gap: 18px; box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.7); }
+.demo { background: #fff; color: var(--ink); border-radius: var(--r-lg); padding: 24px; display: grid; gap: 18px; box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.7); }
 .dtop { display: flex; align-items: center; gap: 14px; }
 .dtop h3 { font-size: 21px; }
 .sub { color: var(--mute); font-size: 15px; margin-top: 2px; }
@@ -44,7 +44,7 @@
 .up .arr { animation: rise 1s ease-in-out infinite; }
 @keyframes rise { 50% { transform: translateY(-5px); } }
 .done .arr { opacity: 0; }
-.file { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 16px; }
+.file { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); }
 .ft { width: 44px; height: 44px; border-radius: 12px; background: #ffe4e6; color: #be123c; display: grid; place-items: center; font: 700 13px/1 Inter, sans-serif; flex: none; }
 .fm { flex: 1; }
 .fm .mrow { margin-bottom: 8px; }
@@ -54,7 +54,7 @@
 .plats { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .plats li { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14.5px; padding: 9px 12px; border-radius: 12px; background: #f6f8fb; }
 .plats li > i { width: 12px; height: 12px; border-radius: 4px; background: var(--c); }
-.ps { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 13px; color: #64748b; font-weight: 600; }
+.ps { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mute); font-weight: 600; }
 .ps .i { width: 16px; height: 16px; stroke-width: 2.6; }
 .plats li.ok .ps { color: var(--green); }
 .plats li.busy .ps::before { content: ''; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #bfdbfe; border-top-color: var(--blue); animation: spin 0.7s linear infinite; }
