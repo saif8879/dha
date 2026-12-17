@@ -49,7 +49,7 @@ class MetaGraphClient
         try {
             $response = $call();
         } catch (ConnectionException $e) {
-            Log::warning($name.' API not reachable', ['action' => $action, 'error' => LinkedInClient::cleanDetail($e->getMessage())]);
+            Log::warning($name.' API not reachable', ['action' => $action, 'error' => self::cleanDetail($e->getMessage())]);
             if ($creates) {
                 throw new SocialApiException($name.' did not answer in time. It may have published the post. Check '.$name.' before publishing again.', 'META_TIMEOUT', null, uncertain: true);
             }
@@ -62,7 +62,7 @@ class MetaGraphClient
         $error = (array) $response->json('error', []);
         $code = isset($error['code']) ? (int) $error['code'] : null;
         $subcode = isset($error['error_subcode']) ? (int) $error['error_subcode'] : null;
-        $detail = LinkedInClient::cleanDetail($error['error_user_msg'] ?? $error['message'] ?? $response->json('error_message') ?? null);
+        $detail = self::cleanDetail($error['error_user_msg'] ?? $error['message'] ?? $response->json('error_message') ?? null);
         $status = $response->status();
         Log::warning($name.' API error', array_filter([
             'action' => $action, 'status' => $status, 'code' => $code, 'subcode' => $subcode, 'type' => $error['type'] ?? null,
@@ -91,5 +91,15 @@ class MetaGraphClient
         }
 
         throw new SocialApiException($name.' refused '.$action.'.'.($suffix ?: ' No reason was given.'), 'META_REJECTED', $status, detail: $detail);
+    }
+
+    public static function cleanDetail(mixed $detail): ?string
+    {
+        if (is_string($detail)) {
+            // Meta can echo signed download URLs in both errors and container status messages.
+            $detail = preg_replace('~(https?://[^\s<>?"\']+)\?[^\s<>"\']+~i', '$1?[hidden]', $detail);
+        }
+
+        return LinkedInClient::cleanDetail($detail);
     }
 }

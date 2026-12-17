@@ -6,7 +6,6 @@ use App\Models\SocialConnection;
 use App\Models\SocialPost;
 use App\Models\SocialPostDestination;
 use App\Models\SocialPublishAttempt;
-use App\Services\LinkedIn\LinkedInClient;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -328,7 +327,7 @@ class SocialPublisher
             action: 'checking the upload')->json();
 
         return ['code' => strtoupper((string) ($data['status_code'] ?? $data['status'] ?? '')),
-            'detail' => LinkedInClient::cleanDetail($provider === 'instagram' ? ($data['status'] ?? null) : ($data['error_message'] ?? null))];
+            'detail' => MetaGraphClient::cleanDetail($provider === 'instagram' ? ($data['status'] ?? null) : ($data['error_message'] ?? null))];
     }
 
     private function waitForProcessing(SocialPostDestination $d, bool $justCreated): ?int

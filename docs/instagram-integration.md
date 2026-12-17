@@ -66,8 +66,9 @@ Connect. It lasts 10 minutes. The callback swaps the code for a 60-day token and
 expired link is refused. `social:maintain` refreshes tokens before they expire; if refreshing fails, the account
 shows **Reconnect required** and scheduled posts to it fail with a clear reason.
 
-**Publishing.** Meta downloads the files from Dhanode, so `APP_URL` must be public **https**. Dhanode gives Meta
-a short-lived signed link (`/api/v1/social/media/{id}`). The steps are:
+**Publishing.** Meta downloads each file from a short-lived signed link. With `MEDIA_STORAGE_DRIVER=s3`, Dhanode
+prepares Instagram feed photos as JPEGs before creating the container and signs a direct download from private S3.
+Other media uses `/api/v1/social/media/{id}`, which requires a public HTTPS `APP_URL`. The steps are:
 
 1. Create a container (`/me/media`).
 2. Wait until its `status_code` is `FINISHED`. Reels can take minutes; the job checks again without blocking.
@@ -112,6 +113,6 @@ and Instagram forms) arrive through `/api/v1/webhooks/meta/lead-ads`; see `docs/
 | "Setup required" | Add the app ID and secret, set `INSTAGRAM_ENABLED=true`, run `php artisan config:cache`. |
 | Sign-in says the redirect URL is invalid | The URL in the Meta app must match `social:check` exactly, including https. |
 | Posts stay "Queued" | The scheduler or the `social` queue is not running. Run `php artisan social:check`. |
-| Photo post fails with "could not download" | `APP_URL` is not public https, or a firewall blocks Meta. |
+| Photo post fails with "could not download" | Check that a fresh signed URL returns `200 OK` and `image/jpeg` on a GET from outside the app without cookies. Check the status in S3 or the web server logs. Keep the signed URL private. |
 | No messages arrive | Webhook fields not subscribed, the verify token differs, or messaging is not approved yet. The account card shows "not receiving". |
 | "Reconnect required" | The token expired or the person removed the app in Instagram. Click Reconnect. |

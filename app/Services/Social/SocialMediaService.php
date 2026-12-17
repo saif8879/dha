@@ -5,6 +5,7 @@ namespace App\Services\Social;
 use App\Models\SocialMedia;
 use App\Models\SocialPost;
 use App\Services\AI\Video\Mp4Inspector;
+use App\Services\Storage\MediaS3Adapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -14,9 +15,8 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Photos and videos for Instagram and Threads. Files are stored privately; Meta fetches each one through a signed
- * link that expires (Meta requires a public URL and downloads the file itself). The server never downloads a link
- * someone typed, so there is no server-side request to an arbitrary address.
+ * Photos and videos for Instagram and Threads. Files are stored privately, and Meta downloads them through
+ * short-lived signed URLs.
  */
 class SocialMediaService
 {
@@ -96,17 +96,51 @@ class SocialMediaService
     /** The link Meta downloads the file from. Signed and short-lived; it only serves this one file. */
     public function publicUrl(SocialMedia $media, bool $forInstagramFeed = false): string
     {
+        $expiresAt = now()->addMinutes((int) config('instagram.media_link_minutes', 120));
         $parameters = ['media' => $media->public_id];
-        if ($forInstagramFeed && InstagramFeedPhoto::needsConversion($media)) {
-            $parameters['instagram_feed'] = '1';
+        if ($forInstagramFeed) {
+            $disk = Storage::disk($media->disk);
+            if ($disk instanceof MediaS3Adapter) {
+                $path = $this->prepareInstagramFeedPhoto($media, $disk);
+
+                return $disk->temporaryUrl($path, $expiresAt, ['ResponseContentType' => 'image/jpeg']);
+            }
+            if (InstagramFeedPhoto::needsConversion($media)) {
+                $parameters['instagram_feed'] = '1';
+            }
         }
 
-        return URL::temporarySignedRoute('social.media.public', now()->addMinutes((int) config('instagram.media_link_minutes', 120)), $parameters);
+        return URL::temporarySignedRoute('social.media.public', $expiresAt, $parameters);
+    }
+
+    private function prepareInstagramFeedPhoto(SocialMedia $media, MediaS3Adapter $disk): string
+    {
+        $needsConversion = InstagramFeedPhoto::needsConversion($media);
+        $path = $needsConversion ? $media->path.'.instagram-feed.jpg' : $media->path;
+        if ($disk->fileExists($path)) {
+            return $path;
+        }
+        if (! $needsConversion || ! $disk->fileExists($media->path)) {
+            throw new SocialApiException('The original Instagram photo is missing. Upload it again.', 'SOCIAL_MEDIA_MISSING');
+        }
+        $jpeg = InstagramFeedPhoto::jpeg($disk->path($media->path));
+        if ($jpeg === null) {
+            throw new SocialApiException('Could not prepare the Instagram photo. Save it as a JPEG and upload it again.', 'INSTAGRAM_PHOTO_CONVERSION_FAILED');
+        }
+        if (! $disk->put($path, $jpeg, ['ContentType' => 'image/jpeg', 'visibility' => 'private'])) {
+            throw new SocialApiException('Could not save the Instagram photo for publishing. It will be tried again.', 'SOCIAL_MEDIA_STORAGE_ERROR', retryable: true);
+        }
+
+        return $path;
     }
 
     public function delete(SocialMedia $media): void
     {
-        Storage::disk($media->disk)->delete($media->path);
+        $disk = Storage::disk($media->disk);
+        if ($disk instanceof MediaS3Adapter && $media->kind === 'image' && InstagramFeedPhoto::needsConversion($media)) {
+            $disk->delete($media->path.'.instagram-feed.jpg');
+        }
+        $disk->delete($media->path);
         $media->delete();
     }
 

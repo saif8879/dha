@@ -18,9 +18,13 @@ use App\Models\SocialPost;
 use App\Models\SocialPostDestination;
 use App\Models\SocialWebhookEvent;
 use App\Models\User;
+use App\Services\Social\MetaGraphClient;
 use App\Services\Social\SocialAnalyticsService;
+use App\Services\Social\SocialMediaService;
 use App\Services\Social\SocialPublisher;
 use App\Services\Social\SocialWebhookService;
+use App\Services\Storage\MediaS3Adapter;
+use Aws\S3\S3Client;
 use Database\Seeders\DatabaseSeeder;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -34,6 +38,8 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use League\Flysystem\Filesystem;
+use League\Flysystem\Local\LocalFilesystemAdapter;
 use Tests\TestCase;
 
 /** Instagram and Threads. Every Meta call is faked: these tests never reach instagram.com, threads.net or facebook.com. */
@@ -318,6 +324,51 @@ class SocialMediaIntegrationTest extends TestCase
         // Running again never publishes twice.
         app(SocialPublisher::class)->run($d->id);
         $this->assertCount(1, $this->calls('POST', 'graph.instagram.com/v27.0/me/media_publish'));
+    }
+
+    public function test_s3_instagram_photo_is_converted_before_meta_receives_its_download_url(): void
+    {
+        Queue::fake();
+        $storage = Storage::disk('local');
+        $adapter = new LocalFilesystemAdapter($storage->path('objects'));
+        $client = new S3Client(['version' => 'latest', 'region' => 'eu-north-1', 'credentials' => ['key' => 'test', 'secret' => 'test']]);
+        $disk = new MediaS3Adapter(new Filesystem($adapter), $adapter, [
+            'bucket' => 'test-bucket', 'root' => 'private', 'working_directory' => $storage->path('working'),
+        ], $client);
+        Storage::set('local', $disk);
+
+        [$user, $business, $base] = $this->tenant();
+        $account = $this->account($business);
+        $post = $this->draft($base, [['connection_id' => $account->public_id, 'format' => 'image']]);
+        $this->upload($base, $post['id'], UploadedFile::fake()->image('wide.png', 2000, 500));
+        $media = SocialPost::where('public_id', $post['id'])->firstOrFail()->media()->sole();
+        $jpegPath = $media->path.'.instagram-feed.jpg';
+        $this->routes = [
+            'POST graph.instagram.com/v27.0/me/media' => function (HttpRequest $request) use ($disk, $jpegPath) {
+                $image = getimagesizefromstring($disk->get($jpegPath));
+                $this->assertSame([1440, 754, 'image/jpeg'], [$image[0], $image[1], $image['mime']]);
+                $url = $request['image_url'];
+                $this->assertSame('test-bucket.s3.eu-north-1.amazonaws.com', parse_url($url, PHP_URL_HOST));
+                $this->assertSame('/private/'.$jpegPath, parse_url($url, PHP_URL_PATH));
+                parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+                $this->assertSame('image/jpeg', $query['response-content-type']);
+                $this->assertArrayHasKey('X-Amz-Signature', $query);
+                $this->assertStringNotContainsString($query['X-Amz-Signature'], MetaGraphClient::cleanDetail('Failed to fetch '.$url));
+
+                return ['id' => 'container-s3'];
+            },
+            'GET graph.instagram.com/v27.0/container-s3' => ['status_code' => 'FINISHED'],
+            'POST graph.instagram.com/v27.0/me/media_publish' => ['id' => '18000000000000004'],
+            'GET graph.instagram.com/v27.0/18000000000000004' => ['permalink' => 'https://www.instagram.com/p/ABC124/'],
+        ];
+        $published = $this->postJson($base.'/posts/'.$post['id'].'/publish')->assertOk()->json('data');
+        $destination = $this->runPublisher($published['destinations'][0]['id']);
+        $this->assertSame('published', $destination->status);
+        $this->assertSame('image/png', getimagesizefromstring($disk->get($media->path))['mime']);
+
+        app(SocialMediaService::class)->delete($media);
+        $this->assertFalse($disk->fileExists($jpegPath));
+        $this->assertFalse($disk->fileExists($media->path));
     }
 
     public function test_media_rules_block_wrong_files_before_anything_is_sent(): void
