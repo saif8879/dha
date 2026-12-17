@@ -53,32 +53,28 @@ class WhatsappController extends Controller
         $business = $this->activeBusiness();
         $branchId = $this->branchId($request->input('branch_id'));
         $duplicate = WhatsappAccount::where('business_id', $business->id)->where('branch_id', $branchId)->where('connection_status', 'connected')->whereNull('deleted_at')->exists();
-        abort_if($duplicate, 422, 'An active WhatsApp connection already exists for this scope.');
+        abort_if($duplicate, 422, $branchId ? 'This branch already has a connected WhatsApp number.' : 'This business already has a connected WhatsApp number.');
+        $this->removeAbandonedScans((int) $business->id);
         app(\App\Services\Billing\AccountLimits::class)->assertCanAdd((int) $business->id, 'whatsapp_numbers', 1, 'branch_id');
         $instanceName = 'dhanode_'.$business->public_id.'_'.Str::lower(Str::random(6));
 
+        // Customer-facing messages: plain words, no service names or settings. The details go to the error log.
         try {
             $qr = $this->evolution->createQrSession($instanceName);
         } catch (ConnectionException $e) {
             report($e);
 
-            return ApiResponse::error(
-                'Evolution WhatsApp service is not running at '.config('services.evolution.base_url').'. Start the WhatsApp QR service, then generate QR again.',
-                'WHATSAPP_PROVIDER_UNREACHABLE',
-                503
-            );
+            return ApiResponse::error('Adding a WhatsApp number is not available right now. Please try again in a few minutes.', 'WHATSAPP_PROVIDER_UNREACHABLE', 503);
         } catch (RequestException $e) {
             report($e);
 
-            return ApiResponse::error(
-                'Evolution WhatsApp service rejected the QR request. Check EVOLUTION_API_KEY and service logs.',
-                'WHATSAPP_PROVIDER_REQUEST_FAILED',
-                502
-            );
+            return ApiResponse::error('WhatsApp could not make a QR code right now. Please try again in a few minutes.', 'WHATSAPP_PROVIDER_REQUEST_FAILED', 502);
         } catch (RuntimeException $e) {
+            $notSetUp = $e->getMessage() === 'Evolution API is not configured.';
+
             return ApiResponse::error(
-                $e->getMessage(),
-                $e->getMessage() === 'Evolution API is not configured.' ? 'WHATSAPP_PROVIDER_NOT_CONFIGURED' : 'WHATSAPP_PROVIDER_NOT_READY',
+                $notSetUp ? 'Adding a WhatsApp number is not set up yet. Please contact Dhanode support.' : $e->getMessage(),
+                $notSetUp ? 'WHATSAPP_PROVIDER_NOT_CONFIGURED' : 'WHATSAPP_PROVIDER_NOT_READY',
                 503
             );
         }
@@ -120,23 +116,17 @@ class WhatsappController extends Controller
         } catch (ConnectionException $e) {
             report($e);
 
-            return ApiResponse::error(
-                'Evolution WhatsApp service is not running at '.config('services.evolution.base_url').'.',
-                'WHATSAPP_PROVIDER_UNREACHABLE',
-                503
-            );
+            return ApiResponse::error('We could not check the WhatsApp connection right now. Please try again in a few minutes.', 'WHATSAPP_PROVIDER_UNREACHABLE', 503);
         } catch (RequestException $e) {
             report($e);
 
-            return ApiResponse::error(
-                'Evolution WhatsApp service rejected the status request. Check EVOLUTION_API_KEY and service logs.',
-                'WHATSAPP_PROVIDER_REQUEST_FAILED',
-                502
-            );
+            return ApiResponse::error('We could not check the WhatsApp connection right now. Please try again in a few minutes.', 'WHATSAPP_PROVIDER_REQUEST_FAILED', 502);
         } catch (RuntimeException $e) {
+            $notSetUp = $e->getMessage() === 'Evolution API is not configured.';
+
             return ApiResponse::error(
-                $e->getMessage(),
-                $e->getMessage() === 'Evolution API is not configured.' ? 'WHATSAPP_PROVIDER_NOT_CONFIGURED' : 'WHATSAPP_PROVIDER_NOT_READY',
+                $notSetUp ? 'Adding a WhatsApp number is not set up yet. Please contact Dhanode support.' : $e->getMessage(),
+                $notSetUp ? 'WHATSAPP_PROVIDER_NOT_CONFIGURED' : 'WHATSAPP_PROVIDER_NOT_READY',
                 503
             );
         }
@@ -576,6 +566,17 @@ class WhatsappController extends Controller
         abort_unless($business, 404, 'Active business not found');
 
         return $business;
+    }
+
+    /**
+     * QR scans this business started and never finished. Each one left a "Pending scan" row; after 30 minutes
+     * without a check the code has long expired, so the row is put away (kept for history, shown nowhere).
+     */
+    private function removeAbandonedScans(int $businessId): void
+    {
+        DB::table('whatsapp_accounts')->where('business_id', $businessId)->where('provider', 'evolution')
+            ->whereIn('connection_status', ['pending', 'qr_pending'])->whereNull('connected_at')->whereNull('deleted_at')
+            ->where('updated_at', '<', now()->subMinutes(30))->update(['deleted_at' => now(), 'updated_at' => now()]);
     }
 
     private function upsertQrAccount(object $business, string $instanceName, ?int $branchId, array $values): object

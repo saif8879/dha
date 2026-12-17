@@ -275,7 +275,7 @@
                 </table>
                 <div style="font-size: 9.5px; color: #64748b; line-height: 1.45;">
                     <strong style="color: #334155;">Dhanode Technologies Llp</strong><br>
-                    Website: www.dhanode.com &bull; Support: support@dhanode.com<br>
+                    Website: www.dhanode.com &bull; Support: {{ config('company.email') }}<br>
                     GSTIN: 27AABCD1234E1Z5 &bull; CIN: U72900MH2024PTC123456
                 </div>
             </td>
@@ -307,7 +307,7 @@
                     </div>
                     <div class="meta-line"><strong>GSTIN / Tax ID:</strong> 27AABCD1234E1Z5</div>
                     <div class="meta-line"><strong>State:</strong> Maharashtra (Code: 27)</div>
-                    <div class="meta-line"><strong>Email:</strong> billing@dhanode.com</div>
+                    <div class="meta-line"><strong>Email:</strong> {{ config('company.email') }}</div>
                 </div>
             </td>
             <td style="width: 3%;"></td>
@@ -457,7 +457,7 @@
                     1. This is a computer-generated tax invoice and requires no physical signature.<br>
                     2. Payment has been verified and settled via authorized banking/payment gateway partner.<br>
                     3. Cloud services are activated upon receipt of successful payment confirmation.<br>
-                    4. For any queries regarding this invoice, please reach out to billing@dhanode.com.
+                    4. For any queries regarding this invoice, please reach out to {{ config('company.email') }}.
                 </div>
             </td>
             <td style="width: 40%; text-align: right;">

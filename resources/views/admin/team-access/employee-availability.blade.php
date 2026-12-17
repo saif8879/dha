@@ -4,7 +4,7 @@
 <x-page-header 
     title="Employee Availability & Status" 
     subtitle="Monitor real-time agent presence, shift readiness, and live workload allocation"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Team & Access' => '/admin/team-access/employee-list', 'Availability' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Staff' => '/admin/team-access/employee-list', 'Availability' => '#']"
 />
 
 <div class="row g-4 mb-4">

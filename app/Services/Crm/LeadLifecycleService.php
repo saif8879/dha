@@ -10,6 +10,8 @@ class LeadLifecycleService
     /** Stage code => [name, sort order, win probability, matching lead status]. */
     public const SALES_STAGES = [
         'contacted' => ['Customer Contacted', 2, 20, 'contacted'],
+        'qualified' => ['Qualified', 3, 40, 'qualified'],
+        'appointment_booked' => ['Appointment Booked', 4, 55, 'appointment_booked'],
         'proposal_sent' => ['Proposal Shared', 5, 70, 'proposal_shared'],
     ];
 
@@ -21,6 +23,7 @@ class LeadLifecycleService
             return;
         }
         if ($this->closed($lead)) {
+            $this->stampClosed($lead);
             $this->syncClosedStage($lead);
             $this->cancelOpenFollowups($lead);
         } else {
@@ -64,6 +67,19 @@ class LeadLifecycleService
         $stage = DB::table('lead_pipeline_stages')->where('pipeline_id', $lead->pipeline_id)->where('code', $code)->value('id');
         if ($stage && (int) $stage !== (int) $lead->stage_id) {
             DB::table('leads')->where('id', $lead->id)->update(['stage_id' => $stage]);
+        }
+    }
+
+    /** A lead given a Won or Lost stage in any way gets its won or lost time, so "Won leads" on the dashboard counts it. */
+    private function stampClosed(object $lead): void
+    {
+        if ($lead->converted_at || $lead->lost_at) {
+            return;
+        }
+        $category = DB::table('lead_statuses')->where('id', $lead->status_id)->value('category');
+        if (in_array($category, ['won', 'lost'], true)) {
+            DB::table('leads')->where('id', $lead->id)->update([$category === 'won' ? 'converted_at' : 'lost_at' => now()]);
+            $lead->{$category === 'won' ? 'converted_at' : 'lost_at'} = now();
         }
     }
 

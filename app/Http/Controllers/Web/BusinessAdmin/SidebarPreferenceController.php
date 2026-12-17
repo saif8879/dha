@@ -23,7 +23,7 @@ class SidebarPreferenceController extends Controller
         ], [
             'order.*.in' => 'This menu page does not exist.',
             'hidden.*.in' => 'This menu page does not exist.',
-            'hidden.*.not_in' => 'System Settings always stays in the menu.',
+            'hidden.*.not_in' => BusinessSidebar::label(BusinessSidebar::PINNED).' always stays in the menu.',
         ]);
 
         $layout = BusinessSidebar::normalize($data);

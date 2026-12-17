@@ -17,7 +17,7 @@
                 <button type="button" class="dash-more" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Lead management links"><x-lucide name="ellipsis" size="22" stroke="3" /></button>
                 <ul class="dropdown-menu dropdown-menu-end">
                     <li><a class="dropdown-item" href="{{ $leadList }}">View all leads</a></li>
-                    <li><a class="dropdown-item" href="{{ route('admin.leads.pipeline-kanban') }}">Pipeline board</a></li>
+                    <li><a class="dropdown-item" href="{{ route('admin.leads.pipeline-kanban') }}">Sales Board</a></li>
                     <li><a class="dropdown-item" href="{{ route('admin.leads.lead-assignment') }}">Lead assignment</a></li>
                     <li><a class="dropdown-item" href="{{ route('admin.leads.assignment-rules') }}">Assignment rules</a></li>
                 </ul>

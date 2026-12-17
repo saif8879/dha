@@ -64,8 +64,7 @@ class SocialController extends Controller
             $destinations = SocialPostDestination::where('business_id', $bid)->where('provider', $provider);
             $providers[$provider] = [
                 'configured' => SocialOAuthService::configured($provider),
-                'setup_message' => SocialOAuthService::configured($provider) ? null
-                    : SocialEntitlements::label($provider).' is not set up on this server yet. The platform administrator must add the '.SocialEntitlements::label($provider).' app keys.',
+                'setup_message' => SocialOAuthService::configured($provider) ? null : SocialOAuthService::notReadyMessage($provider),
                 'capabilities' => $provider === 'instagram'
                     ? ['publishing' => true, 'messaging' => (bool) config('instagram.messaging_enabled'), 'comments' => (bool) config('instagram.comments_enabled'), 'insights' => (bool) config('instagram.insights_enabled')]
                     : ['publishing' => true, 'replies' => (bool) config('threads.replies_enabled'), 'mentions' => (bool) config('threads.mentions_enabled'), 'insights' => (bool) config('threads.insights_enabled')],
@@ -103,7 +102,7 @@ class SocialController extends Controller
         $bid = self::authorizeSocial($r, 'social.manage');
         $provider = self::provider($r);
         if (! SocialOAuthService::configured($provider)) {
-            return ApiResponse::error(SocialEntitlements::label($provider).' is not set up on this server yet. Ask the platform administrator to add the app keys.', 'SOCIAL_NOT_CONFIGURED', 422);
+            return ApiResponse::error(SocialOAuthService::notReadyMessage($provider), 'SOCIAL_NOT_CONFIGURED', 422);
         }
         $data = $r->validate(['client' => 'nullable|in:web,mobile']);
         $this->entitlements->assertCanConnect($bid, $provider);

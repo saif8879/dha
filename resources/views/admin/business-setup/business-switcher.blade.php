@@ -25,7 +25,7 @@
                 <form action="/admin/business-setup/business-switcher/{{ $b->id }}" method="POST">
                     @csrf
                     <button type="submit" class="btn btn-navy w-100 btn-sm" {{ session('active_business_id') == $b->id ? 'disabled' : '' }}>
-                        Switch Context
+                        Open this business
                     </button>
                 </form>
             </div>

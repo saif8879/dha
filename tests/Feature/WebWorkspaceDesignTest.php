@@ -41,7 +41,7 @@ class WebWorkspaceDesignTest extends TestCase
         $business = DB::table('businesses')->where('slug', 'web-parity-north')->first();
         DB::table('audit_logs')->insert(['business_id' => $business->id, 'event' => 'workspace.test_activity', 'created_at' => now()->toDateTimeString()]);
         $this->actingAs($owner)->withSession(['active_business_id' => $business->id])->get('/admin/dashboard/owner-dashboard')
-            ->assertOk()->assertSee('Follow-up Tasks')->assertSee('Workspace Test Activity')->assertSee('Voice Calling');
+            ->assertOk()->assertSee('Follow-up Tasks')->assertSee('Workspace Test Activity')->assertSee('AI Calling');
         $this->get('/admin/dashboard/branch-manager-dashboard')->assertOk()->assertViewHas('branchMembers', 2)->assertViewHas('branchFollowups', 0);
     }
 
@@ -67,7 +67,11 @@ class WebWorkspaceDesignTest extends TestCase
     {
         config(['obd.key' => 'never-expose-voice-secret', 'obd.username' => null]);
         $this->actingAs(User::where('email', 'parity.owner@example.test')->first());
-        $this->get('/admin/voice-calling')->assertOk()->assertSee('voice-workspace.js')->assertDontSee('never-expose-voice-secret');
+        // Not set up yet: a short "coming soon" page instead of the setup screens.
+        $this->get('/admin/voice-calling')->assertOk()->assertSee('AI Calling is coming soon')->assertDontSee('voice-workspace.js')->assertDontSee('never-expose-voice-secret');
+        config(['obd.username' => 'voice-user', 'obd.push_url' => 'https://voice.example.test/push', 'obd.webhook_secret' => 'voice-webhook-secret']);
+        $this->get('/admin/voice-calling')->assertOk()->assertSee('voice-workspace.js')->assertDontSee('AI Calling is coming soon')->assertDontSee('never-expose-voice-secret');
+        config(['obd.username' => null]);
         $business = DB::table('businesses')->where('id', session('active_business_id'))->value('public_id');
         $this->getJson('/api/v1/businesses/'.$business.'/voice-calling')->assertOk()->assertJsonPath('data.configured', false);
         Http::assertNothingSent();

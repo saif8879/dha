@@ -125,7 +125,7 @@ class MsgKingIntegrationTest extends TestCase
         $this->actingAs($owner)->withSession(['active_business_id' => $business])
             ->get('/admin/whatsapp/msgking?tab=overview&waba_id=waba-1')
             ->assertOk()
-            ->assertSee('WhatsApp Campaign Studio')
+            ->assertSee('WhatsApp Broadcast')
             ->assertSee('Launch')
             ->assertDontSee('Other');
         Http::assertSent(fn ($request) => ! str_contains($request->url(), '/campaigns') || str_contains($request->url(), 'waba_id=waba-1'));
@@ -139,7 +139,7 @@ class MsgKingIntegrationTest extends TestCase
         $this->actingAs($owner)->withSession(['active_business_id' => $business])
             ->get('/admin/whatsapp/msgking?tab=settings')
             ->assertOk()
-            ->assertSee('WhatsApp Campaign Studio')
+            ->assertSee('WhatsApp Broadcast')
             ->assertDontSee('Secure API connection')
             ->assertDontSee('Read API key');
 
@@ -262,11 +262,11 @@ class MsgKingIntegrationTest extends TestCase
             ['id' => 'waba-1', 'name' => 'Assigned account'], ['id' => 'waba-2', 'name' => 'Other account'],
         ]])]);
         $this->actingAs($otherOwner)->withSession(['active_business_id' => $other])
-            ->get('/admin/whatsapp/msgking?tab=send')->assertOk()->assertSee('Setup required')->assertDontSee('Assigned account')
-            ->assertSee('MSGKING_BUSINESS_PUBLIC_ID='.DB::table('businesses')->where('id', $other)->value('public_id'));
+            ->get('/admin/whatsapp/msgking?tab=send')->assertOk()->assertSee('is being set up for your account')->assertDontSee('Assigned account')
+            ->assertDontSee('MSGKING_BUSINESS_PUBLIC_ID');
         Http::assertNothingSent();
         $this->actingAs($owner)->withSession(['active_business_id' => $business])
-            ->get('/admin/whatsapp/msgking?tab=send')->assertOk()->assertSee('Bulk session campaign')
+            ->get('/admin/whatsapp/msgking?tab=send')->assertOk()->assertSee('Broadcast to many customers')
             ->assertSee('Assigned account')->assertDontSee('Other account')->assertDontSee('combined-key');
         Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer combined-key'));
         $this->expectException(RuntimeException::class);

@@ -10,6 +10,25 @@ use RuntimeException;
 
 class MsgKingApiGateway
 {
+    /**
+     * WhatsApp Broadcast can be used by this business: the server has the service key and a WhatsApp
+     * account is assigned to the business. The menu uses this to hide the page until it is set up.
+     * The answer is kept for the rest of the request, so calling it on every page costs one lookup.
+     */
+    public static function readyFor(?int $businessId): bool
+    {
+        if (! $businessId) {
+            return false;
+        }
+        $key = 'whatsapp_broadcast_ready_'.$businessId;
+        $attributes = request()->attributes;
+        if (! $attributes->has($key)) {
+            $attributes->set($key, app(self::class)->configured($businessId));
+        }
+
+        return (bool) $attributes->get($key);
+    }
+
     public function configured(int $businessId, bool $reply = false): bool
     {
         return filled($this->apiKey($reply)) && $this->allowedWabas($businessId) !== [];
@@ -96,7 +115,7 @@ class MsgKingApiGateway
     {
         $key = $this->apiKey($reply);
         if (! filled($key)) {
-            throw new RuntimeException('MsgKing API credentials are not configured for this business.');
+            throw new RuntimeException('WhatsApp Broadcast is not set up for this business yet.');
         }
 
         return Http::baseUrl(rtrim((string) config('services.msgking.base_url'), '/'))
@@ -117,23 +136,24 @@ class MsgKingApiGateway
     {
         $allowed = $this->allowedWabas($businessId);
         if ($allowed === [] || ! in_array($wabaId, $allowed, true)) {
-            throw new RuntimeException('The selected WABA is not assigned to this business.');
+            throw new RuntimeException('This WhatsApp account is not linked to your business.');
         }
     }
 
+    /** Plain words for the business owner. The service's own reply is kept short and never names the service. */
     private function errorMessage(int $status, mixed $body): string
     {
         $provider = is_array($body) ? data_get($body, 'message', data_get($body, 'error.message')) : null;
         $safe = match ($status) {
-            401 => 'MsgKing rejected the API key.',
-            403 => 'MsgKing scope or WABA access is missing.',
-            404 => 'MsgKing resource was not found.',
-            409 => 'MsgKing rejected a conflicting idempotency request.',
-            429 => 'MsgKing rate limit or monthly quota was reached.',
-            502, 503 => 'MsgKing is temporarily unavailable.',
-            default => 'MsgKing request failed.',
+            401, 403 => 'WhatsApp Broadcast could not open your WhatsApp account. Please contact support.',
+            404 => 'This message or report was not found.',
+            409 => 'This message was already sent.',
+            429 => 'Too many messages were sent. Please wait a few minutes and try again.',
+            502, 503 => 'WhatsApp Broadcast is busy right now. Please try again in a few minutes.',
+            default => 'The message could not be sent. Please try again.',
         };
+        $provider = $provider ? trim((string) preg_replace('/\b(msg\s*king|message\s*king)\b/i', 'WhatsApp service', (string) $provider)) : null;
 
-        return $provider ? $safe.' '.str($provider)->limit(240) : $safe;
+        return $provider ? $safe.' ('.str($provider)->limit(200).')' : $safe;
     }
 }

@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Web\BusinessAdmin;
 use App\Http\Controllers\Controller;
 use App\Rules\MobileNumber;
 use App\Services\Crm\CustomerLinkService;
+use App\Services\Crm\LeadCatalog;
 use App\Services\Crm\LeadDuplicateService;
+use App\Services\Crm\LeadSearch;
 use App\Services\WebParity\BusinessRecordsService;
 use App\Services\WebParity\WorkspaceReportService;
 use App\Services\Crm\CallSummaryService;
@@ -21,6 +23,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LeadsController extends Controller
 {
+    /** Cards shown in one Sales Board column. The list page shows all leads of a stage. */
+    private const BOARD_CARDS = 50;
+
     public function __construct(private readonly LeadDuplicateService $duplicates) {}
 
     public function index(Request $request): View
@@ -31,27 +36,28 @@ class LeadsController extends Controller
         $query = $this->leadQuery($businessId)
             ->when($branchId, fn ($q) => $q->where('leads.branch_id', $branchId))
             ->when($request->filled('status'), fn ($q) => $q->where('statuses.code', $request->string('status')->toString()))
+            ->when($request->filled('source'), fn ($q) => $q->where('sources.code', $request->string('source')->toString()))
             ->when($request->filled('temperature'), fn ($q) => $q->where('leads.ai_temperature', $request->string('temperature')->lower()->toString()))
-            ->when($request->boolean('unassigned'), fn ($q) => $q->whereNull('leads.assigned_to'))
-            ->when($term !== '', function ($q) use ($term): void {
-                $like = "%{$term}%";
-                $q->where(fn ($s) => $s->where('leads.first_name', 'like', $like)->orWhere('leads.last_name', 'like', $like)
-                    ->orWhere('leads.mobile', 'like', $like)->orWhere('leads.email', 'like', $like)
-                    ->orWhere('leads.company_name', 'like', $like)->orWhere('leads.requirement', 'like', $like));
-            });
+            ->when($request->boolean('unassigned'), fn ($q) => $q->whereNull('leads.assigned_to'));
+        LeadSearch::apply($query, $term);
         $leads = $query->orderByDesc('leads.last_activity_at')->orderByDesc('leads.id')->paginate(15)->withQueryString();
         $branches = DB::table('branches')->where('business_id', $businessId)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']);
         $statuses = $this->statuses($businessId);
+        $sources = $this->sources($businessId);
         $summaryBase = DB::table('leads')->where('business_id', $businessId)->whereNull('deleted_at')->when($branchId, fn ($q) => $q->where('branch_id', $branchId));
         app(\App\Services\Crm\LeadVisibility::class)->apply($summaryBase, $request, $businessId);
         $summary = [
             'total' => (clone $summaryBase)->count(),
-            'hot' => (clone $summaryBase)->where('ai_temperature', 'hot')->count(),
+            // A lead is hot when its stage is Hot or the AI marked it hot. Each lead is counted once.
+            'hot' => (clone $summaryBase)->where(fn ($q) => $q->where('ai_temperature', 'hot')
+                ->orWhereIn('status_id', DB::table('lead_statuses')->where('code', 'hot')->select('id')))->count(),
             'unassigned' => (clone $summaryBase)->whereNull('assigned_to')->count(),
             'today' => (clone $summaryBase)->whereDate('created_at', today())->count(),
         ];
+        // "No leads yet" is only shown when nothing was searched or filtered.
+        $filtered = $term !== '' || $request->boolean('unassigned') || collect(['status', 'source', 'temperature', 'branch_id'])->contains(fn ($key) => $request->filled($key));
 
-        return view('admin.leads.lead-list', compact('leads', 'branches', 'statuses', 'summary'));
+        return view('admin.leads.lead-list', compact('leads', 'branches', 'statuses', 'sources', 'summary', 'filtered'));
     }
 
     public function create(): View
@@ -173,11 +179,41 @@ class LeadsController extends Controller
         if (! empty($data['status_id'])) {
             $updates['status_id'] = $data['status_id'];
         }
-        DB::table('leads')->where('id', $lead->id)->update($updates);
-        $this->activity($lead->id, 'lead_updated', 'Lead updated', 'Lead details were updated from the web CRM.');
-        app(\App\Services\Crm\LeadNotificationService::class)->changed($lead->id, $lead);
+        [$changed, $old, $new] = $this->changes($lead, $updates);
+        DB::transaction(function () use ($lead, $updates, $changed, $old, $new): void {
+            DB::table('leads')->where('id', $lead->id)->update($updates);
+            // A stage changed here is saved in the history exactly like "Update stage", so stage history and alerts match.
+            if (isset($updates['status_id']) && (int) $updates['status_id'] !== (int) $lead->status_id) {
+                $status = $this->statuses($lead->business_id)->firstWhere('id', (int) $updates['status_id']);
+                $this->activity($lead->id, 'status_changed', 'Lead moved to '.$status->name, null, ['status_id' => $lead->status_id], ['status_id' => $status->id, 'code' => $status->code]);
+            }
+            if ($changed) {
+                $this->activity($lead->id, 'lead_updated', 'Lead updated', 'Changed: '.implode(', ', $changed).'.', $old, $new);
+            }
+            app(\App\Services\Crm\LeadNotificationService::class)->changed($lead->id, $lead);
+        });
 
         return redirect()->route('admin.leads.lead-details', $lead->id)->with('success', 'Lead updated successfully.');
+    }
+
+    /** What the edit form changed, in plain words ("name, mobile, budget"), with the old and new saved values. */
+    private function changes(object $lead, array $updates): array
+    {
+        $labels = ['first_name' => 'name', 'last_name' => 'name', 'mobile_country_code' => 'mobile', 'mobile' => 'mobile', 'email' => 'email',
+            'company_name' => 'company', 'linkedin_profile_url' => 'LinkedIn profile', 'branch_id' => 'branch', 'source_id' => 'source',
+            'budget_min_minor' => 'budget', 'budget_max_minor' => 'budget', 'currency' => 'budget', 'location_text' => 'location',
+            'expected_purchase_at' => 'expected purchase date', 'priority' => 'priority', 'requirement' => 'requirement'];
+        $text = fn ($field, $value) => $field === 'expected_purchase_at' ? substr((string) $value, 0, 10) : trim((string) $value);
+        [$changed, $old, $new] = [[], [], []];
+        foreach ($labels as $field => $label) {
+            if (array_key_exists($field, $updates) && $text($field, $lead->$field ?? null) !== $text($field, $updates[$field])) {
+                $changed[$label] = $label;
+                $old[$field] = $lead->$field ?? null;
+                $new[$field] = $updates[$field];
+            }
+        }
+
+        return [array_values($changed), $old, $new];
     }
 
     public function merge(Request $request, int|string $id): RedirectResponse
@@ -277,9 +313,12 @@ class LeadsController extends Controller
     public function changeStatus(Request $request, int|string $id): RedirectResponse
     {
         $lead = $this->findLead($id);
-        $data = $request->validate(['status' => ['required', 'in:won,converted,not_interested,rejected'], 'reason' => ['nullable', 'string', 'max:2000'], 'deal_value' => ['nullable', 'numeric', 'min:0']]);
-        $code = in_array($data['status'], ['won', 'converted'], true) ? 'converted' : $data['status'];
-        $status = $this->statuses($lead->business_id)->firstWhere('code', $code);
+        $data = $request->validate(['status' => ['required', 'in:won,converted,not_interested,rejected,lost'], 'reason' => ['nullable', 'string', 'max:2000'], 'deal_value' => ['nullable', 'numeric', 'min:0']],
+            ['status.in' => 'Choose how the lead was closed.', 'deal_value.numeric' => 'Enter the deal value as a number.', 'deal_value.min' => 'Deal value cannot be below 0.']);
+        $statuses = $this->statuses($lead->business_id);
+        // "Won" is its own stage. Where it is missing, a won lead is closed as "Converted", which also counts as won.
+        $code = $data['status'] === 'won' && ! $statuses->contains('code', 'won') ? 'converted' : $data['status'];
+        $status = $statuses->firstWhere('code', $code);
         abort_unless($status, 422, 'Selected lead status is unavailable.');
         if ($this->terminal($lead)) {
             return (int) $lead->status_id === (int) $status->id ? back()->with('success', 'Lead was already closed with this status.') : back()->withErrors(['status' => 'This lead is already closed and its status cannot be changed.']);
@@ -317,7 +356,7 @@ class LeadsController extends Controller
         if ((int) $status->id !== (int) $lead->status_id) {
             DB::transaction(function () use ($lead, $status, $data): void {
                 DB::table('leads')->where('id', $lead->id)->update(['status_id' => $status->id, 'last_activity_at' => now(), 'updated_at' => now()]);
-                $this->activity($lead->id, 'status_changed', 'Lead moved to '.$status->name, $data['note'] ?? null);
+                $this->activity($lead->id, 'status_changed', 'Lead moved to '.$status->name, $data['note'] ?? null, ['status_id' => $lead->status_id], ['status_id' => $status->id, 'code' => $status->code]);
                 app(\App\Services\Crm\LeadNotificationService::class)->changed($lead->id, $lead);
             });
         }
@@ -370,14 +409,26 @@ class LeadsController extends Controller
         return app(WorkspaceReportService::class)->show('assignment');
     }
 
+    /** Sales Board: one column for every stage, also an empty one, so no lead is hidden. */
     public function kanban(): View
     {
-        $statuses = $this->statuses($this->businessId());
-        $leads = $this->leadQuery($this->businessId())->orderByDesc('leads.last_activity_at')->orderByDesc('leads.id')->limit(500)->get();
-        $columns = $statuses->map(fn ($status) => (object) ['status' => $status, 'leads' => $leads->where('status_code', $status->code)->values()])
-            ->filter(fn ($column) => $column->leads->isNotEmpty() || in_array($column->status->code, ['new', 'contacted', 'proposal_shared', 'converted'], true))->values();
+        $businessId = $this->businessId();
+        $statuses = $this->statuses($businessId);
+        // Counted by code: a business's own stage and the built-in stage with the same code share one column.
+        $totals = $this->leadQuery($businessId)->select('statuses.code')->selectRaw('COUNT(*) as total')->groupBy('statuses.code')->pluck('total', 'code');
+        $columns = $statuses->map(function ($status) use ($businessId, $totals) {
+            $total = (int) ($totals[$status->code] ?? 0);
 
-        return view('admin.leads.pipeline-kanban', compact('columns'));
+            return (object) [
+                'status' => $status,
+                'closed' => filter_var($status->is_final, FILTER_VALIDATE_BOOLEAN) || in_array($status->category, ['won', 'lost'], true),
+                'total' => $total,
+                'leads' => $total ? $this->leadQuery($businessId)->where('statuses.code', $status->code)
+                    ->orderByDesc('leads.last_activity_at')->orderByDesc('leads.id')->limit(self::BOARD_CARDS)->get() : collect(),
+            ];
+        });
+
+        return view('admin.leads.pipeline-kanban', ['columns' => $columns, 'openStatuses' => $this->openStatuses($businessId), 'limit' => self::BOARD_CARDS]);
     }
 
     public function assignmentRules(): View
@@ -489,7 +540,16 @@ class LeadsController extends Controller
 
     private function statuses(int $businessId)
     {
-        return DB::table('lead_statuses')->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $businessId))->orderByDesc('business_id')->orderBy('sort_order')->get()->unique('code')->values();
+        // A business's own stage replaces the built-in stage with the same code ("IS NULL" sorts the same on PostgreSQL and SQLite).
+        return DB::table('lead_statuses')->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $businessId))->orderByRaw('business_id IS NULL')->orderBy('sort_order')
+            ->get()->unique('code')->sortBy('sort_order')->values();
+    }
+
+    /** Sources for the list filter, one per code. A business's own source replaces the built-in one. */
+    private function sources(int $businessId)
+    {
+        return DB::table('lead_sources')->where(fn ($q) => $q->whereNull('business_id')->orWhere('business_id', $businessId))->where('is_active', true)
+            ->orderByRaw('business_id IS NULL')->get(['code', 'name'])->unique('code')->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
     }
 
     private function openStatuses(int $businessId)
@@ -542,7 +602,54 @@ class LeadsController extends Controller
             'linkedin_profile_url' => \App\Rules\LinkedInProfileUrl::normalize($request->input('linkedin_profile_url')),
         ]);
 
-        $data = $request->validate(['linkedin_profile_url' => ['nullable', 'string', 'max:300', new \App\Rules\LinkedInProfileUrl], 'first_name' => ['required', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'], 'last_name' => ['nullable', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'], 'email' => ['nullable', 'email', 'max:190'], 'mobile_country_code' => ['nullable', 'regex:/^\+[1-9][0-9]{0,3}$/'], 'mobile' => ['required', new MobileNumber($countryCode, $lead?->mobile)], 'company_name' => ['nullable', 'string', 'max:190'], 'requirement' => [$lead ? 'nullable' : 'required', 'string', 'max:5000'], 'branch_id' => ['nullable', 'integer', 'exists:branches,id'], 'status_id' => ['nullable', 'integer', 'exists:lead_statuses,id'], 'source_id' => ['nullable', 'integer', 'exists:lead_sources,id'], 'budget_min' => ['nullable', 'numeric', 'min:0'], 'budget_max' => ['nullable', 'numeric', 'gte:budget_min'], 'currency' => ['nullable', 'string', 'size:3'], 'location' => ['nullable', 'string', 'max:255'], 'expected_purchase_at' => ['nullable', 'date', 'after_or_equal:today'], 'priority' => ['required', 'in:LOW,NORMAL,HIGH,CRITICAL']]);
+        // A date saved before today stays as it is when other details of the lead are edited.
+        $savedDate = $lead?->expected_purchase_at ? substr((string) $lead->expected_purchase_at, 0, 10) : null;
+        $keepsDate = $savedDate !== null && $request->input('expected_purchase_at') === $savedDate;
+        $today = now('Asia/Kolkata')->startOfDay();
+        // Add and Edit use the same rules. Every message is shown under its own field.
+        $data = $request->validate([
+            'linkedin_profile_url' => ['nullable', 'string', 'max:300', new \App\Rules\LinkedInProfileUrl],
+            'first_name' => ['required', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'],
+            'last_name' => ['nullable', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'],
+            'email' => ['nullable', 'email', 'max:190'],
+            'mobile_country_code' => ['nullable', 'regex:/^\+[1-9][0-9]{0,3}$/'],
+            'mobile' => ['required', new MobileNumber($countryCode, $lead?->mobile)],
+            'company_name' => ['nullable', 'string', 'max:190'],
+            'requirement' => ['required', 'string', 'max:5000'],
+            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
+            'status_id' => ['nullable', 'integer', 'exists:lead_statuses,id'],
+            'source_id' => ['nullable', 'integer', 'exists:lead_sources,id'],
+            'budget_min' => ['nullable', 'numeric', 'min:0'],
+            'budget_max' => ['nullable', 'numeric', 'min:0', ...($request->filled('budget_min') ? ['gte:budget_min'] : [])],
+            'currency' => ['nullable', 'string', 'size:3'],
+            'location' => ['nullable', 'string', 'max:255'],
+            'expected_purchase_at' => ['nullable', 'date_format:Y-m-d', ...($keepsDate ? [] : ['after_or_equal:'.$today->toDateString()])],
+            'priority' => ['required', 'in:'.implode(',', array_keys(LeadCatalog::PRIORITIES))],
+        ], [
+            'first_name.required' => 'Enter the first name.',
+            'first_name.regex' => 'Use only letters in the name.',
+            'last_name.regex' => 'Use only letters in the name.',
+            'email.email' => 'Enter a valid email address, like name@example.com.',
+            'mobile_country_code.regex' => 'Enter a country code like +91.',
+            'mobile.required' => 'Enter the mobile number.',
+            'requirement.required' => 'Write what the customer is looking for.',
+            'branch_id.exists' => 'Selected branch is unavailable for this business.',
+            'source_id.exists' => 'Selected lead source is unavailable.',
+            'status_id.exists' => 'Choose one of the listed stages.',
+            'budget_min.numeric' => 'Enter the budget as a number, like 50000.',
+            'budget_max.numeric' => 'Enter the budget as a number, like 100000.',
+            'budget_min.min' => 'The budget cannot be less than 0.',
+            'budget_max.min' => 'The budget cannot be less than 0.',
+            'budget_max.gte' => 'Maximum budget must be the same as or more than the minimum budget.',
+            'expected_purchase_at.date_format' => 'Choose a valid date.',
+            'expected_purchase_at.after_or_equal' => 'Expected purchase date cannot be in the past. Choose '.$today->format('d M Y').' or a later date.',
+            'priority.required' => 'Choose a priority.',
+            'priority.in' => 'Choose a priority.',
+        ], [
+            'first_name' => 'first name', 'last_name' => 'last name', 'mobile' => 'mobile number', 'mobile_country_code' => 'country code',
+            'company_name' => 'company', 'linkedin_profile_url' => 'LinkedIn profile', 'budget_min' => 'minimum budget', 'budget_max' => 'maximum budget',
+            'expected_purchase_at' => 'expected purchase date', 'branch_id' => 'branch', 'source_id' => 'source', 'status_id' => 'stage',
+        ]);
         $businessId = $this->businessId();
         if (! empty($data['branch_id'])) {
             if (! DB::table('branches')->where('business_id', $businessId)->where('id', $data['branch_id'])->whereNull('deleted_at')->exists()) {
@@ -606,10 +713,11 @@ class LeadsController extends Controller
         return DB::table('business_user')->join('users', 'users.id', '=', 'business_user.user_id')->leftJoin('roles', 'roles.id', '=', 'business_user.role_id')->where('business_user.business_id', $lead->business_id)->where('business_user.employment_status', 'active')->where('users.status', 'active')->when($lead->branch_id, fn ($q) => $q->where(fn ($s) => $s->whereExists(fn ($b) => $b->selectRaw('1')->from('branch_user')->whereColumn('branch_user.user_id', 'users.id')->where('branch_user.branch_id', $lead->branch_id))->orWhereNotExists(fn ($b) => $b->selectRaw('1')->from('branch_user')->whereColumn('branch_user.user_id', 'users.id'))))->orderBy('users.name')->get(['users.id', 'users.public_id', 'users.name', 'users.email', 'roles.name as role_name']);
     }
 
-    private function activity(int $leadId, string $type, string $subject, ?string $description): void
+    private function activity(int $leadId, string $type, string $subject, ?string $description, array $old = [], array $new = []): void
     {
         $lead = DB::table('leads')->where('id', $leadId)->first();
-        DB::table('lead_activities')->insert(['public_id' => (string) Str::ulid(), 'business_id' => $lead->business_id, 'branch_id' => $lead->branch_id, 'lead_id' => $leadId, 'actor_user_id' => auth()->id(), 'activity_type' => $type, 'subject' => $subject, 'description' => $description, 'activity_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('lead_activities')->insert(['public_id' => (string) Str::ulid(), 'business_id' => $lead->business_id, 'branch_id' => $lead->branch_id, 'lead_id' => $leadId, 'actor_user_id' => auth()->id(), 'activity_type' => $type, 'subject' => $subject, 'description' => $description,
+            'old_values' => $old ? json_encode($old, JSON_UNESCAPED_UNICODE) : null, 'new_values' => $new ? json_encode($new, JSON_UNESCAPED_UNICODE) : null, 'activity_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
         DB::table('leads')->where('id', $leadId)->update(['last_activity_at' => now(), 'updated_at' => now()]);
     }
 }

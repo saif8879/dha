@@ -52,6 +52,15 @@ Route::put('/businesses/{business}/training-sessions/{session}/language', [AiTra
 
 Route::post('/webhooks/msgking', MsgKingWebhookController::class)->middleware('throttle:120,1')->name('api.v1.msgking.webhook');
 
+// Lead capture: website forms, Google Ads lead forms, IndiaMART and Justdial send new enquiries to a business's secret address.
+// No sign-in, session or CSRF: the key in the address is checked instead. Justdial can also send a lead as a link (GET).
+// The name is not an api.v1.* one: those are the mobile app's fixed contract.
+Route::post('/lead-capture/{token}/{source}', \App\Http\Controllers\Api\V1\LeadCaptureController::class)
+    ->where('source', 'website|google-ads|indiamart|justdial')->middleware('throttle:120,1,lead-capture')
+    ->withoutMiddleware(\Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class)->name('lead-capture.receive');
+Route::get('/lead-capture/{token}/justdial', \App\Http\Controllers\Api\V1\LeadCaptureController::class)->defaults('source', 'justdial')
+    ->middleware('throttle:120,1,lead-capture')->withoutMiddleware(\Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class);
+
 Route::get('/businesses/{business}/msgking', [MsgKingController::class, 'overview'])->middleware(['auth:sanctum', 'tenant'])->name('api.v1.msgking.overview');
 Route::get('/businesses/{business}/msgking/chats', [MsgKingController::class, 'chats'])->middleware(['auth:sanctum', 'tenant'])->name('api.v1.msgking.chats');
 Route::get('/businesses/{business}/msgking/messages', [MsgKingController::class, 'messages'])->middleware(['auth:sanctum', 'tenant'])->name('api.v1.msgking.messages');

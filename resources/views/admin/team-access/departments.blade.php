@@ -4,7 +4,7 @@
 <x-page-header 
     title="Business Departments" 
     subtitle="Organize team members by functional operational units (Sales, Support, Marketing, Tech)"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Team & Access' => '/admin/team-access/employee-list', 'Departments' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Staff' => '/admin/team-access/employee-list', 'Departments' => '#']"
 >
     <x-slot:actions>
         <button class="btn btn-navy btn-sm" data-bs-toggle="modal" data-bs-target="#newDepartmentModal">

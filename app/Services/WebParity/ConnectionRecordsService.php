@@ -22,9 +22,9 @@ class ConnectionRecordsService
             ->select('id', 'name', 'provider_ad_account_id', 'currency', 'timezone', 'status')->paginate(20)
             ->through(fn ($row) => $this->labels($row, ['status']));
 
-        return $this->page('Meta Ad Accounts', 'Ad accounts connected to this business.', $rows,
+        return $this->page('Facebook ad accounts', 'Ad accounts connected to this business.', $rows,
             ['name' => 'Ad account', 'provider_ad_account_id' => 'Account ID', 'currency' => 'Currency', 'timezone' => 'Time zone', 'status' => 'Status'],
-            ['Connected pages' => route('admin.meta-ads.social-accounts'), 'Ads insights' => route('admin.meta-ads.ads-insights-dashboard')]);
+            ['Connect Facebook' => route('admin.meta-ads.connect-facebook-instagram'), 'Campaigns' => route('admin.meta-ads.campaign-list'), 'Connected pages' => route('admin.meta-ads.social-accounts'), 'Ad results' => route('admin.meta-ads.ads-insights-dashboard')]);
     }
 
     public function adCreatives(int $businessId): View
@@ -97,7 +97,9 @@ class ConnectionRecordsService
     /** Everything that is really connected: WhatsApp numbers, Meta accounts and other saved apps. */
     public function connections(int $businessId): View
     {
-        $whatsapp = $this->inBranch(DB::table('whatsapp_accounts')->where('business_id', $businessId)->whereNull('deleted_at'), 'branch_id')->orderByDesc('id')
+        // The same numbers as the WhatsApp Numbers page: connected ones only. A QR scan that was started
+        // and never finished, or a number that was disconnected, is not a connected app.
+        $whatsapp = $this->inBranch(DB::table('whatsapp_accounts')->where('business_id', $businessId)->whereNull('deleted_at')->where('connection_status', 'connected'), 'branch_id')->orderByDesc('id')
             ->get(['display_phone_number', 'business_account_name', 'connection_status', 'connected_at'])
             ->map(fn ($row) => (object) ['app' => 'WhatsApp', 'account' => $row->display_phone_number ?: $row->business_account_name, 'status' => $row->connection_status, 'connected_at' => $row->connected_at]);
         $social = DB::table('social_accounts')->where('business_id', $businessId)->orderByDesc('id')->get(['provider', 'account_name', 'status', 'connected_at'])
@@ -114,12 +116,13 @@ class ConnectionRecordsService
         $other = $this->inBranch(DB::table('integration_connections')->where('business_id', $businessId), 'branch_id')->orderByDesc('id')->get(['provider', 'connection_name', 'status', 'connected_at'])
             ->map(fn ($row) => (object) ['app' => Str::headline((string) $row->provider), 'account' => $row->connection_name, 'status' => $row->status, 'connected_at' => $row->connected_at]);
 
-        return $this->page('Connected Apps', 'Apps and accounts connected to this business.',
+        $admin = app(\App\Services\Auth\RbacService::class)->isBusinessAdmin(auth()->id(), $businessId);
+
+        return $this->page('Settings', 'Connected apps: the apps and accounts linked to this business.',
             $whatsapp->concat($social)->concat($other)->map(fn ($row) => $this->labels($this->dates($row, ['connected_at']), ['status']))->values(),
             ['app' => 'App', 'account' => 'Account', 'status' => 'Status', 'connected_at' => 'Connected on'],
             ['Connect an app' => route('admin.integrations-system.connect-integration')]
-            + (app(\App\Services\Auth\RbacService::class)->isBusinessAdmin(auth()->id(), $businessId)
-                ? ['Google imports' => route('google.sync.index')] : []));
+            + ($admin ? ['Lead capture' => route('admin.integrations-system.connect-integration').'#lead-capture', 'Google imports' => route('google.sync.index')] : []));
     }
 
     public function webhooks(int $businessId): View

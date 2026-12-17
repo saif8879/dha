@@ -4,7 +4,7 @@
 <x-page-header
     title="Test, Approve and Activate"
     subtitle="Try your AI with customer questions before it talks to customers"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'AI Training' => '/admin/ai-training/training-session', 'Test and approve' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Teach AI' => '/admin/ai-training/training-session', 'Test and approve' => '#']"
 />
 @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
 @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif

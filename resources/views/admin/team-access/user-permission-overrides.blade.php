@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 @section('content')
-<x-page-header title="User Permission Overrides" subtitle="Apply explicit grants or denials at business or branch scope" :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Team & Access' => '/admin/team-access/employee-list', 'Overrides' => '#']" />
+<x-page-header title="User Permission Overrides" subtitle="Apply explicit grants or denials at business or branch scope" :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Staff' => '/admin/team-access/employee-list', 'Overrides' => '#']" />
 <div class="card card-custom border-0 shadow-sm rounded-3 p-4">
 <form method="POST" action="{{ route('admin.team-access.user-permission-overrides.update', $userId) }}">
 @csrf @method('PUT')

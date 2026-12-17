@@ -17,6 +17,10 @@
     </x-slot:actions>
 </x-page-header>
 
+@if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
+{{-- The add and edit forms are in pop-ups, so problems are listed here after the page reloads. --}}
+@if($errors->any())<div class="alert alert-danger" role="alert"><div class="fw-semibold mb-1">The date was not saved:</div><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+
 <div class="card border-0 shadow-sm rounded-3">
     <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
         <h6 class="mb-0 fw-bold text-navy"><i class="bi bi-calendar-heart me-2 text-danger"></i>Recorded Special Dates</h6>

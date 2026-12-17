@@ -1,4 +1,4 @@
-// LinkedIn Automation workspace. Talks only to Dhanode's own API (/api/v1/businesses/{id}/linkedin);
+// LinkedIn workspace. Talks only to Dhanode's own API (/api/v1/businesses/{id}/linkedin);
 // LinkedIn tokens never reach the browser. Every action is checked again on the server.
 document.addEventListener('DOMContentLoaded', () => {
     const root = document.querySelector('#linkedinWorkspace');
@@ -103,10 +103,10 @@ document.addEventListener('DOMContentLoaded', () => {
         $('liStats').setAttribute('aria-busy', 'false');
 
         const setup = [];
-        if (!ov.configured) setup.push(`<div class="alert alert-warning"><strong>Setup required.</strong> ${esc(ov.setup_message)}</div>`);
+        if (!ov.configured) setup.push(`<div class="alert alert-info">${esc(ov.setup_message)}</div>`);
         else if (!ov.connections.length) setup.push(`<div class="alert alert-info d-flex flex-wrap gap-2 justify-content-between align-items-center"><span>Connect a LinkedIn profile to start publishing.</span>${can('manage') ? '<button class="btn btn-sm btn-linkedin" data-li-action="connect">Connect LinkedIn</button>' : '<span class="small">Ask a business admin to connect LinkedIn.</span>'}</div>`);
         if (ov.summary.verification_required) setup.push(`<div class="alert alert-warning">${ov.summary.verification_required} post(s) may already be on LinkedIn. <button class="btn btn-sm btn-link p-0 align-baseline" data-li-goto="failed">Check them</button> before trying again.</div>`);
-        if (ov.queue?.stuck) setup.push(`<div class="alert alert-danger"><strong>${ov.queue.stuck} post(s) have been waiting to publish for more than 5 minutes.</strong> The server's LinkedIn background worker is not running. Ask your platform administrator to check the scheduler and the <code>linkedin</code> queue worker. The posts are sent as soon as it runs.</div>`);
+        if (ov.queue?.stuck) setup.push(`<div class="alert alert-danger"><strong>${ov.queue.stuck} post(s) have been waiting to publish for more than 5 minutes.</strong> They will go out as soon as our system catches up. If this message stays, please contact support.</div>`);
         if (ov.settings.automation_paused) setup.push('<div class="alert alert-secondary">Automation is paused. Scheduled posts are waiting. <button class="btn btn-sm btn-link p-0 align-baseline" data-li-goto="automation">Resume</button></div>');
         ov.connections.filter(c => ['expiring', 'expired', 'reconnect_required'].includes(c.token_state)).forEach(c => setup.push(`<div class="alert alert-warning">${esc(c.name)}: ${c.token_state === 'expiring' ? `LinkedIn access ends in ${esc(c.expires_in_days)} day(s).` : 'LinkedIn access has ended.'} Reconnect to keep scheduled posts going. ${c.connected_by_me && can('manage') ? `<button class="btn btn-sm btn-link p-0 align-baseline" data-li-action="connect">Reconnect</button>` : ''}</div>`));
         const sched = schedulerInfo(ov.scheduler);
@@ -115,12 +115,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
         $('liUpcoming').innerHTML = ov.upcoming.length ? `<ul class="list-unstyled mb-0">${ov.upcoming.map(p => `<li class="d-flex gap-2 py-2 border-bottom"><i class="bi bi-${TYPE_ICON[p.post_type] || 'fonts'} text-primary"></i><div class="flex-grow-1 text-truncate"><button class="btn btn-link p-0 text-start text-truncate d-block" data-li-action="details" data-id="${esc(p.id)}">${esc(p.title || p.commentary.slice(0, 90) || 'Untitled')}</button><span class="small text-muted">${esc(p.scheduled_local)} · ${esc(destLabel(p.destination))}</span></div>${badge(p.status)}</li>`).join('')}</ul>` : '<p class="text-muted mb-0">Nothing scheduled. <button class="btn btn-link p-0 align-baseline" data-li-action="new-post">Write a post</button>.</p>';
 
-        const plan = ov.plan, usage = ov.usage;
+        const plan = ov.plan, usage = ov.usage, hasAccount = ov.configured && ov.connections.length > 0;
         const limit = (used, max) => max === null ? `${used} (no limit)` : `${used} of ${max}`;
         $('liHealth').innerHTML = `<dl class="row small mb-0">
-            <dt class="col-6">LinkedIn app</dt><dd class="col-6">${ov.configured ? '<span class="text-success">Set up</span>' : '<span class="text-warning">Setup required</span>'}</dd>
+            <dt class="col-6">LinkedIn</dt><dd class="col-6">${ov.configured ? '<span class="text-success">Ready</span>' : '<span class="text-muted">Not available yet</span>'}</dd>
             <dt class="col-6">Scheduler</dt><dd class="col-6">${(i => `<span class="text-${i.ok ? 'success' : 'danger'}" title="${esc(i.text)}">${esc(i.label)}</span>`)(schedulerInfo(ov.scheduler))}</dd>
-            <dt class="col-6">Automation</dt><dd class="col-6">${ov.settings.automation_paused ? 'Paused' : 'On'}</dd>
+            <dt class="col-6">Automation</dt><dd class="col-6">${!hasAccount ? 'Off until a LinkedIn account is connected' : ov.settings.automation_paused ? 'Paused' : 'On'}</dd>
             <dt class="col-6">Accounts</dt><dd class="col-6">${limit(usage.accounts, plan.accounts)}</dd>
             <dt class="col-6">Posts this month</dt><dd class="col-6">${plan.publishing ? limit(usage.monthly_posts, plan.monthly_posts) : 'Not in your plan'}</dd>
             <dt class="col-6">Scheduled posts</dt><dd class="col-6">${limit(usage.scheduled_posts, plan.scheduled_posts)}</dd>
@@ -132,7 +132,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const counts = {drafts: s.drafts, scheduled: s.scheduled, failed: s.failed + s.verification_required};
         root.querySelectorAll('[data-li-count]').forEach(el => { const n = counts[el.dataset.liCount]; el.classList.toggle('d-none', !n); el.textContent = n || ''; el.className = `badge rounded-pill ms-1 ${el.dataset.liCount === 'failed' ? 'text-bg-danger' : 'text-bg-secondary'} ${n ? '' : 'd-none'}`; });
         // Buttons that need a role.
-        document.querySelectorAll('[data-li-action="new-post"]').forEach(b => b.disabled = !can('create'));
+        // Posts need a connected LinkedIn account: until then the create buttons stay off and say why.
+        document.querySelectorAll('[data-li-action="new-post"]').forEach(b => { b.disabled = !can('create') || !hasAccount; b.title = hasAccount ? '' : 'Connect a LinkedIn account to create posts.'; });
+        $('liCreateHint')?.classList.toggle('d-none', hasAccount || !can('create'));
         root.querySelectorAll('[data-li-action="connect"]').forEach(b => b.disabled = !can('manage') || !ov.configured);
         root.querySelectorAll('[data-li-action="schedule-new"]').forEach(b => b.disabled = !can('manage') || !ov.destinations.length);
         $('liSettingsSave').disabled = !can('manage');
@@ -164,7 +166,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ${can('manage') && c.connected_by_me ? '<button class="btn btn-sm btn-outline-primary" data-li-action="connect">Reconnect</button>' : ''}
                 ${can('manage') ? `<button class="btn btn-sm btn-outline-danger" data-li-action="disconnect" data-id="${esc(c.id)}" data-name="${esc(c.name)}">Disconnect</button>` : ''}
             </div></div></div>`;
-        }).join('') : `<div class="col-12"><div class="text-center text-muted border rounded py-5"><i class="bi bi-linkedin fs-1 text-primary d-block mb-2"></i>No LinkedIn account connected yet.${!ov.configured ? '<br><span class="small">LinkedIn is not set up on this server yet.</span>' : ''}</div></div>`;
+        }).join('') : `<div class="col-12"><div class="text-center text-muted border rounded py-5"><i class="bi bi-linkedin fs-1 text-primary d-block mb-2"></i>No LinkedIn account connected yet.${!ov.configured ? `<br><span class="small">${esc(ov.setup_message)}</span>` : ''}</div></div>`;
         $('liAccounts').insertAdjacentHTML('beforeend', '<div class="col-12"><p class="small text-muted">Disconnecting deletes the saved LinkedIn access in Dhanode and cancels its scheduled posts. To remove Dhanode on LinkedIn as well, open LinkedIn → Settings → Data privacy → Permitted services.</p></div>');
     }
     async function connect() {
@@ -224,10 +226,12 @@ document.addEventListener('DOMContentLoaded', () => {
         $('liComposeError').classList.add('d-none');
         if (!keepResult) $('liComposeResult').innerHTML = '';
         fillDestinations(post?.destination);
-        const editable = !post || post.actions.edit;
+        // A new post needs a connected account; saved posts keep their own edit rights.
+        const editable = post ? post.actions.edit : !!ov?.configured && (ov?.connections?.length ?? 0) > 0;
         $('liComposeForm').querySelectorAll('input,textarea,select,button').forEach(el => { if (el.dataset.liAction !== 'compose-reset') el.disabled = !editable || !can('create'); });
+        $('liComposeNeedsAccount')?.classList.toggle('d-none', !!post || ((ov?.connections?.length ?? 0) > 0 && !!ov?.configured));
         markClean();
-        if (!editable) composeStatus(' <span class="small text-muted">Read only in this state</span>');
+        if (!editable && post) composeStatus(' <span class="small text-muted">Read only in this state</span>');
         updateTypeUI(); renderMedia(); preview(); showOutcome(post);
         setPublishing(publishing);
     }
@@ -726,7 +730,10 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadAutomation() {
         schedules = (await api('/schedules')).data;
         const st = ov.settings;
-        $('liAutomationState').innerHTML = `<div><h2 class="h6 mb-1">${st.automation_paused ? '<i class="bi bi-pause-circle text-warning"></i> Automation is paused' : '<i class="bi bi-play-circle text-success"></i> Automation is on'}</h2><p class="small text-muted mb-0">${st.automation_paused ? `Paused ${esc(fmt(st.paused_at))}. Scheduled and recurring posts wait. Posts more than 24 hours late are not sent and need a new time.` : 'Approved scheduled posts and recurring queues publish on time.'} Scheduler: ${(i => i.ok ? 'running' : `<span class="text-danger">${esc(i.text)}</span>`)(schedulerInfo(ov.scheduler))}.</p></div>
+        if (!ov.configured || !ov.connections.length) {
+            // Nothing can be published without an account, so automation is not on.
+            $('liAutomationState').innerHTML = `<div><h2 class="h6 mb-1"><i class="bi bi-pause-circle text-secondary"></i> Automation is off</h2><p class="small text-muted mb-0">${ov.configured ? 'It starts working after you connect a LinkedIn account.' : esc(ov.setup_message)}</p></div>${ov.configured && can('manage') ? '<button class="btn btn-linkedin" data-li-action="connect"><i class="bi bi-linkedin"></i> Connect LinkedIn</button>' : ''}`;
+        } else $('liAutomationState').innerHTML = `<div><h2 class="h6 mb-1">${st.automation_paused ? '<i class="bi bi-pause-circle text-warning"></i> Automation is paused' : '<i class="bi bi-play-circle text-success"></i> Automation is on'}</h2><p class="small text-muted mb-0">${st.automation_paused ? `Paused ${esc(fmt(st.paused_at))}. Scheduled and recurring posts wait. Posts more than 24 hours late are not sent and need a new time.` : 'Approved scheduled posts and recurring queues publish on time.'} Scheduler: ${(i => i.ok ? 'running' : `<span class="text-danger">${esc(i.text)}</span>`)(schedulerInfo(ov.scheduler))}.</p></div>
             ${can('manage') ? (st.automation_paused ? '<button class="btn btn-success" data-li-action="resume">Resume automation</button>' : '<button class="btn btn-outline-warning" data-li-action="pause">Pause all automation</button>') : ''}`;
         $('liSchedules').innerHTML = schedules.length ? `<div class="card"><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Name</th><th>Posts as</th><th>When</th><th>Next slot</th><th>Queue</th><th>Status</th><th></th></tr></thead><tbody>${schedules.map(s => `<tr><td><strong>${esc(s.name)}</strong></td><td class="small">${esc(destLabel(s.destination))}</td><td class="small">${esc(freqText(s))} at ${esc(s.time_of_day)}<br><span class="text-muted">${esc(s.timezone)}</span></td><td class="small">${s.status === 'active' ? esc(s.next_run_local) : '—'}</td><td>${s.queued_posts} post(s)</td><td><span class="badge text-bg-${s.status === 'active' ? 'success' : 'secondary'}">${esc(s.status)}</span></td>
             <td class="text-end text-nowrap">${can('manage') ? `<button class="btn btn-sm btn-outline-primary" data-li-action="schedule-edit" data-id="${esc(s.id)}">Edit</button> ${s.status === 'active' ? `<button class="btn btn-sm btn-outline-secondary" data-li-action="schedule-pause" data-id="${esc(s.id)}">Pause</button>` : `<button class="btn btn-sm btn-outline-success" data-li-action="schedule-resume" data-id="${esc(s.id)}">Resume</button>`} <button class="btn btn-sm btn-outline-danger" data-li-action="schedule-cancel" data-id="${esc(s.id)}">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`
@@ -763,7 +770,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const cap = ov.capabilities;
         const row = (label, value) => `<dt class="col-6">${label}</dt><dd class="col-6">${value}</dd>`;
         $('liConnectionSettings').innerHTML = `<h2 class="h6">Connection and access</h2><dl class="row small mb-3">
-            ${row('LinkedIn app', ov.configured ? '<span class="text-success">Set up</span>' : '<span class="text-warning">Setup required (platform administrator)</span>')}
+            ${row('LinkedIn', ov.configured ? '<span class="text-success">Ready</span>' : '<span class="text-muted">Not available yet</span>')}
             ${row('LinkedIn API version', esc(cap.api_version))}
             ${row('Personal profile posting', 'Available')}
             ${row('Company page posting', cap.company_pages ? (ov.plan.company_pages ? 'Available' : 'Not in your plan') : 'Requires LinkedIn approval')}

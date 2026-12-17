@@ -28,8 +28,8 @@ export default function DemoModal({ open, onClose }) {
   const [calendar, setCalendar] = useState(null);
   const [booking, setBooking] = useState(null);
   const [form, setForm] = useState({ name: '', business: '', cc: '91', phone: '', industry: INDUSTRY_OPTIONS[0] });
-  const [err, setErr] = useState('');
-  const [bad, setBad] = useState(null);
+  const [err, setErr] = useState(''); // a message for the whole form (from the server, or on the code screen)
+  const [bad, setBad] = useState({}); // field -> message, so every missing field shows at once
   const [sending, setSending] = useState(false);
   const [code, setCode] = useState(EMPTY);
   const [vstate, setVstate] = useState('idle'); // idle | checking | ok | wrong | unsent (verified, but the request was not saved)
@@ -52,7 +52,7 @@ export default function DemoModal({ open, onClose }) {
     lastFocus.current = document.activeElement;
     setStep(1);
     setErr('');
-    setBad(null);
+    setBad({});
     document.body.style.overflow = 'hidden';
     const t = setTimeout(() => nameRef.current?.focus({ preventScroll: true }), 380);
     const onKey = (e) => {
@@ -86,24 +86,33 @@ export default function DemoModal({ open, onClose }) {
 
   const update = (k) => (e) => {
     setForm((f) => ({ ...f, [k]: e.target.value }));
-    if (bad === k) setBad(null);
+    // Changing the country code changes what a valid number is, so its message goes too.
+    const field = k === 'cc' ? 'phone' : k;
+    if (bad[field]) {
+      setBad((b) => {
+        const next = { ...b };
+        delete next[field];
+        return next;
+      });
+    }
     setErr('');
   };
 
   const submit = async (e) => {
     e.preventDefault();
-    if (form.name.trim().length < 2) {
-      setErr('Please enter your name.');
-      setBad('name');
-      shake(nameRef.current);
-      nameRef.current.focus();
-      return;
-    }
+    // Check every field first, so all the missing ones are marked together.
+    const found = {};
+    if (form.name.trim().length < 2) found.name = 'Please enter your name.';
     if (!validPhone(form.cc, digits)) {
-      setErr(form.cc === '91' ? 'Enter a valid 10-digit Indian mobile number.' : 'Enter a valid UAE mobile number (9 digits, starts with 5).');
-      setBad('phone');
-      shake(phoneRef.current);
-      phoneRef.current.focus();
+      found.phone = !digits ? 'Please enter your mobile number.'
+        : form.cc === '91' ? 'Enter a valid 10-digit Indian mobile number.' : 'Enter a valid UAE mobile number (9 digits, starts with 5).';
+    }
+    setBad(found);
+    if (found.name || found.phone) {
+      setErr('');
+      if (found.name) shake(nameRef.current);
+      if (found.phone) shake(phoneRef.current);
+      (found.name ? nameRef : phoneRef).current?.focus();
       return;
     }
     setSending(true);
@@ -224,8 +233,8 @@ export default function DemoModal({ open, onClose }) {
             <p className="sub">We&apos;ll verify your number with a one-time code.</p>
             <form onSubmit={submit} noValidate>
               <label htmlFor="demo-name">Your name</label>
-              <input id="demo-name" ref={nameRef} autoComplete="name" placeholder="Full name" value={form.name} onChange={update('name')} className={bad === 'name' ? 'bad-in' : undefined} aria-required="true" aria-invalid={bad === 'name'} aria-describedby={bad === 'name' ? 'demo-name-error' : undefined} />
-              {bad === 'name' && err && <p className="err" id="demo-name-error" role="alert">{err}</p>}
+              <input id="demo-name" ref={nameRef} autoComplete="name" placeholder="Full name" value={form.name} onChange={update('name')} className={bad.name ? 'bad-in' : undefined} aria-required="true" aria-invalid={!!bad.name} aria-describedby={bad.name ? 'demo-name-error' : undefined} />
+              {bad.name && <p className="err" id="demo-name-error" role="alert">{bad.name}</p>}
               <label htmlFor="demo-business">Business name (optional)</label>
               <input id="demo-business" autoComplete="organization" placeholder="Business name" value={form.business} onChange={update('business')} />
               <label htmlFor="demo-phone">Mobile number</label>
@@ -234,14 +243,14 @@ export default function DemoModal({ open, onClose }) {
                   <option value="91">+91 India</option>
                   <option value="971">+971 UAE</option>
                 </select>
-                <input id="demo-phone" ref={phoneRef} type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="98765 43210" value={form.phone} onChange={update('phone')} className={bad === 'phone' ? 'bad-in' : undefined} aria-required="true" aria-invalid={bad === 'phone'} aria-describedby={bad === 'phone' ? 'demo-phone-error' : undefined} />
+                <input id="demo-phone" ref={phoneRef} type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="98765 43210" value={form.phone} onChange={update('phone')} className={bad.phone ? 'bad-in' : undefined} aria-required="true" aria-invalid={!!bad.phone} aria-describedby={bad.phone ? 'demo-phone-error' : undefined} />
               </div>
-              {bad === 'phone' && err && <p className="err" id="demo-phone-error" role="alert">{err}</p>}
+              {bad.phone && <p className="err" id="demo-phone-error" role="alert">{bad.phone}</p>}
               <label htmlFor="demo-industry">Industry</label>
               <select id="demo-industry" value={form.industry} onChange={update('industry')}>
                 {INDUSTRY_OPTIONS.map((o) => <option key={o}>{o}</option>)}
               </select>
-              {!bad && err && <p className="err" role="alert">{err}</p>}
+              {err && <p className="err" role="alert">{err}</p>}
               <button className="btn pri" type="submit" disabled={sending}>
                 {sending ? 'Sending code…' : 'Send OTP'}
                 {!sending && <Icon name="arrow" />}

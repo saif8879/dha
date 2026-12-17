@@ -75,8 +75,10 @@
     transition: background-color .15s, color .15s;
 }
 .dn-crm.dn-workspace :is(.sidebar, .offcanvas) .nav-link > i { width: 20px; font-size: 18px; }
+.dn-crm .nav-link .lucide, .dn-crm .nav-link > i { flex-shrink: 0; }
 .dn-crm .nav-link .lucide { color: inherit; opacity: .86; }
-.dn-crm .nav-link .dn-nav-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Menu names wrap to a second line instead of being cut short with "..." */
+.dn-crm .nav-link .dn-nav-label { min-width: 0; line-height: 1.25; overflow-wrap: anywhere; }
 .dn-crm .nav-link:has(.badge) .dn-nav-label { font-size: .95em; letter-spacing: -.025em; }
 .dn-crm .nav-link .badge { margin: 0 -8px 0 -9px; padding: 3px 5px; font-size: 9px; white-space: nowrap; }
 .dn-crm.dn-workspace :is(.sidebar, .offcanvas) .nav-link:hover { background: rgb(10 102 255 / 7%); color: var(--dn-primary); }
@@ -85,7 +87,7 @@
     box-shadow: inset 3px 0 var(--dn-primary); color: var(--dn-primary); font-weight: 800;
 }
 
-/* The page search opens from the icon beside "Main" */
+/* The page search opens from the icon at the top of the menu */
 .dn-search-toggle { display: grid; place-items: center; width: 28px; height: 28px; margin: -4px -6px -4px 0; border: 0; border-radius: 8px; background: none; color: var(--dn-muted); }
 .dn-search-toggle:is(:hover, [aria-expanded="true"]) { background: rgb(10 102 255 / 9%); color: var(--dn-primary); }
 .dn-crm.dn-workspace .dn-nav-search { margin: 4px 14px 6px; }

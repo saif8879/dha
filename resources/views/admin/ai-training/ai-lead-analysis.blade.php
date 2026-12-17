@@ -4,7 +4,7 @@
 <x-page-header 
     title="AI Lead Intent & Sentiment Intelligence" 
     subtitle="AI-driven sentiment evaluation, intent extraction, and automated lead conversion probability"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'AI Training' => '/admin/ai-training/ai-readiness-dashboard', 'Lead Intelligence' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Teach AI' => '/admin/ai-training/ai-readiness-dashboard', 'Lead Intelligence' => '#']"
 >
 </x-page-header>
 

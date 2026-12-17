@@ -5,27 +5,29 @@
 
 export const LOGIN_URL = '/login';
 export const SIGN_UP_URL = '/admin/registration-onboarding/registration-start';
+/* "Start free trial": a new customer signs up first; a signed-in owner goes straight to Billing, where the trial starts. */
+export const TRIAL_URL = `${SIGN_UP_URL}?plan=trial`;
 
-/* The same details are in config/company.php for the privacy, terms and contact pages. */
+/* Only a fallback: the pages get these details from config/company.php (resources/js/website/lib/site.js). */
 export const CONTACT = {
   company: 'Dhanode Technologies LLP',
   address: 'Wakad, Pune, Maharashtra 411057, India',
   phone: '+91 90360 41446',
   phoneHref: 'tel:+919036041446',
-  email: 'hr@dhanode.com',
+  email: 'connect@dhanode.com',
 };
 
+/* Lead sources the app really takes in. Add a channel here only once the app can receive it. */
 export const CHANNELS = [
   { name: 'WhatsApp', c: '#25D366' },
   { name: 'Instagram DM', c: 'linear-gradient(45deg,#F58529,#DD2A7B,#8134AF)' },
-  { name: 'Facebook', c: '#1877F2' },
-  { name: 'Messenger', c: 'linear-gradient(45deg,#0099FF,#A033FF)' },
+  { name: 'Threads', c: '#0F1419' },
   { name: 'Meta Lead Ads', c: '#0866FF' },
-  { name: 'Google Ads', c: '#FBBC04' },
+  { name: 'Google Ads lead forms', c: '#FBBC04' },
   { name: 'Website forms' },
-  { name: 'Landing pages' },
   { name: 'IndiaMART' },
   { name: 'Justdial' },
+  { name: 'Google Sheets' },
   { name: 'Phone calls' },
   { name: 'Webhooks & API' },
 ];
@@ -41,7 +43,7 @@ export const LEAKS = [
 
 export const STEPS = [
   { icon: 'inbox', h: 'Capture every lead', p: 'Leads from Meta ads, WhatsApp, Instagram, website forms and calls land in one CRM, tagged by source.' },
-  { icon: 'chat', h: 'Reply in seconds', p: 'Your trained AI answers on WhatsApp, Instagram DM and Messenger, in English, Hindi or Hinglish.' },
+  { icon: 'chat', h: 'Reply in seconds', p: 'Your trained AI answers on WhatsApp and Instagram DM, in English, Hindi or Hinglish.' },
   { icon: 'funnel', h: 'Qualify automatically', p: 'The AI asks the right questions about budget, need, location and timing, and tags the lead for you.' },
   { icon: 'route', h: 'Assign to the right person', p: 'Rules route each lead by location, product, language, availability, campaign or round-robin.' },
   { icon: 'ucheck', h: 'Hand over with full context', p: 'When the buyer is ready, your salesperson steps in with the whole chat history. No "can you repeat that?"' },
@@ -54,12 +56,10 @@ export const TRAINING_ITEMS = [
 ];
 
 export const POST_CAPTION = 'AI caption: This Diwali, light up your home with our festive offers. Book your visit today!'; // SAMPLE
+/* One post goes to these together (Content Studio). YouTube and LinkedIn have their own publishing pages. */
 export const PLATFORMS = [
   { name: 'Instagram', c: 'linear-gradient(45deg,#F58529,#DD2A7B,#8134AF)' },
-  { name: 'Facebook', c: '#1877F2' },
-  { name: 'YouTube', c: '#FF0000' },
-  { name: 'LinkedIn', c: '#0A66C2' },
-  { name: 'X', c: '#0F1419' },
+  { name: 'Threads', c: '#0F1419' },
 ];
 
 export const LANG_BUBBLES = [
@@ -68,13 +68,14 @@ export const LANG_BUBBLES = [
   { t: 'Hi! Aapko 2BHK chahiye ya 3BHK?' },
   { t: 'مرحبا! كيف يمكنني مساعدتك؟', lang: 'ar', dir: 'rtl', soon: true },
 ];
-export const STAGES = ['New lead', 'Contacted', 'Qualified', 'Appointment booked', 'Proposal shared', 'Follow-up', 'Won'];
+// The same stage names the app uses (LeadCatalog::STATUSES), so a buyer sees the board they were shown.
+export const STAGES = ['New', 'Customer Contacted', 'Qualified', 'Appointment Booked', 'Proposal Shared', 'Follow-up', 'Won'];
 
 export const SMALL_FEATURES = [
   { icon: 'route', h: 'Smart assignment', p: 'Route leads by location, product, language, availability, campaign or round-robin.' },
   { icon: 'bell', h: 'Follow-up automation', p: 'Reminders and follow-up messages go out on time, every time.' },
   { icon: 'target', h: 'Meta Ads, managed', p: 'Our in-house Dhanode Meta Experts run your ads, and every lead flows into your CRM.' },
-  { icon: 'share', h: 'Social publishing', p: 'Post to Instagram, Facebook, YouTube, LinkedIn and X in one go, scheduled up to 30 days ahead.' },
+  { icon: 'share', h: 'Social publishing', p: 'Plan and schedule posts for Instagram, Threads, YouTube and LinkedIn from one app, with AI-written captions.' },
   { icon: 'image', h: 'AI images and videos', needs: 'video', without: 'AI images', p: 'Write a prompt, or let the AI come up with the idea and make the creative.' },
   { icon: 'mega', h: 'Bulk WhatsApp campaigns', p: 'Structured, trackable campaigns to your own contacts. Not a spam tool.' },
 ];
@@ -110,7 +111,7 @@ export const TRUST = [
 export const PRICING_TICKS = ['AI credits included every month', 'Free 14-day trial', 'Pay in ₹ or $'];
 
 export const PRICING_INCLUDES = [
-  { icon: 'inbox', h: 'One inbox for every channel', p: 'WhatsApp, Instagram DM, Messenger, Meta lead ads and website forms in one place.' },
+  { icon: 'inbox', h: 'Every lead in one place', p: 'Leads from WhatsApp, Instagram, Meta lead ads, Google Ads, website forms, IndiaMART and Justdial land in one CRM.' },
   { icon: 'bot', h: 'AI trained on your business', p: 'Replies in English, Hindi or Hinglish once its training reaches 100%.' },
   { icon: 'kanban', h: 'CRM with stages and owners', p: 'Every lead has a stage, tags, an owner and the full chat history.' },
   { icon: 'bell', h: 'Follow-up reminders', p: 'Follow-ups go out on time, so deals do not go cold.' },
@@ -118,8 +119,17 @@ export const PRICING_INCLUDES = [
   { icon: 'log', h: 'Activity log', p: 'See who changed records, exported leads or ordered credits, and when.' },
 ];
 
+/* Answers written as a function get the price list (`b`, from config/monthly-bundle.json), so their numbers always match it. */
+const rateOf = (b, code) => Number(b.rates.find((r) => r.code === code)?.credits ?? 0).toString();
 export const PRICING_FAQS = [
-  { q: 'What are credits?', a: '₹1 buys 1 credit and $1 buys 80 credits. A standard AI reply uses 0.25 credit, a standard AI image uses 8 credits, and replies your team types are free. Credits can be used only in Dhanode and have no cash value.' },
+  {
+    q: 'What are credits?',
+    a: (b) => `Credits pay for the work the AI does. ₹1 buys ${b.currency_rule.credits_per.INR} credit and $1 buys ${b.currency_rule.credits_per.USD} credits. A standard AI reply uses ${rateOf(b, 'ai_reply')} credit and a standard AI image uses ${rateOf(b, 'ai_image')} credits. Videos, prompt writing, captions, LinkedIn posts and brand ambassadors are listed in the AI wallet above. Replies your team types are free. Credits can be used only in Dhanode and have no cash value.`,
+  },
+  {
+    q: 'How are dollar prices set?',
+    a: (b) => `Dollar prices are fixed. Each package and add-on costs its rupee price at ₹${b.currency_rule.inr_per_usd} = $1, plus ${b.currency_rule.markup_percent}%, rounded up to a whole dollar. Credits have their own rate: $1 buys ${b.currency_rule.credits_per.USD} credits. An AI action uses the same number of credits whichever currency you pay in.`,
+  },
   { q: 'What happens to unused credits?', a: 'Your package\'s credits are used first and reset every month, so unused included credits end with the month. Credits you buy as a top-up are used after them and never expire.' },
   { q: 'What if I run out of credits?', a: 'AI replies pause and new chats go to your team until you top up. You can top up any amount, and we tell you at 80% and 100% of your monthly credits.' },
   { q: 'Do I see the full price before I pay?', a: 'Yes. The package fee, any add-ons and any top-up are shown as separate amounts before you pay. Taxes and Meta delivery charges are shown separately.' },
@@ -141,7 +151,7 @@ export const FAQS = [
   { q: 'What exactly does Dhanode do?', a: 'It captures leads from your ads and channels, replies instantly with trained AI, puts every lead in a CRM, assigns it to your team and keeps following up until the deal is won or lost.' },
   { q: 'How is your AI different from a normal chatbot?', a: 'We train your AI on your business: products, prices, FAQs, policies and handover rules. It starts talking to customers only when training reaches 100%, and our team helps you through it.' },
   { q: 'Which languages can the AI reply in?', a: 'English, Hindi and Hinglish today. Arabic and Urdu are coming next for UAE businesses.' },
-  { q: 'What are credits?', a: 'Every package includes AI credits each month. A standard AI reply uses 0.25 credit and an AI image uses 8 credits. You can top up anytime: ₹1 buys 1 credit.' },
+  { q: 'What are credits?', a: 'Every package includes AI credits each month. A standard AI reply uses 0.25 credit and an AI image uses 8 credits. The pricing page lists the price of every AI action, including videos. You can top up anytime: ₹1 buys 1 credit.' },
   { q: 'Can my whole team use it?', a: 'Yes. Launch includes 3 users, Grow 10 and Scale 25, with the owner counted as one. Extra user logins are ₹199 a month.' },
   { q: 'Do you run Meta ads for us?', a: 'Yes. Our in-house Dhanode Meta Experts can run your ads, and every lead flows straight into your CRM.' },
   { q: 'Is my data safe?', a: 'Other businesses on Dhanode cannot see your leads or chats. Your team logs in with a one-time code, you decide what each person can open, and important changes are kept in an activity log. You can also ask for a copy of your data, or ask us to delete your account.' },
@@ -183,7 +193,7 @@ export const FOOTER_COLUMNS = [
     links: [
       { href: '/contact', label: 'Contact us' },
       { demo: true, label: 'Book a free demo' },
-      { href: SIGN_UP_URL, label: 'Start free trial' },
+      { href: TRIAL_URL, label: 'Start free trial' },
       { href: LOGIN_URL, label: 'Log in' },
     ],
   },
@@ -191,6 +201,7 @@ export const FOOTER_COLUMNS = [
     id: 'resources',
     title: 'Resources',
     links: [
+      { href: '/resources', label: 'Help and guides' },
       { href: '/#faq', label: 'FAQ' },
       { href: '/support', label: 'Customer support' },
       { href: '/grievance-redressal-policy', label: 'Grievance redressal' },
@@ -215,7 +226,7 @@ export const FOOTER_COLUMNS = [
 /* ===== Home page product tour (real screenshots, sample data) ===== */
 /* `shot` is a screenshot in assets/shots; `demo: 'chat'` shows the moving chat instead. */
 export const TOUR = [
-  { id: 'inbox', icon: 'inbox', label: 'Shared inbox', h: 'Every chat in one inbox', p: 'WhatsApp, Instagram DM and Messenger chats land in one place. Filter by unread, AI-handled or human, and switch AI replies on or off for each chat.', shot: 'inbox', alt: 'Dhanode Conversation Hub with a customer chat open' },
+  { id: 'inbox', icon: 'inbox', label: 'Shared inbox', h: 'Every chat in one inbox', p: 'WhatsApp chats land in one shared inbox, with Instagram DMs in the same app. Filter by unread, AI-handled or human, and switch AI replies on or off for each chat.', shot: 'inbox', alt: 'Dhanode Conversation Hub with a customer chat open' },
   { id: 'ai', icon: 'bot', label: 'AI replies', h: 'Replies in seconds, day and night', p: 'Your AI is trained on your products, prices and policies. It answers, asks the right questions, books the visit and hands over to your team with the full chat.', demo: 'chat' },
   { id: 'pipeline', icon: 'kanban', label: 'Pipeline', h: 'Every deal, stage by stage', p: 'Leads are grouped by stage, with the owner and priority on every card. Open a lead to move it to the next stage.', shot: 'pipeline', alt: 'Dhanode Pipeline Board with leads in stage columns' },
   { id: 'leads', icon: 'funnel', label: 'Leads CRM', h: 'Know which leads to call first', p: 'Search by name, phone or requirement. Filter by branch, status and AI temperature, and see each lead\u2019s score and owner.', shot: 'leads', alt: 'Dhanode Leads CRM with lead cards, scores and filters' },
@@ -231,7 +242,7 @@ export const TESTIMONIALS = [];
 export const MENU = [
   { id: 'product', label: 'Product', href: '/#product' },
   { id: 'solutions', label: 'Solutions', href: '/#industries' },
-  { id: 'resources', label: 'Resources', href: '/#faq' },
+  { id: 'resources', label: 'Resources', href: '/resources' },
   { id: 'pricing', label: 'Pricing', href: '/pricing', page: 'pricing' },
   { id: 'contact', label: 'Contact', href: '/contact', page: 'contact' },
 ];

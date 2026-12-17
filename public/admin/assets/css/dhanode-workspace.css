@@ -347,3 +347,10 @@ a.dn-pager-btn:focus-visible{outline:3px solid var(--dn-primary,#1e56f0);outline
 /* Notifications: unread rows get a blue edge and dot instead of a solid blue block */
 .dn-workspace .list-group-item.dn-unread { background: rgb(var(--dn-primary-rgb) / 5%); box-shadow: inset 3px 0 0 var(--dn-primary); }
 .dn-unread-dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--dn-primary); vertical-align: middle; }
+/* Page search: headings without a match, hidden pages and search-only pages while a search is typed */
+.dn-nav-nomatch { display: none !important; }
+.dn-nav-searching [data-nav-hidden-panel] { display: block !important; }
+.dn-nav-searching :is(.dn-nav-hidden-toggle, [data-nav-hidden-empty], .dn-nav-reset, .dn-nav-restore) { display: none !important; }
+.dn-nav-searching .dn-nav-search-only:has(a:not([hidden]))::before { content: 'More pages'; display: block; padding: 16px 14px 8px; font-size: 12px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--dn-muted, #64748b); }
+/* The first menu section has no heading text: its row only holds the page search button */
+.dn-workspace .nav-section.nav-section-unnamed { justify-content: flex-end; min-height: 0; }

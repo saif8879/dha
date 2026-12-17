@@ -4,7 +4,7 @@
 <x-page-header
     title="Import a Website Page"
     subtitle="Read the text of a public page, review it, then approve it for your AI"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'AI Training' => '/admin/ai-training/training-session', 'Website import' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Teach AI' => '/admin/ai-training/training-session', 'Website import' => '#']"
 >
     <x-slot:actions><a href="{{ route('admin.ai-training.knowledge-sources') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Knowledge sources</a></x-slot:actions>
 </x-page-header>

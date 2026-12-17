@@ -76,6 +76,10 @@ final class BundleCheckout
         if ($amountMinor < $minimum) {
             throw ValidationException::withMessages(['amount' => 'The smallest online top-up is '.MonthlyBundle::money($minimum, $currency).'.']);
         }
+        $maximum = $this->maximumTopUp($currency);
+        if ($amountMinor > $maximum) {
+            throw ValidationException::withMessages(['amount' => 'The largest top-up at one time is '.MonthlyBundle::money($maximum, $currency).'. For more, top up again or contact us.']);
+        }
         $units = MonthlyBundle::unitsForPayment($amountMinor, $currency);
         $items = [$this->line('top_up', 'Wallet top-up: '.MonthlyBundle::credits($units).' credits', 1, $amountMinor, ['units' => $units])];
 
@@ -93,6 +97,11 @@ final class BundleCheckout
     public function minimumTopUp(string $currency): int
     {
         return max(1, (int) config('billing.minimum_top_up_minor.'.$this->currency($currency), 100));
+    }
+
+    public function maximumTopUp(string $currency): int
+    {
+        return max($this->minimumTopUp($currency), (int) config('billing.maximum_top_up_minor.'.$this->currency($currency), 50000000));
     }
 
     /** @param array<string, int> $addOns @return array<int, array<string, mixed>> */

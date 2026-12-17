@@ -20,9 +20,25 @@ document.addEventListener('DOMContentLoaded', () => {
     const empty = document.createElement('p');
     empty.className = 'dn-nav-empty'; empty.textContent = 'No matching pages';
     empty.hidden = true; empty.setAttribute('role', 'status'); searchBox.append(empty);
+    // A page matches when every word typed is in its name or its keywords ("invoice" finds My Plan and Invoices).
+    // Search-only links (account pages, actions inside pages) appear only as results. While searching, a section
+    // heading shows only when something under it matches; the first heading stays, as it holds the search button.
+    const headings = [...sidebar.querySelectorAll('[data-nav-heading]')];
+    const words = link => `${link.textContent} ${link.dataset.navKeywords || ''}`.toLocaleLowerCase();
     search.addEventListener('input', () => {
-        const query = search.value.trim().toLocaleLowerCase();
-        links.forEach(link => { link.hidden = !link.textContent.toLocaleLowerCase().includes(query); });
+        const query = search.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+        const searching = query.length > 0;
+        sidebar.classList.toggle('dn-nav-searching', searching);
+        links.forEach(link => {
+            link.hidden = searching ? !query.every(word => words(link).includes(word)) : link.hasAttribute('data-nav-search-only');
+        });
+        headings.forEach((heading, index) => {
+            let match = false;
+            for (let next = heading.nextElementSibling; next && !next.hasAttribute('data-nav-heading') && !match; next = next.nextElementSibling) {
+                match = [next, ...next.querySelectorAll('a.nav-link')].some(node => node.matches('a.nav-link') && !node.hidden);
+            }
+            heading.classList.toggle('dn-nav-nomatch', searching && !match && index > 0);
+        });
         empty.hidden = links.some(link => !link.hidden);
     });
     // The business workspace brings its own button and collapses to an icon rail. Other panels hide the sidebar.

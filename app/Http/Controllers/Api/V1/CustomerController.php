@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Customer\StoreCustomerRequest;
 use App\Services\Api\ApiEndpointService;
 use App\Support\ApiResponse;
+use App\Support\CustomerSearch;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -60,16 +61,8 @@ class CustomerController extends Controller
             'at_risk_customers' => $this->segmentScope(clone $summaryScope, 'at_risk')->count(),
         ];
 
-        $search = trim((string) ($validated['search'] ?? ''));
-        if ($search !== '') {
-            $scope->where(function ($query) use ($search): void {
-                $like = '%'.mb_strtolower($search).'%';
-                $query->whereRaw('LOWER(customers.first_name) LIKE ?', [$like])
-                    ->orWhereRaw('LOWER(COALESCE(customers.last_name, ?)) LIKE ?', ['', $like])
-                    ->orWhereRaw('LOWER(COALESCE(customers.email, ?)) LIKE ?', ['', $like])
-                    ->orWhere('customers.mobile', 'like', '%'.$search.'%');
-            });
-        }
+        // Same search as the web customer list: the full name "Asha Patil" works, in any letter case.
+        CustomerSearch::apply($scope, (string) ($validated['search'] ?? ''));
         $scope = $this->segmentScope($scope, $segment);
         $total = (clone $scope)->count();
         $rows = $scope

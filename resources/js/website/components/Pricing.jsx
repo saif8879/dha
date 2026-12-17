@@ -10,6 +10,8 @@ import Icon from './Icon.jsx';
 import './Pricing.css';
 
 const SIGN_UP = '/admin/registration-onboarding/registration-start';
+/* The chosen package travels with the link: a signed-in owner lands on Billing with it picked, a new customer after signing up. */
+const startLink = (plan) => `${SIGN_UP}?plan=${encodeURIComponent(plan)}`;
 const QUOTE = '/contact?topic=quote';
 const ADDON_ICONS = { users: 'ucheck', whatsapp_numbers: 'phone', branches: 'building' };
 
@@ -62,7 +64,7 @@ function Package({ p, currency, i }) {
       {p.custom_quote ? (
         <a className={`btn ${p.featured ? 'pri' : 'sec'}`} href={QUOTE}>Request a quote<Icon name="arrow" /></a>
       ) : (
-        <a className={`btn ${p.featured ? 'pri' : 'sec'}`} href={SIGN_UP}>Start {p.name}<Icon name="arrow" /></a>
+        <a className={`btn ${p.featured ? 'pri' : 'sec'}`} href={startLink(p.code)}>Start {p.name}<Icon name="arrow" /></a>
       )}
       <div className="pf-h">What you get</div>
       <ul className="pf">
@@ -94,7 +96,8 @@ function Packages({ bundle, currency, setCurrency }) {
           {bundle.packages.map((p, i) => <Package key={p.code} p={p} currency={currency} i={i} />)}
         </div>
         <p className="pp-fine">
-          Prices are before taxes and Meta delivery. USD prices use ₹92 per $1 plus 10%, rounded up to whole dollars. Limits apply to the whole account, including all businesses and branches.
+          Prices are before taxes and Meta delivery. Limits apply to the whole account, including all businesses and branches.
+          {' '}<MoneyRule rule={bundle.currency_rule} currency={currency} />
         </p>
         <Reveal className="addons">
           <div className="ad-h">
@@ -120,14 +123,38 @@ function Packages({ bundle, currency, setCurrency }) {
   );
 }
 
+/** "1 credit" or "80 credits". */
+const credits = (n) => `${n} ${n === '1' ? 'credit' : 'credits'}`;
+
+/**
+ * How the chosen currency is priced, said once. In dollars there are two rules from config/monthly-bundle.json:
+ * packages and add-ons follow the rupee price, and credits have their own rate.
+ */
+function MoneyRule({ rule, currency }) {
+  if (currency !== 'USD') return <>You pay in rupees, and ₹1 buys {credits(rule.credits_per.INR)}.</>;
+  return (
+    <>
+      Paying in dollars: each package and add-on costs its rupee price at ₹{rule.inr_per_usd} = $1, plus {rule.markup_percent}%, rounded up to a whole dollar.
+      Credits have their own rate: $1 buys {credits(rule.credits_per.USD)}, so 1 credit costs {rule.credit_price.USD}.
+    </>
+  );
+}
+
 function Wallet({ bundle, currency }) {
+  const rule = bundle.currency_rule;
   return (
     <section className="band pp-cr">
       <div className="wrap">
         <Reveal className="head">
           <span className="tag">AI wallet</span>
-          <h2>₹1 = 1 credit. <span className="s">$1 = 80 credits.</span></h2>
-          <p>Your package's credits are used first each month. Top-ups you buy carry forward and never expire. Usage is tracked to two decimals.</p>
+          <h2>
+            {currency === 'USD' ? `$1 = ${credits(rule.credits_per.USD)}.` : `₹1 = ${credits(rule.credits_per.INR)}.`}
+            {' '}<span className="s">Pay only for what the AI does.</span>
+          </h2>
+          <p>
+            AI work is priced in credits, the same whichever currency you pay in. Your package&apos;s credits are used first each month.
+            Top-ups you buy carry forward and never expire. Usage is tracked to two decimals.
+          </p>
         </Reveal>
         <ol className="cr pp-rates">
           {bundle.rates.map((r, i) => (
@@ -138,13 +165,31 @@ function Wallet({ bundle, currency }) {
             </Reveal>
           ))}
         </ol>
+        {bundle.more_rates.length > 0 && (
+          <Reveal className="pp-more">
+            <h3>Other AI actions</h3>
+            <ul>
+              {bundle.more_rates.map((r) => (
+                <li key={r.code}>
+                  <span className="pm-n">{r.name}{!r.ready && <em>Coming soon</em>}</span>
+                  <span className="pm-c"><strong>{r.credits}</strong> {r.credits === '1' ? 'credit' : 'credits'} {r.unit}</span>
+                  <span className="pm-p">{r.price[currency]}</span>
+                </li>
+              ))}
+            </ul>
+            <p>
+              Where a range is shown, the price depends on the AI model or the ambassador you pick, and the app shows the exact credits before you start.
+              Nothing is charged if the AI job fails. Replies your team types, AI training and call summaries are free.
+            </p>
+          </Reveal>
+        )}
         <Reveal className="pp-trial">
           <Icon name="spark" />
           <div>
             <b>Free {bundle.trial.days}-day trial</b>
             <span>{bundle.trial.credits} credits once, enough for {bundle.trial.replies} standard AI replies. Self-setup {bundle.trial.setup[currency]}. Meta charges may apply.</span>
           </div>
-          <a className="btn pri" href={SIGN_UP}>Start free trial<Icon name="arrow" /></a>
+          <a className="btn pri" href={startLink('trial')}>Start free trial<Icon name="arrow" /></a>
         </Reveal>
       </div>
     </section>
@@ -188,7 +233,7 @@ export default function Pricing({ bundle }) {
       <Packages bundle={bundle} currency={currency} setCurrency={setCurrency} />
       <Wallet bundle={bundle} currency={currency} />
       <Includes bundle={bundle} />
-      <Faq items={PRICING_FAQS} id="pricing-faq" title={<>Pricing, <span className="s">explained</span></>} lede={<>Have another question? <a href="/contact?topic=sales">Talk to our team</a>, or <DemoButton className="pp-link">book a free demo</DemoButton>.</>} />
+      <Faq items={PRICING_FAQS.map((f) => ({ q: f.q, a: typeof f.a === 'function' ? f.a(bundle) : f.a }))} id="pricing-faq" title={<>Pricing, <span className="s">explained</span></>} lede={<>Have another question? <a href="/contact?topic=sales">Talk to our team</a>, or <DemoButton className="pp-link">book a free demo</DemoButton>.</>} />
       <Cta />
     </>
   );

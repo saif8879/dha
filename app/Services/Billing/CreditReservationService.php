@@ -3,8 +3,6 @@
 namespace App\Services\Billing;
 
 use App\Models\CreditReservation;
-use App\Services\Notifications\MemberNotifier;
-use Illuminate\Support\Facades\DB;
 
 /** Holds whole credits for a job that is charged when it finishes. Backed by the account wallet (BundleWallet). */
 class CreditReservationService
@@ -23,10 +21,7 @@ class CreditReservationService
             'key' => $type.'-'.$referenceId, 'type' => $type, 'reference_type' => $referenceType, 'reference_id' => $referenceId,
             'description' => $description, 'user_id' => $userId, 'branch_id' => $branchId, 'metadata' => $metadata, 'quantity' => 1, 'rate_units' => $units,
         ]);
-        $businessId = (int) $row->business_id;
-        $after = (int) $row->balance_after;
-        DB::afterCommit(fn () => rescue(fn () => MemberNotifier::creditsUsed($businessId, $after + $credits, $after)));
-
+        // The low credit and top-up alerts are sent by the wallet itself (CreditAlerts).
         return (int) $row->id;
     }
 

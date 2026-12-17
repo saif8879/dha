@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScrollFrame } from '../lib/hooks.js';
-import { CONTACT, LOGIN_URL, MENU } from '../data/content.js';
+import { LOGIN_URL, MENU } from '../data/content.js';
+import { useContact, useDashboard } from '../lib/site.js';
 import { DemoButton } from './DemoContext.jsx';
 import Icon from './Icon.jsx';
 import HomeLogo from './HomeLogo.jsx';
@@ -15,6 +16,10 @@ export default function Nav({ page }) {
   const [drawer, setDrawer] = useState(false); // phone menu
   const progRef = useRef(null);
   const headRef = useRef(null);
+  const contact = useContact();
+  // A signed-in visitor goes back to their workspace instead of seeing "Log in".
+  const dashboard = useDashboard();
+  const account = dashboard ? { href: dashboard, label: 'Go to dashboard' } : { href: LOGIN_URL, label: 'Log in' };
 
   useScrollFrame(() => {
     const y = window.scrollY;
@@ -74,7 +79,7 @@ export default function Nav({ page }) {
             </ul>
           </nav>
           <div className="acts">
-            <a className="btn ghost sm login" href={LOGIN_URL}>Log in</a>
+            <a className="btn ghost sm login" href={account.href}>{account.label}</a>
             <DemoButton className="btn pri sm" onClick={close}>
               <span>Book <span className="nav-free">free </span>demo</span>
               <Icon name="arrow" />
@@ -107,11 +112,11 @@ export default function Nav({ page }) {
         </ul>
         <div className="mnav-acts">
           <DemoButton className="btn pri lg" onClick={close}>Book free demo<Icon name="arrow" /></DemoButton>
-          <a className="btn sec lg" href={LOGIN_URL} onClick={close}>Log in</a>
+          <a className="btn sec lg" href={account.href} onClick={close}>{account.label}</a>
         </div>
         <div className="mnav-reach">
-          <a href={CONTACT.phoneHref}><Icon name="phone" />{CONTACT.phone}</a>
-          <a href={`mailto:${CONTACT.email}`}><Icon name="mail" />{CONTACT.email}</a>
+          <a href={contact.phoneHref}><Icon name="phone" />{contact.phone}</a>
+          <a href={`mailto:${contact.email}`}><Icon name="mail" />{contact.email}</a>
         </div>
       </nav>
     </>

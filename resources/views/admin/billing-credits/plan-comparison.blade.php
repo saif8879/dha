@@ -6,20 +6,27 @@
     <x-slot:actions>
         <div class="btn-group bundle-toggle" role="group" aria-label="Currency">
             @foreach(['INR' => '₹ INR', 'USD' => '$ USD'] as $c => $label)
-                <a class="btn btn-sm {{ $currency === $c ? 'btn-navy' : 'btn-outline-navy' }}" href="{{ route('admin.billing-credits.plan-comparison', ['currency' => $c]) }}" @if($currency === $c) aria-current="true" @endif>{{ $label }}</a>
+                <a class="btn btn-sm {{ $currency === $c ? 'btn-navy' : 'btn-outline-navy' }}" href="{{ route('admin.billing-credits.plan-comparison', ['currency' => $c, 'plan' => $chosen ?? null]) }}" @if($currency === $c) aria-current="true" @endif>{{ $label }}</a>
             @endforeach
         </div>
     </x-slot:actions>
 </x-page-header>
+{{-- The package picked on the website's pricing page stands out, and its button gets the focus. --}}
+<style>.bundle-card.is-chosen{border:2px solid #f59e0b;box-shadow:0 0 0 4px rgb(245 158 11 / 18%)}.bundle-badge.is-chosen{background:#b45309}</style>
 
 @if($account->live() && ! $account->onTrial() && $account->currency() !== $currency)
     <div class="alert alert-info">Your current cycle is billed in {{ $account->currency() }}. A package paid in {{ $currency }} starts a new cycle in {{ $currency }}.</div>
 @endif
+@if(($chosen ?? null) === 'trial')
+    <div class="alert alert-info" role="status">{{ $trialUsed ? 'The free trial can be used only once, and this account has already had a package or trial. Choose a package below.' : 'You picked the free trial on our website. Press "Start free trial" below to begin.' }}</div>
+@elseif($chosen ?? null)
+    <div class="alert alert-info" role="status">You picked {{ $B::name($chosen) }} on our website. It is marked below. Check the price, then press its button to continue.</div>
+@endif
 @if(! $trialUsed)
-    <div class="bundle-card mb-4 p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
+    <div class="bundle-card mb-4 p-3 d-flex flex-wrap align-items-center justify-content-between gap-3 {{ ($chosen ?? null) === 'trial' ? 'is-chosen' : '' }}" id="package-trial">
         <div><b>Free {{ $B::trialDays() }}-day trial</b> with {{ $B::credits($B::trialUnits()) }} credits, once — enough for {{ intdiv($B::trialUnits(), $B::rateUnits('ai_reply')) }} AI replies. Self-setup is free. Meta charges may apply.</div>
         @php($trial = $plans->firstWhere('code', 'trial'))
-        @if($trial)<form method="post" action="{{ route('admin.billing-credits.subscription-change') }}">@csrf<input type="hidden" name="plan_id" value="{{ $trial->id }}"><input type="hidden" name="idempotency_key" value="{{ (string) Illuminate\Support\Str::ulid() }}"><button class="btn btn-outline-navy">Start free trial</button></form>@endif
+        @if($trial)<form method="post" action="{{ route('admin.billing-credits.subscription-change') }}">@csrf<input type="hidden" name="plan_id" value="{{ $trial->id }}"><input type="hidden" name="idempotency_key" value="{{ (string) Illuminate\Support\Str::ulid() }}"><button class="btn btn-outline-navy" @if(($chosen ?? null) === 'trial') autofocus @endif>Start free trial</button></form>@endif
     </div>
 @endif
 
@@ -27,8 +34,9 @@
 @foreach($B::packages() as $p)
     @php($plan = $plans->firstWhere('code', $p['code']))
     @php($isCurrent = $account->live() && $account->planCode === $p['code'])
-    <div class="col-md-6 col-xl-3"><div class="bundle-card bundle-pack {{ ($p['featured'] ?? false) ? 'is-featured' : '' }}">
-        @if($isCurrent)<span class="bundle-badge is-current">Current</span>@elseif($p['featured'] ?? false)<span class="bundle-badge">Most chosen</span>@endif
+    @php($isChosen = ($chosen ?? null) === $p['code'])
+    <div class="col-md-6 col-xl-3" id="package-{{ $p['code'] }}"><div class="bundle-card bundle-pack {{ ($p['featured'] ?? false) ? 'is-featured' : '' }} {{ $isChosen ? 'is-chosen' : '' }}">
+        @if($isCurrent)<span class="bundle-badge is-current">Current</span>@elseif($isChosen)<span class="bundle-badge is-chosen">Your pick</span>@elseif($p['featured'] ?? false)<span class="bundle-badge">Most chosen</span>@endif
         <img src="/assets/pricing/{{ $p['code'] }}.webp" alt="" width="190" height="110" loading="lazy">
         <h3 class="h4 fw-bold mb-0">{{ $p['name'] }} <span class="bundle-hi" lang="hi">{{ $p['name_hi'] }}</span></h3>
         <p class="bundle-tagline small">“{{ $p['tagline'] }}”</p>
@@ -38,7 +46,7 @@
             <form method="post" action="{{ route('admin.billing-credits.request-quote') }}" class="mt-auto">@csrf
                 <label class="form-label small" for="quote-note">Tell us what you need (optional)</label>
                 <textarea id="quote-note" name="message" class="form-control form-control-sm mb-2" rows="2" maxlength="2000"></textarea>
-                <button class="btn btn-navy w-100">Request a quote</button></form>
+                <button class="btn btn-navy w-100" @if($isChosen) autofocus @endif>Request a quote</button></form>
         @else
             <div class="price">{{ $B::money($B::price($p['code'], $currency), $currency) }}</div><div class="bundle-note">per month, before taxes</div>
             <ul>
@@ -63,7 +71,7 @@
                     @endforeach
                 </details>
                 @php($change = $changes->kind($account, $p['code']))
-                <button class="btn {{ ($p['featured'] ?? false) ? 'btn-navy' : 'btn-outline-navy' }} w-100">
+                <button class="btn {{ ($p['featured'] ?? false) || $isChosen ? 'btn-navy' : 'btn-outline-navy' }} w-100" @if($isChosen) autofocus @endif>
                     {{ match($change) { 'renew' => 'Renew '.$p['name'], 'upgrade' => 'Upgrade to '.$p['name'], 'downgrade' => 'Switch to '.$p['name'], default => 'Choose '.$p['name'] } }}{{ $checkoutAvailable ? '' : ' (request)' }}</button>
                 @if($change === 'renew')<p class="bundle-note mt-2 mb-0">Paying now queues the next cycle. It starts when this one ends, so no paid day is lost.</p>
                 @elseif($change === 'upgrade')<p class="bundle-note mt-2 mb-0">Starts at once. The unused value of your current month, about {{ $B::money($changes->unusedValue($account, $currency), $currency) }}, is taken off the price.</p>
@@ -79,7 +87,7 @@
     <div class="col-lg-6"><div class="bundle-card h-100"><div class="card-header">Add-ons (per month)</div><table class="table mb-0"><tbody>
         @foreach($addOns as $resource => $addOn)<tr><td>{{ $addOn['name'] }}</td><td class="text-end fw-bold">{{ $B::money($B::addOnPrice($resource, $currency), $currency) }}</td></tr>@endforeach
     </tbody></table><p class="bundle-note px-3 py-2 mb-0">Charged only for resources above the package. Example: Grow with 12 users, 4 numbers and 4 branches adds {{ $currency === 'USD' ? '$17' : '₹1,296' }} a month.</p></div></div>
-    <div class="col-lg-6"><div class="bundle-card h-100"><div class="card-header">AI wallet · ₹1 = 1 credit · $1 = 80 credits</div><table class="table mb-0"><tbody>
+    <div class="col-lg-6"><div class="bundle-card h-100"><div class="card-header">Wallet · ₹1 = 1 credit · $1 = 80 credits</div><table class="table mb-0"><tbody>
         @foreach($B::usageRates() as $code => $rate)<tr><td>{{ $rate['name'] }}</td><td class="text-end fw-bold">{{ $B::credits($B::rateUnits($code)) }} credits</td></tr>@endforeach
     </tbody></table><p class="bundle-note px-3 py-2 mb-0">Included credits are used first and end with the cycle. Bought credits carry forward.</p></div></div>
 </div>

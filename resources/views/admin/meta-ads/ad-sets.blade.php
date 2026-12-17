@@ -2,9 +2,9 @@
 
 @section('content')
 <x-page-header 
-    title="Meta Ad Sets Directory" 
+    title="Ad sets" 
     subtitle="Configure audience targeting, age/gender demographics, locations, and ad placements"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Meta Ads' => '/admin/meta-ads/campaign-list', 'Ad Sets' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'FB & Insta Ads' => '/admin/meta-ads/campaign-list', 'Ad Sets' => '#']"
 >
     <x-slot:actions>
         <a href="/admin/meta-ads/create-edit-ad-set" class="btn btn-navy btn-sm"><i class="bi bi-plus-lg me-1"></i> Create Campaign</a>

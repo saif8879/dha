@@ -46,7 +46,9 @@ class OwnerDashboardMetrics
      */
     private function kpis(): array
     {
-        $hot = fn () => $this->leads()->where('leads.ai_temperature', 'hot');
+        // Hot = the Hot stage or marked hot by the AI, counted once (the same rule as the Leads page).
+        $hot = fn () => $this->leads()->where(fn ($query) => $query->where('leads.ai_temperature', 'hot')
+            ->orWhereIn('leads.status_id', DB::table('lead_statuses')->where('code', 'hot')->select('id')));
         $now = now(IndiaTime::ZONE);
         $today = $now->copy()->startOfDay();
         $aiReplies = fn ($from, $until) => $this->messages()->where('messages.direction', 'outbound')->whereNotNull('messages.ai_generation_id')

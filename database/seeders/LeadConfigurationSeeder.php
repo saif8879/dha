@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Services\Crm\LeadCatalog;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -11,7 +12,6 @@ class LeadConfigurationSeeder extends Seeder
 {
     public function run(): void
     {
-        $statuses = [['New', 'open'], ['Hot', 'open'], ['Warm', 'open'], ['Cold', 'open'], ['Follow-up', 'open'], ['Not Interested', 'lost'], ['Rejected', 'lost'], ['Converted', 'won'], ['Completed', 'won'], ['Lost', 'lost'], ['Re-engagement', 'open']];
         $statusModel = new class extends Model
         {
             protected $table = 'lead_statuses';
@@ -20,10 +20,12 @@ class LeadConfigurationSeeder extends Seeder
 
             public $timestamps = false;
         };
-        foreach ($statuses as $index => $status) {
+        // The same stages, names and order as the website and the lead screens.
+        $index = 0;
+        foreach (LeadCatalog::STATUSES as $code => [$name, $category, $color]) {
             $statusModel->newQuery()->updateOrCreate(
-                ['business_id' => null, 'code' => Str::slug($status[0], '_')],
-                ['name' => $status[0], 'category' => $status[1], 'color' => null, 'sort_order' => $index + 1, 'is_system' => true, 'is_final' => in_array($status[1], ['won', 'lost'], true), 'created_at' => now(), 'updated_at' => now()]
+                ['business_id' => null, 'code' => $code],
+                ['name' => $name, 'category' => $category, 'color' => $color, 'sort_order' => ++$index, 'is_system' => true, 'is_final' => in_array($category, ['won', 'lost'], true), 'created_at' => now(), 'updated_at' => now()]
             );
         }
 

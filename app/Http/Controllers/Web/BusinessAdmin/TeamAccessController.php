@@ -10,6 +10,8 @@ use App\Services\WebParity\BusinessRecordsService;
 use App\Services\WebParity\WorkspaceReportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class TeamAccessController
 {
@@ -37,7 +39,18 @@ class TeamAccessController
     public function sendInvitation(Request $r)
     {
         $c = $this->access->authorize($r->user(), 'employees.manage');
-        $d = $r->validate(['name' => ['required', 'regex:/^[\pL\s.\'-]+$/u', 'max:30'], 'designation' => ['nullable', 'string', 'max:20'], 'email' => ['required', 'email', 'max:40'], 'mobile' => ['nullable', 'digits:10'], 'role_id' => ['required', 'integer', 'exists:roles,id'], 'branch_ids' => ['nullable', 'array'], 'branch_ids.*' => ['integer', 'distinct']]);
+        // The role must be one offered on the form and each branch must belong to this business: a wrong pick shows next to its box.
+        $roleIds = RbacService::tenantRoles($c->business_id)->where('is_active', true)->whereNotIn('code', ['business_owner', 'owner'])->pluck('id')->all();
+        $d = $r->validate(['name' => ['required', 'regex:/^[\pL\s.\'-]+$/u', 'max:30'], 'designation' => ['nullable', 'string', 'max:20'], 'email' => ['required', 'email', 'max:40'], 'mobile' => ['nullable', 'digits:10'],
+            'role_id' => ['required', 'integer', Rule::in($roleIds)], 'branch_ids' => ['nullable', 'array'],
+            'branch_ids.*' => ['integer', 'distinct', Rule::exists('branches', 'id')->where('business_id', $c->business_id)->whereNull('deleted_at')]], [
+                'name.required' => 'Please enter the staff member\'s name.', 'name.regex' => 'Use only letters, spaces, dots and hyphens in the name.', 'name.max' => 'The name is too long. Keep it under 30 letters.',
+                'designation.max' => 'The job title is too long. Keep it under 20 letters.',
+                'email.required' => 'Please enter their email address. The invitation is sent there.', 'email.email' => 'Enter a valid email address, like name@example.com.', 'email.max' => 'The email address is too long. Keep it under 40 letters.',
+                'mobile.digits' => 'Enter a 10-digit mobile number.',
+                'role_id.required' => 'Please choose a role.', 'role_id.integer' => 'Please choose a role from the list.', 'role_id.in' => 'Please choose a role from the list.',
+                'branch_ids.array' => 'Please choose branches from the list.', 'branch_ids.*.integer' => 'Please choose branches from the list.', 'branch_ids.*.distinct' => 'Please choose each branch only once.', 'branch_ids.*.exists' => 'Please choose branches from the list.',
+            ]);
         $invite = $this->inviteAction->execute($c->business_id, $r->user()->id, $d);
 
         return redirect()->route('admin.team-access.employee-list')->with('success', $invite->status === 'failed' ? 'Invitation saved; email delivery failed and can be retried.' : 'Invitation email sent.');
@@ -48,9 +61,11 @@ class TeamAccessController
         $c = $this->access->authorize($r->user(), 'employees.view');
         $employee = $this->member($c->business_id, $id);
         $profile = DB::table('employee_profiles')->where(['business_id' => $c->business_id, 'user_id' => $id])->first();
-        $branches = DB::table('branch_user')->join('branches', 'branches.id', '=', 'branch_user.branch_id')->where('branch_user.user_id', $id)->where('branches.business_id', $c->business_id)->get(['branches.name', 'branches.code']);
+        $branches = DB::table('branch_user')->join('branches', 'branches.id', '=', 'branch_user.branch_id')->where('branch_user.user_id', $id)->where('branches.business_id', $c->business_id)->whereNull('branches.deleted_at')->orderBy('branches.name')->get(['branches.name', 'branches.code', 'branch_user.is_primary']);
+        $isOwner = (int) DB::table('businesses')->where('id', $c->business_id)->value('owner_user_id') === $id;
+        $activity = $this->recentActivity($c->business_id, $id);
 
-        return view('admin.team-access.employee-details', compact('employee', 'profile', 'branches'));
+        return view('admin.team-access.employee-details', compact('employee', 'profile', 'branches', 'isOwner', 'activity'));
     }
 
     public function edit(Request $r, int $id)
@@ -242,6 +257,19 @@ class TeamAccessController
         abort_unless($m, 404);
 
         return $m;
+    }
+
+    /** The last 10 things this person did in this business: lead work and saved changes. Lead names are not shown. */
+    private function recentActivity(int $businessId, int $userId)
+    {
+        $leads = DB::table('lead_activities')->where('business_id', $businessId)->where('actor_user_id', $userId)->latest('id')->limit(10)
+            ->get(['activity_type', 'subject', 'created_at'])
+            ->map(fn ($row) => (object) ['what' => $row->subject ?: Str::headline((string) $row->activity_type), 'area' => 'Leads', 'at' => $row->created_at]);
+        $changes = DB::table('audit_logs')->where('business_id', $businessId)->where('user_id', $userId)->whereNotNull('event')->latest('id')->limit(10)
+            ->get(['event', 'created_at'])
+            ->map(fn ($row) => (object) ['what' => Str::headline(str_replace(['.', '_'], ' ', (string) $row->event)), 'area' => 'Account', 'at' => $row->created_at]);
+
+        return $leads->concat($changes)->sortByDesc(fn ($row) => strtotime((string) $row->at) ?: 0)->take(10)->values();
     }
 
     private function roleData(Request $r): array

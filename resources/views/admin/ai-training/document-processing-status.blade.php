@@ -4,7 +4,7 @@
 <x-page-header 
     title="Document Processing & Vector Status" 
     subtitle="Monitor background text extraction, chunking, and pgvector embedding queue progress"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'AI Training' => '/admin/ai-training/ai-readiness-dashboard', 'Document Status' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Teach AI' => '/admin/ai-training/ai-readiness-dashboard', 'Document Status' => '#']"
 >
 </x-page-header>
 

@@ -30,6 +30,8 @@ class PurchaseBrandAmbassadorAction
             } else {
                 abort_unless($item->status === 'available', 409, 'This ambassador is not currently available.');
             }
+            // A face without a monthly price (for example an old record imported with 0) must not be given away free.
+            abort_if((int) $item->monthly_credits < 1, 409, 'This AI face cannot be added yet. Its price is not set.');
 
             // SECURITY FIX (second pass): the payment key is always tied to THIS billing period. Before this, sending
             // the same Idempotency-Key header again after the month ended reused the old (already paid) reservation,

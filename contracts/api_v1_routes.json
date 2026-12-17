@@ -2956,6 +2956,22 @@
         "methods": [
             "GET"
         ],
+        "uri": "api/v1/lead-capture/{token}/justdial",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadCaptureController"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/lead-capture/{token}/{source}",
+        "name": "lead-capture.receive",
+        "action": "App\\Http\\Controllers\\Api\\V1\\LeadCaptureController"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
         "uri": "api/v1/linkedin/callback",
         "name": "api.linkedin.callback",
         "action": "App\\Http\\Controllers\\Api\\V1\\LinkedInController@callback"

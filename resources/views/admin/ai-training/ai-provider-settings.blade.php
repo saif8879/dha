@@ -4,7 +4,7 @@
 <x-page-header 
     title="AI Provider Settings & Model Config" 
     subtitle="Configure LLM provider API keys (OpenAI, Google Gemini, Anthropic Claude) and default model parameters"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'AI Training' => '/admin/ai-training/ai-readiness-dashboard', 'Providers' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Teach AI' => '/admin/ai-training/ai-readiness-dashboard', 'Providers' => '#']"
 >
 </x-page-header>
 

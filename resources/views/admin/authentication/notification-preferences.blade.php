@@ -2,9 +2,9 @@
 
 @section('content')
 <x-page-header
-    title="Notification Preferences"
-    subtitle="Choose which alerts you get in Dhanode for {{ session('active_business_name') ?: 'this business' }}"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Notifications' => '/admin/integrations-system/notifications', 'Preferences' => '#']"
+    title="Notification Settings"
+    subtitle="Choose which alerts you get for {{ session('active_business_name') ?: 'this business' }}. Alerts you turn off are not sent to you."
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Notifications' => '/admin/integrations-system/notifications', 'Notification Settings' => '#']"
 />
 @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
 

@@ -38,15 +38,46 @@ class AiTrainingController extends Controller
         return view('admin.ai-training.ai-readiness-dashboard', compact('business', 'metrics', 'sources'));
     }
 
+    /**
+     * AI Settings: what the AI does for this business, in plain words. Supplier names and model codes are
+     * not shown here (the super admin pages keep them). The same option offered by two suppliers is shown once.
+     */
     public function providerSettings()
     {
-        $models = DB::table('ai_models as m')->join('ai_providers as p', 'p.id', '=', 'm.provider_id')
-            ->where('m.is_active', true)->where('p.is_active', true)->select('m.name', 'm.code', 'm.model_type', 'p.name as provider')->orderBy('m.model_type')->orderBy('m.name')->paginate(20);
+        $active = fn (string $feature) => fn ($q) => $q->selectRaw('1')->from('credit_rate_cards as r')->whereColumn('r.model_id', 'm.id')
+            ->where('r.feature_code', $feature)->where('r.is_active', '1');
+        // Images and videos: the options the studios offer (those with a price). Chat models are picked by Dhanode.
+        $media = DB::table('ai_models as m')->join('ai_providers as p', 'p.id', '=', 'm.provider_id')->where('m.is_active', true)->where('p.is_active', true)
+            ->where(fn ($q) => $q->where(fn ($s) => $s->where('m.model_type', 'image')->whereExists($active('ai_image_generation')))
+                ->orWhere(fn ($s) => $s->where('m.model_type', 'video')->whereExists($active('ai_video_generation'))))
+            ->orderBy('m.model_type')->orderBy('m.name')->get(['m.name', 'm.model_type', 'm.settings'])
+            ->map(fn ($model) => (object) ['use' => $model->model_type === 'image' ? 'AI images' : 'AI videos', 'name' => self::plainModelName($model->name),
+                'level' => self::modelLevel($model->name, json_decode((string) $model->settings, true) ?: [])])
+            ->unique(fn ($row) => $row->use.'|'.Str::lower($row->name))->values();
+        $rows = collect([(object) ['use' => 'Chat replies, Teach AI and suggestions', 'name' => 'Chosen for you by Dhanode', 'level' => 'Standard']])->concat($media);
 
-        return view('admin.live-records', ['reportTitle' => 'AI Model Setup', 'reportRows' => $models,
-            'reportColumns' => ['name' => 'Model', 'code' => 'Model ID', 'model_type' => 'Capability', 'provider' => 'Provider'],
-            'reportNote' => 'Active model catalog from the database. API credentials are managed securely on the server; no keys are exposed in this panel.',
-            'reportLinks' => ['Image studio' => route('admin.ai-content.image-generation'), 'Video studio' => route('admin.ai-content.video-generation')]]);
+        return view('admin.live-records', ['reportTitle' => 'AI Settings', 'reportSubtitle' => 'The AI that works for your business. Nothing to set up: Dhanode keeps it running.',
+            'reportRows' => $rows, 'reportColumns' => ['use' => 'Used for', 'name' => 'Option', 'level' => 'Type'],
+            'reportNote' => 'You choose the image or video option each time you make one. "High quality" options give the best pictures, "Fast" options finish sooner.',
+            'reportLinks' => ['Make an image' => route('admin.ai-content.image-generation'), 'Make a video' => route('admin.ai-content.video-generation')]]);
+    }
+
+    /** A model name without technical notes such as "(Local)". */
+    private static function plainModelName(string $name): string
+    {
+        return trim((string) preg_replace('/\s*\([^)]*\)/', '', $name)) ?: $name;
+    }
+
+    /** "Fast", "High quality" or "Standard", from the model's own name and settings. */
+    private static function modelLevel(string $name, array $settings): string
+    {
+        $words = Str::lower($name.' '.($settings['api_model'] ?? ''));
+
+        return match (true) {
+            Str::contains($words, ['fast', 'flash', 'lite', 'mini', 'turbo']) => 'Fast',
+            ($settings['quality'] ?? null) === 'high' || Str::contains($words, [' pro', '-pro', 'official', 'ultra']) => 'High quality',
+            default => 'Standard',
+        };
     }
 
     /** The training topics with their real progress for this business or branch. */

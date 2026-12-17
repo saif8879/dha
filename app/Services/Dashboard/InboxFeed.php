@@ -165,8 +165,8 @@ class InboxFeed
     {
         return match (true) {
             $row->last_direction !== 'outbound' || $row->open_followups > 0 => 'follow_up',
-            $row->converted_at || $row->ai_temperature === 'hot' || in_array($row->status_code, ['hot', 'qualified'], true)
-                || in_array($row->stage_code, ['qualified', 'proposal_sent', 'negotiation', 'converted'], true) => 'qualified',
+            $row->converted_at || $row->ai_temperature === 'hot' || in_array($row->status_code, ['hot', 'qualified', 'appointment_booked', 'proposal_shared', 'won'], true)
+                || in_array($row->stage_code, ['qualified', 'appointment_booked', 'proposal_sent', 'negotiation', 'converted'], true) => 'qualified',
             default => 'replied',
         };
     }

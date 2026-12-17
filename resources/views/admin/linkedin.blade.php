@@ -1,7 +1,8 @@
 @extends('layouts.admin')
 @section('content')
-<x-page-header title="LinkedIn Automation" subtitle="Connect LinkedIn, write with AI, approve, schedule and publish through LinkedIn's official API">
+<x-page-header title="LinkedIn" subtitle="Connect LinkedIn, write posts with AI, approve, schedule and publish them">
     <x-slot:actions>
+        <span class="small text-muted d-none" id="liCreateHint">Connect a LinkedIn account to create posts.</span>
         <button type="button" class="btn btn-outline-primary" id="liRefresh"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
         <button type="button" class="btn btn-linkedin" data-li-action="new-post" disabled><i class="bi bi-pencil-square"></i> Create post</button>
     </x-slot:actions>
@@ -11,7 +12,7 @@
      data-status="{{ request('linkedin') }}" data-message="{{ request('message') }}">
     <div id="liNotice" role="status" aria-live="polite"></div>
 
-    <ul class="nav nav-pills li-tabs mb-4 flex-nowrap overflow-auto" role="tablist" aria-label="LinkedIn sections">
+    <ul class="nav nav-pills li-tabs mb-4" role="tablist" aria-label="LinkedIn sections">
         @foreach([
             'overview' => ['Overview', 'speedometer2'], 'accounts' => ['Accounts', 'person-badge'], 'compose' => ['Create Post', 'pencil-square'],
             'ai' => ['AI Writer', 'stars'], 'drafts' => ['Drafts', 'file-earmark-text'], 'scheduled' => ['Scheduled', 'clock'],
@@ -53,6 +54,7 @@
         <section id="li-compose" class="tab-pane fade" role="tabpanel" aria-labelledby="li-tab-compose" tabindex="0">
             <div class="row g-4">
                 <div class="col-xl-7">
+                    <div id="liComposeNeedsAccount" class="alert alert-info d-none"><div class="d-flex flex-wrap gap-2 justify-content-between align-items-center"><span>Connect a LinkedIn account before you write a post.</span><button type="button" class="btn btn-sm btn-linkedin" data-li-goto="accounts">Go to accounts</button></div></div>
                     <form id="liComposeForm" class="card" novalidate>
                         <div class="card-header d-flex justify-content-between align-items-center"><h2 class="h6 mb-0" id="liComposeTitle">New LinkedIn post</h2><span class="badge text-bg-light" id="liComposeStatus">Not saved</span></div>
                         <div class="card-body">
@@ -230,6 +232,9 @@
 @push('styles')
 <style>
     .btn-linkedin { --bs-btn-color:#fff; --bs-btn-bg:#0a66c2; --bs-btn-border-color:#0a66c2; --bs-btn-hover-color:#fff; --bs-btn-hover-bg:#004182; --bs-btn-hover-border-color:#004182; --bs-btn-disabled-bg:#0a66c2; --bs-btn-disabled-border-color:#0a66c2; --bs-btn-disabled-color:#fff; }
+    /* 12 tabs: they wrap on wide screens and scroll sideways on phones instead of running off the page. */
+    .li-tabs { gap:.25rem; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin; padding-bottom:2px; }
+    @media (min-width: 992px) { .li-tabs { flex-wrap:wrap; overflow-x:visible; } }
     .li-tabs .nav-link { color: var(--dn-text-muted, #6b7280); }
     .li-tabs .nav-link.active { background:#0a66c2; color:#fff; }
     .li-avatar { width:48px; height:48px; border-radius:50%; object-fit:cover; background:#e7f0fa; color:#0a66c2; display:inline-flex; align-items:center; justify-content:center; font-weight:600; flex:none; }
@@ -271,4 +276,4 @@
     @media (max-width: 767.98px) { .li-cal { grid-template-columns:1fr; } .li-cal .li-cal-head, .li-cal .li-cal-out.li-cal-empty { display:none; } .li-cal > div { min-height:auto; } }
 </style>
 @endpush
-@push('scripts')<script defer src="{{ asset('admin/assets/js/linkedin-workspace.js') }}?v=2"></script>@endpush
+@push('scripts')<script defer src="{{ asset('admin/assets/js/linkedin-workspace.js') }}?v={{ filemtime(public_path('admin/assets/js/linkedin-workspace.js')) }}"></script>@endpush

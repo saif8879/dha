@@ -4,7 +4,7 @@
 <x-page-header 
     title="Roles & Access Control" 
     subtitle="Configure role-based access control (RBAC), system roles, and custom permissions for team members"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Team & Access' => '/admin/team-access/employee-list', 'Roles' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Staff' => '/admin/team-access/employee-list', 'Roles' => '#']"
 >
     <x-slot:actions>
         <a href="/admin/team-access/employee-list" class="btn btn-outline-navy btn-sm"><i class="bi bi-people me-1"></i> Employees</a>

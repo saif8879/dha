@@ -52,6 +52,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const accounts = (provider = null) => PROVIDERS.flatMap(p => ov?.providers?.[p]?.accounts || []).filter(a => !provider || a.provider === provider);
     const empty = (icon, title, text, action = '') => `<div class="text-center text-muted py-5"><i class="bi bi-${icon} fs-1 d-block mb-2"></i><p class="fw-semibold mb-1 text-body">${esc(title)}</p><p class="small mb-3">${esc(text)}</p>${action}</div>`;
     const errorBox = (error, retry) => `<div class="alert alert-danger d-flex justify-content-between align-items-center gap-2"><span>${esc(error.message)}</span>${retry ? `<button class="btn btn-sm btn-outline-danger" data-so-reload="${retry}">Try again</button>` : ''}</div>`;
+    /** A plan limit such as "/ 300", or a link to choose a plan when the business has no active plan. */
+    const planLimit = (plan, value) => plan?.has_plan === false
+        ? ' <a class="fs-6 fw-normal" href="/admin/billing-credits/current-plan">Needs a plan</a>'
+        : `<small class="fs-6 text-muted"> / ${esc(value ?? 'Unlimited')}</small>`;
     const loading = () => '<div class="placeholder-glow" aria-busy="true"><span class="placeholder col-5"></span><span class="placeholder col-8 d-block mt-2"></span><span class="placeholder col-6 d-block mt-2"></span></div>';
 
     function toast(message, type = 'success') {
@@ -98,8 +102,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const missing = PROVIDERS.filter(p => !ov.providers[p].configured);
         const alerts = [];
-        if (missing.length) alerts.push(`<strong>Setup required.</strong> ${missing.map(p => esc(ov.providers[p].setup_message)).join(' ')}`);
-        if (!ov.scheduler.running) alerts.push('Scheduled posts are not going out: the server\'s scheduler is not running. Ask the platform administrator to start the Laravel scheduler (cron).');
+        if (missing.length) alerts.push(missing.map(p => esc(ov.providers[p].setup_message)).join(' '));
+        if (!ov.scheduler.running) alerts.push('Scheduled posts are paused right now and will go out when this is fixed. If this message stays, please contact support.');
         root.querySelector('[data-so-notice]').innerHTML = alerts.map(html => `<div class="alert alert-warning">${html}</div>`).join('');
     }
     function setCount(tab, value) {
@@ -142,14 +146,14 @@ document.addEventListener('DOMContentLoaded', () => {
         for (const p of PROVIDERS) {
             const d = ov.providers[p], s = d.summary, usage = d.usage || {}, plan = d.plan || {};
             const healthy = d.accounts.filter(a => a.health === 'healthy').length;
-            html += `<h2 class="h6 text-muted text-uppercase mt-2 mb-3"><i class="bi bi-${p}"></i> ${LABEL[p]}${d.configured ? '' : ' <span class="badge text-bg-warning ms-1">Setup required</span>'}</h2><div class="row g-3 mb-4">
-                ${stat('Connected accounts', `${d.accounts.length}<small class="fs-6 text-muted"> / ${plan.accounts ?? 'Unlimited'}</small>`, 'person-badge', `${healthy} healthy`)}
+            html += `<h2 class="h6 text-muted text-uppercase mt-2 mb-3"><i class="bi bi-${p}"></i> ${LABEL[p]}${d.configured ? '' : ' <span class="badge text-bg-secondary ms-1">Not available yet</span>'}</h2><div class="row g-3 mb-4">
+                ${stat('Connected accounts', `${d.accounts.length}${planLimit(plan, plan.accounts)}`, 'person-badge', `${healthy} healthy`)}
                 ${stat('Published', esc(s.published), 'check2-circle', 'By Dhanode')}
                 ${stat('Scheduled', esc(s.scheduled), 'clock')}
                 ${stat('Failed or to check', esc(s.failed + s.verification_required), 'exclamation-triangle')}
                 ${p === 'instagram' ? stat('Unread messages', esc(s.unread_messages ?? 0), 'chat-dots') : ''}
                 ${stat(p === 'threads' ? 'New replies' : 'New comments', esc(s.new_comments), 'chat-left-text')}
-                ${stat('Posts this month', `${esc(usage.monthly_posts ?? 0)}<small class="fs-6 text-muted"> / ${plan.monthly_posts ?? 'Unlimited'}</small>`, 'calendar-check', 'Plan limit')}
+                ${stat('Posts this month', `${esc(usage.monthly_posts ?? 0)}${planLimit(plan, plan.monthly_posts)}`, 'calendar-check', plan.has_plan === false ? 'No active plan' : 'Plan limit')}
                 ${stat('Success rate', s.published + s.failed ? `${Math.round(s.published * 100 / (s.published + s.failed))}%` : '<span class="text-muted small">No posts yet</span>', 'graph-up')}
             </div>`;
         }
@@ -158,7 +162,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="list-group list-group-flush">${upcoming.items.length ? upcoming.items.map(p => `<div class="list-group-item d-flex justify-content-between gap-2"><span class="text-truncate">${esc(p.title || p.caption || 'Untitled')}</span><span class="text-nowrap small">${fmt(p.scheduled_at)} ${badge(p.status)}</span></div>`).join('')
                 : `<div class="list-group-item text-muted small">Nothing scheduled.</div>`}</div></div></div>
             <div class="col-lg-5"><div class="card h-100"><div class="card-header"><h2 class="h6 mb-0">Health</h2></div><div class="card-body small">
-                <p class="mb-2"><i class="bi bi-${ov.scheduler.running ? 'check-circle text-success' : 'x-circle text-danger'}"></i> Scheduler ${ov.scheduler.running ? 'running' : 'not running'}</p>
+                <p class="mb-2"><i class="bi bi-${ov.scheduler.running ? 'check-circle text-success' : 'x-circle text-danger'}"></i> Scheduled posts ${ov.scheduler.running ? 'are going out' : 'are paused'}</p>
                 ${accounts().map(a => `<p class="mb-2">${avatar(a.picture_url, a.username, 24)} @${esc(a.username)} <span class="badge text-bg-${HEALTH[a.health][0]}">${HEALTH[a.health][1]}</span>${a.expires_in_days !== null && a.expires_in_days <= 10 ? ` <span class="text-muted">· access ends in ${esc(a.expires_in_days)} days</span>` : ''}</p>`).join('') || '<p class="text-muted mb-0">No accounts connected yet.</p>'}
                 <p class="text-muted mb-0 mt-2">Times shown in ${esc(ov.timezone)}.</p>
             </div></div></div></div>`;
@@ -223,6 +227,8 @@ document.addEventListener('DOMContentLoaded', () => {
             composerTab = el.closest('[data-so-panel]').dataset.soPanel;
             if (!can('create')) { el.innerHTML = empty('lock', 'You cannot create posts', 'Your role can view posts but not create them. Ask the business owner for access.'); return; }
             const providers = fixedFormat ? ['instagram'] : PROVIDERS;
+            // The app keys are missing on the server: say so plainly instead of asking to connect an account that cannot be connected.
+            if (!providers.some(p => ov.providers[p].configured)) { el.innerHTML = empty('hourglass-split', 'Posting is not available yet', providers.map(p => ov.providers[p].setup_message).join(' ')); return; }
             const list = accounts().filter(a => providers.includes(a.provider) && a.status !== 'disconnected');
             if (!list.length) { el.innerHTML = empty('person-plus', 'Connect an account first', `Publishing needs a connected ${providers.map(p => LABEL[p]).join(' or ')} account.`, `<button class="btn btn-primary so-brand" data-so-goto="accounts">Go to accounts</button>`); return; }
             const p = post || {caption: '', destinations: [], media: [], options: {}};
@@ -984,13 +990,11 @@ document.addEventListener('DOMContentLoaded', () => {
     RENDER.settings = async el => {
         const p = PROVIDERS[0], d = ov.providers[p];
         const s = await api(`/settings/${p}`);
-        const caps = Object.entries(d.capabilities).map(([k, v]) => `<li><i class="bi bi-${v ? 'check-circle text-success' : 'dash-circle text-muted'}"></i> ${esc(k.replaceAll('_', ' '))} ${v ? '' : '<span class="text-muted">(switched off or awaiting Meta approval)</span>'}</li>`).join('');
-        el.innerHTML = `<div class="row g-4"><div class="col-lg-6"><div class="card"><div class="card-header"><h2 class="h6 mb-0">Connection setup</h2></div><div class="card-body small">
-            <p class="mb-2">${d.configured ? '<span class="badge text-bg-success">Configured</span>' : `<span class="badge text-bg-warning">Setup required</span> ${esc(d.setup_message)}`}</p>
-            <p class="mb-1 text-muted">Redirect URL to save in the Meta app</p><code class="d-block mb-2 text-break">${esc(d.redirect_uri)}</code>
-            <p class="mb-1 text-muted">Webhook callback URL</p><code class="d-block mb-3 text-break">${esc(d.webhook_url)}</code>
-            <p class="mb-1 fw-semibold">Features on this server</p><ul class="list-unstyled mb-3">${caps}</ul>
-            <p class="mb-1 fw-semibold">Your plan</p><ul class="list-unstyled mb-0"><li>Accounts: ${esc(d.plan.accounts ?? 'Unlimited')}</li><li>Posts per month: ${esc(d.plan.monthly_posts ?? 'Unlimited')} (${esc(d.usage.monthly_posts ?? 0)} used)</li><li>Scheduled at once: ${esc(d.plan.scheduled_posts ?? 'Unlimited')}</li>${p === 'instagram' ? `<li>AI replies per month: ${esc(d.plan.monthly_ai_replies ?? 'Unlimited')} (${esc(d.usage.monthly_ai_replies ?? 0)} used)</li>` : ''}</ul>
+        const caps = Object.entries(d.capabilities).map(([k, v]) => `<li><i class="bi bi-${v ? 'check-circle text-success' : 'dash-circle text-muted'}"></i> ${esc(k.replaceAll('_', ' '))} ${v ? '' : '<span class="text-muted">(not switched on yet)</span>'}</li>`).join('');
+        el.innerHTML = `<div class="row g-4"><div class="col-lg-6"><div class="card"><div class="card-header"><h2 class="h6 mb-0">Status</h2></div><div class="card-body small">
+            <p class="mb-3">${d.configured ? '<span class="badge text-bg-success">Ready</span>' : `<span class="badge text-bg-secondary">Not available yet</span> ${esc(d.setup_message)}`}</p>
+            <p class="mb-1 fw-semibold">Features</p><ul class="list-unstyled mb-3">${caps}</ul>
+            <p class="mb-1 fw-semibold">Your plan</p>${d.plan.has_plan === false ? '<p class="mb-0">You have no active plan. <a href="/admin/billing-credits/current-plan">Choose a plan</a></p>' : ''}<ul class="list-unstyled mb-0 ${d.plan.has_plan === false ? 'd-none' : ''}"><li>Accounts: ${esc(d.plan.accounts ?? 'Unlimited')}</li><li>Posts per month: ${esc(d.plan.monthly_posts ?? 'Unlimited')} (${esc(d.usage.monthly_posts ?? 0)} used)</li><li>Scheduled at once: ${esc(d.plan.scheduled_posts ?? 'Unlimited')}</li>${p === 'instagram' ? `<li>AI replies per month: ${esc(d.plan.monthly_ai_replies ?? 'Unlimited')} (${esc(d.usage.monthly_ai_replies ?? 0)} used)</li>` : ''}</ul>
         </div></div></div><div class="col-lg-6">${p === 'threads' ? `<form class="card" data-th-form><div class="card-header"><h2 class="h6 mb-0">Threads defaults</h2></div><div class="card-body"><fieldset ${can('manage') ? '' : 'disabled'}>
             <label class="form-label" for="thReply">Who can reply to new threads</label><select class="form-select mb-3" id="thReply">${['everyone', 'accounts_you_follow', 'mentioned_only', 'followers_only'].map(v => `<option value="${v}" ${s.default_reply_control === v ? 'selected' : ''}>${v.replaceAll('_', ' ')}</option>`).join('')}</select>
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="thAi" ${s.reply_ai_suggestions ? 'checked' : ''}><label class="form-check-label" for="thAi">Offer AI reply suggestions</label></div></fieldset></div>

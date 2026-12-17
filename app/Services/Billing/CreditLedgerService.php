@@ -2,7 +2,6 @@
 
 namespace App\Services\Billing;
 
-use App\Services\Notifications\MemberNotifier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -37,8 +36,7 @@ class CreditLedgerService
             'description' => $description, 'user_id' => $userId, 'branch_id' => $branchId, 'metadata' => $metadata,
             'quantity' => $quantity, 'rate_units' => $rateUnits ?? intdiv($units, max(1, $quantity)),
         ]);
-        DB::afterCommit(fn () => rescue(fn () => MemberNotifier::creditsUsed($businessId, (int) $row->balance_before, (int) $row->balance_after)));
-
+        // The low credit and top-up alerts are sent by the wallet itself (CreditAlerts), for every kind of charge.
         return (int) $row->id;
     }
 

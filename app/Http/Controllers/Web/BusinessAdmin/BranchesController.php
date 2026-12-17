@@ -177,7 +177,14 @@ class BranchesController
             'manager_user_id' => ['nullable', 'integer', Rule::exists('business_user', 'user_id')->where('business_id', $businessId)->where('employment_status', 'active')],
             'line1' => ['nullable', 'required_with:line2,city_name,state_name,postal_code', 'string', 'max:255'], 'line2' => ['nullable', 'string', 'max:255'],
             'city_name' => ['nullable', 'string', 'max:150'], 'state_name' => ['nullable', 'string', 'max:150'], 'postal_code' => ['nullable', 'digits:6']],
-            ['manager_user_id.exists' => 'Choose an active employee of this business as manager.', 'line1.required_with' => 'Please add address line 1.', 'postal_code.digits' => 'The PIN code has 6 digits.', 'phone.digits' => 'Enter a 10-digit phone number.']);
+            // One friendly message for every rule, so no default technical message is ever shown on the branch form.
+            ['name.required' => 'Please enter the branch name.', 'name.string' => 'Please enter the branch name.', 'name.max' => 'The branch name is too long. Keep it under 190 letters.',
+                'email.email' => 'Enter a valid email address, like name@example.com.', 'email.max' => 'The email address is too long.',
+                'phone.digits' => 'Enter a 10-digit phone number.', 'description.max' => 'The description is too long. Keep it under 2,000 letters.',
+                'manager_user_id.integer' => 'Choose an active employee of this business as manager.', 'manager_user_id.exists' => 'Choose an active employee of this business as manager.',
+                'line1.required_with' => 'Please add address line 1.', 'line1.max' => 'Address line 1 is too long. Keep it under 255 letters.', 'line2.max' => 'Address line 2 is too long. Keep it under 255 letters.',
+                'city_name.max' => 'The city name is too long.', 'state_name.max' => 'The state name is too long.', 'postal_code.digits' => 'The PIN code has 6 digits.',
+                '*.string' => 'Please type plain text here.']);
     }
 
     private function saveManagerAndAddress(Request $r, int $businessId, int $id, array $d): void

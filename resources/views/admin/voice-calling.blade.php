@@ -1,6 +1,19 @@
 @extends('layouts.admin')
 @section('content')
-<x-page-header title="Voice Calling" subtitle="Audio templates, scheduled campaigns and provider delivery reports · Asia/Kolkata">
+{{-- Same check as the menu's "Soon" badge: until the calling service is set up, only a short "coming soon" page shows. --}}
+@php($voiceReady = app(\App\Services\Platform\FeatureReadiness::class)->voice())
+@unless($voiceReady)
+<x-page-header title="AI Calling" subtitle="Call your customers with a recorded message and see who answered" />
+<div class="card border-0 shadow-sm rounded-4" data-voice-coming-soon>
+    <div class="card-body text-center py-5 px-4">
+        <div class="mx-auto mb-3 rounded-4 d-grid" style="width:72px;height:72px;place-items:center;background:#eef2ff;color:#4f46e5;font-size:2rem"><i class="bi bi-telephone-outbound"></i></div>
+        <span class="badge rounded-pill text-bg-primary mb-2">Coming soon</span>
+        <h2 class="h4 fw-bold text-navy">AI Calling is coming soon</h2>
+        <p class="text-muted mx-auto mb-0" style="max-width:560px">Soon you will be able to call many customers at once with a short recorded message, and see who answered and which key they pressed. We'll let you know when it is ready.</p>
+    </div>
+</div>
+@else
+<x-page-header title="AI Calling" subtitle="Audio templates, scheduled campaigns and call reports · Asia/Kolkata">
     <x-slot:actions><button type="button" class="btn btn-outline-primary" id="voiceRefresh"><i class="bi bi-arrow-clockwise"></i> Refresh</button></x-slot:actions>
 </x-page-header>
 <div id="voiceWorkspace" data-business="{{ $webActiveBusiness->public_id }}" data-branch="{{ $webActiveBranch?->public_id }}">
@@ -32,5 +45,8 @@
     </div>
 </div>
 <div class="modal fade" id="voiceModal" tabindex="-1" aria-labelledby="voiceModalTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-scrollable"><form class="modal-content" id="voiceModalForm"><div class="modal-header"><h2 class="modal-title" id="voiceModalTitle"></h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><div id="voiceModalFields"></div><div id="voiceModalError" class="text-danger mt-3" role="alert"></div></div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button><button class="btn btn-primary" id="voiceModalSave">Save</button></div></form></div></div>
+@endunless
 @endsection
+@if($voiceReady ?? false)
 @push('scripts')<script defer src="{{ asset('admin/assets/js/voice-workspace.js') }}?v=2"></script>@endpush
+@endif

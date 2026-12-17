@@ -15,6 +15,9 @@ class LeadNotificationService
     {
         // Every screen, API and integration reports lead changes here, so the lead rules run here too.
         app(LeadLifecycleService::class)->sync($leadId);
+        if ($before !== null) {
+            app(CustomerLinkService::class)->followLeadName($leadId, $before);
+        }
         $lead = DB::table('leads')->where('id', $leadId)->whereNull('deleted_at')->first();
         if (! $lead) {
             return;

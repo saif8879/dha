@@ -2,9 +2,9 @@
 @section('content')
 @php($B = \App\Services\Billing\MonthlyBundle::class)
 @include('admin.billing-credits._bundle-styles')
-<x-page-header title="AI wallet" subtitle="One wallet for the whole account. AI replies and images share it. ₹1 = 1 credit · $1 = 80 credits." :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Billing'=>'#','Wallet'=>'#']">
+<x-page-header title="Wallet" subtitle="One wallet for the whole account. AI replies, images, videos and other AI work share it. ₹1 = 1 credit · $1 = 80 credits." :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Wallet'=>'#']">
     <x-slot:actions>
-        <a class="btn btn-outline-navy btn-sm" href="{{ route('admin.billing-credits.current-plan') }}">Package</a>
+        <a class="btn btn-outline-navy btn-sm" href="{{ route('admin.billing-credits.current-plan') }}">My Plan</a>
         <a class="btn btn-navy btn-sm" href="{{ route('admin.billing-credits.buy-credit-pack') }}">Top up</a>
     </x-slot:actions>
 </x-page-header>
@@ -29,8 +29,8 @@
 <div class="row g-3 mb-4">
     <div class="col-lg-5"><div class="bundle-card h-100"><div class="card-header">What uses credits</div><table class="table mb-0"><tbody>
         @foreach($rates as $code => $rate)<tr><td>{{ $rate['name'] }}</td><td class="text-end fw-bold">{{ $B::credits($B::rateUnits($code)) }}</td></tr>@endforeach
-    </tbody></table><p class="bundle-note px-3 py-2 mb-0">Example: 4 AI replies = 1 credit. Video, prompts and brand ambassadors show their price before you start.</p></div></div>
-    <div class="col-lg-7"><div class="bundle-card h-100"><div class="card-header">Usage by feature</div><div class="table-responsive"><table class="table align-middle mb-0"><thead class="table-light"><tr><th>Feature</th><th class="text-end">This month</th><th class="text-end">All time</th></tr></thead><tbody>
+    </tbody></table><p class="bundle-note px-3 py-2 mb-0">Example: 4 AI replies = 1 credit. Videos, motion videos, prompt writing, captions, LinkedIn posts and brand ambassadors show their price before you start.</p></div></div>
+    <div class="col-lg-7"><div class="bundle-card h-100"><div class="card-header">Credits used by each feature</div><div class="table-responsive"><table class="table align-middle mb-0"><thead class="table-light"><tr><th>Feature</th><th class="text-end">This month</th><th class="text-end">All time</th></tr></thead><tbody>
         @foreach($featureUsage as $row)<tr><td>{{ $row['name'] }}</td><td class="text-end">{{ $B::credits($row['month']) }}</td><td class="text-end">{{ $B::credits($row['total']) }}</td></tr>@endforeach
         </tbody><tfoot><tr class="fw-bold"><td>Total</td><td class="text-end">{{ $B::credits(array_sum(array_column($featureUsage,'month'))) }}</td><td class="text-end">{{ $B::credits(array_sum(array_column($featureUsage,'total'))) }}</td></tr></tfoot></table></div></div></div>
 </div>

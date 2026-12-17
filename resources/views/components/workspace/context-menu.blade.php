@@ -31,7 +31,7 @@
             <form action="/admin/business-setup/business-switcher/{{ $activeBusinessId }}" method="POST">
                 @csrf
                 <button class="dropdown-item dn-choice {{ $activeBranchId ? '' : 'active' }}" type="submit" @unless ($activeBranchId) aria-current="true" @endunless>
-                    <span>Business level</span>
+                    <span>All Branches</span>
                     @unless ($activeBranchId)<x-lucide name="check" size="16" />@endunless
                 </button>
             </form>

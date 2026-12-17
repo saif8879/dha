@@ -2,9 +2,9 @@
 
 @section('content')
 <x-page-header
-    title="My Data Exports"
+    title="Download My Data"
     subtitle="Download a ZIP copy of your personal data{{ $ownedBusinesses ? ' and the data of the business you own' : '' }}. Only you can see and download your exports."
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Privacy' => route('admin.integrations-system.privacy-data-controls'), 'Data Exports' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Privacy' => route('admin.integrations-system.privacy-data-controls'), 'Download My Data' => '#']"
 >
 </x-page-header>
 

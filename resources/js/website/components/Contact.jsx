@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { CONTACT, CONTACT_HELP, CONTACT_MAP_URL } from '../data/content.js';
+import { CONTACT_HELP, CONTACT_MAP_URL } from '../data/content.js';
+import { useContact } from '../lib/site.js';
 import { sendContactMessage } from '../lib/contactApi.js';
 import { prefersReduced, shake } from '../lib/utils.js';
 import { DemoButton } from './DemoContext.jsx';
@@ -200,14 +201,16 @@ function ContactForm({ topics }) {
   );
 }
 
-const WAYS = [
-  { icon: 'phone', h: 'Call us', v: CONTACT.phone, href: CONTACT.phoneHref, copy: CONTACT.phone, label: 'phone number' },
-  { icon: 'mail', h: 'Email us', v: CONTACT.email, href: `mailto:${CONTACT.email}`, copy: CONTACT.email, label: 'email address' },
-  { icon: 'pin', h: 'Visit us', v: CONTACT.address, href: CONTACT_MAP_URL, cta: 'Get directions', external: true },
+/** Phone, email and address from config/company.php. */
+const ways = (contact) => [
+  { icon: 'phone', h: 'Call us', v: contact.phone, href: contact.phoneHref, copy: contact.phone, label: 'phone number' },
+  { icon: 'mail', h: 'Email us', v: contact.email, href: `mailto:${contact.email}`, copy: contact.email, label: 'email address' },
+  { icon: 'pin', h: 'Visit us', v: contact.address, href: CONTACT_MAP_URL, cta: 'Get directions', external: true },
 ];
 
 /** The /contact page. `topics` comes from ContactMessageService::TOPICS. */
 export default function Contact({ topics }) {
+  const contact = useContact();
   return (
     <>
       <PageHero
@@ -228,7 +231,7 @@ export default function Contact({ topics }) {
 
           <aside className="ct-side" aria-label="Contact details">
             <ul className="ct-ways">
-              {WAYS.map((w, i) => (
+              {ways(contact).map((w, i) => (
                 <Reveal as="li" key={w.h} delay={0.08 * i}>
                   <span className="ti"><Icon name={w.icon} /></span>
                   <div className="ct-w">
@@ -244,7 +247,7 @@ export default function Contact({ topics }) {
             </ul>
             <Reveal className="ct-company" delay={0.24}>
               <span className="ct-live" aria-hidden="true" />
-              <p><b>{CONTACT.company}</b><br />{CONTACT.address}</p>
+              <p><b>{contact.company}</b><br />{contact.address}</p>
             </Reveal>
           </aside>
         </div>
