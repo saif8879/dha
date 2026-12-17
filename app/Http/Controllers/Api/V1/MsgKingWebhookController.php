@@ -4,13 +4,14 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\MsgKingIntegration;
+use App\Services\WhatsApp\MsgKingApiGateway;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class MsgKingWebhookController extends Controller
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, MsgKingApiGateway $gateway)
     {
         $eventId = (string) $request->header('X-MessageKing-Event-Id');
         $timestamp = (string) $request->header('X-MessageKing-Timestamp');
@@ -22,19 +23,23 @@ class MsgKingWebhookController extends Controller
         $raw = $request->getContent();
         $payload = $request->json()->all();
         $wabaId = (string) (data_get($payload, 'waba_id') ?: data_get($payload, 'data.waba_id') ?: '');
-        $integration = MsgKingIntegration::where('status', 'active')->get()->first(function (MsgKingIntegration $candidate) use ($timestamp, $raw, $signature, $wabaId): bool {
-            $secret = $candidate->webhookSecret();
-            $allowed = $candidate->allowed_waba_ids ?: [];
-            if (! $secret || ($wabaId !== '' && ! in_array($wabaId, $allowed, true))) {
-                return false;
-            }
-
-            return hash_equals(hash_hmac('sha256', $timestamp.'.'.$raw, $secret), $signature);
-        });
-        abort_unless($integration, 401, 'Invalid MsgKing webhook signature.');
+        $validSignature = static fn (?string $secret): bool => filled($secret)
+            && hash_equals(hash_hmac('sha256', $timestamp.'.'.$raw, $secret), $signature);
+        if (filled(config('services.msgking.business_public_id'))) {
+            $businessId = $gateway->environmentBusinessId();
+            abort_unless($businessId && in_array($wabaId, $gateway->allowedWabas($businessId), true)
+                && $validSignature(config('services.msgking.webhook_secret')), 401, 'Invalid MsgKing webhook signature.');
+        } else {
+            $integration = MsgKingIntegration::where('status', 'active')->get()->first(
+                fn (MsgKingIntegration $candidate): bool => ($wabaId === '' || in_array($wabaId, $candidate->allowed_waba_ids ?: [], true))
+                    && $validSignature($candidate->webhookSecret())
+            );
+            abort_unless($integration, 401, 'Invalid MsgKing webhook signature.');
+            $businessId = $integration->business_id;
+        }
 
         DB::table('msgking_webhook_events')->insertOrIgnore([
-            'business_id' => $integration->business_id,
+            'business_id' => $businessId,
             'event_id' => $eventId,
             'event_type' => (string) (data_get($payload, 'event') ?: data_get($payload, 'type') ?: 'unknown'),
             'waba_id' => $wabaId ?: null,

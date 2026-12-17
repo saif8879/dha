@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Jobs\LaunchMsgKingBulkCampaign;
+use App\Jobs\SendMsgKingBulkRecipient;
+use App\Models\MsgKingBulkCampaign;
 use App\Models\MsgKingIntegration;
 use App\Models\User;
 use App\Services\WhatsApp\MsgKingApiGateway;
@@ -23,6 +25,10 @@ class MsgKingIntegrationTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
+        Http::preventStrayRequests();
+        config()->set('services.msgking.business_public_id', '');
+        config()->set('services.msgking.access_key', null);
+        config()->set('services.msgking.webhook_secret', null);
         config()->set('services.msgking.base_url', 'https://msgking.test/api/v1');
         config()->set('services.msgking.read_key', 'read-secret');
         config()->set('services.msgking.reply_key', 'reply-secret');
@@ -242,6 +248,111 @@ class MsgKingIntegrationTest extends TestCase
         $csv = $response->streamedContent();
         $this->assertStringContainsString('919876543210', $csv);
         $this->assertStringContainsString('provider-export-1', $csv);
+    }
+
+    public function test_environment_key_and_account_are_scoped_to_the_selected_business(): void
+    {
+        [$owner, $business] = $this->tenant();
+        [$otherOwner, $other] = $this->tenant();
+        config()->set('services.msgking.business_public_id', DB::table('businesses')->where('id', $business)->value('public_id'));
+        config()->set('services.msgking.read_key', '');
+        config()->set('services.msgking.reply_key', '');
+        config()->set('services.msgking.access_key', 'combined-key');
+        Http::fake(['msgking.test/api/v1/wabas' => Http::response(['data' => [
+            ['id' => 'waba-1', 'name' => 'Assigned account'], ['id' => 'waba-2', 'name' => 'Other account'],
+        ]])]);
+        $this->actingAs($otherOwner)->withSession(['active_business_id' => $other])
+            ->get('/admin/whatsapp/msgking?tab=send')->assertOk()->assertSee('Setup required')->assertDontSee('Assigned account')
+            ->assertSee('MSGKING_BUSINESS_PUBLIC_ID='.DB::table('businesses')->where('id', $other)->value('public_id'));
+        Http::assertNothingSent();
+        $this->actingAs($owner)->withSession(['active_business_id' => $business])
+            ->get('/admin/whatsapp/msgking?tab=send')->assertOk()->assertSee('Bulk session campaign')
+            ->assertSee('Assigned account')->assertDontSee('Other account')->assertDontSee('combined-key');
+        Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer combined-key'));
+        $this->expectException(RuntimeException::class);
+        app(MsgKingApiGateway::class)->sendMessage($other, 'waba-1', '919876543210', 'Blocked', 'blocked');
+    }
+
+    public function test_read_only_credentials_do_not_queue_web_or_mobile_campaigns(): void
+    {
+        Queue::fake();
+        [$owner, $business] = $this->tenant();
+        $this->integration($business, ['waba-1']);
+        config()->set('services.msgking.reply_key', '');
+        $payload = [
+            'name' => 'Blocked', 'message' => 'Update', 'recipients' => '9876543210',
+            'waba_id' => 'waba-1', 'consent_confirmed' => true, 'session_confirmed' => true,
+        ];
+        $id = DB::table('businesses')->where('id', $business)->value('public_id');
+        $this->withToken($owner->createToken('mobile')->plainTextToken)->withHeader('X-Business-Id', $id)
+            ->postJson("/api/v1/businesses/$id/msgking/bulk", $payload)
+            ->assertUnprocessable()->assertJsonPath('error.code', 'MSGKING_NOT_CONFIGURED');
+        $this->actingAs($owner)->withSession(['active_business_id' => $business])
+            ->post('/admin/whatsapp/msgking/bulk', $payload)->assertSessionHasErrors('waba_id');
+        $this->assertDatabaseCount('msgking_bulk_campaigns', 0);
+        Queue::assertNotPushed(LaunchMsgKingBulkCampaign::class);
+        Http::assertNothingSent();
+    }
+
+    public function test_environment_webhook_requires_matching_signature_and_assigned_account(): void
+    {
+        [, $business] = $this->tenant();
+        config()->set('services.msgking.business_public_id', DB::table('businesses')->where('id', $business)->value('public_id'));
+        config()->set('services.msgking.webhook_secret', 'environment-secret');
+        $timestamp = (string) now()->timestamp;
+        foreach (['waba-2', 'waba-1'] as $id) {
+            $body = json_encode(['event' => 'message.status', 'waba_id' => $id]);
+            $headers = [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_X_MESSAGEKING_EVENT_ID' => 'event-'.$id,
+                'HTTP_X_MESSAGEKING_TIMESTAMP' => $timestamp,
+                'HTTP_X_MESSAGEKING_SIGNATURE' => hash_hmac('sha256', $timestamp.'.'.$body, 'environment-secret'),
+            ];
+            $this->call('POST', '/api/v1/webhooks/msgking', [], [], [], $headers, $body)
+                ->assertStatus($id === 'waba-1' ? 200 : 401);
+        }
+        $this->assertDatabaseCount('msgking_webhook_events', 1);
+        $this->assertDatabaseHas('msgking_webhook_events', ['business_id' => $business, 'waba_id' => 'waba-1']);
+    }
+
+    public function test_bulk_jobs_space_sends_and_finish_after_a_failure_followed_by_success(): void
+    {
+        Queue::fake();
+        $this->freezeTime();
+        [$owner, $business] = $this->tenant();
+        $this->integration($business, ['waba-1']);
+        config()->set('services.msgking.bulk_per_minute', 30);
+        $this->actingAs($owner)->withSession(['active_business_id' => $business])
+            ->post('/admin/whatsapp/msgking/bulk', [
+                'name' => 'Updates', 'waba_id' => 'waba-1', 'message' => 'Requested update',
+                'recipients' => '9876543210,9876543211', 'consent_confirmed' => true, 'session_confirmed' => true,
+            ])->assertSessionHasNoErrors();
+        $campaign = MsgKingBulkCampaign::sole();
+        $launch = new LaunchMsgKingBulkCampaign($campaign->id);
+        $launch->handle();
+        $launch->handle();
+        Queue::assertPushed(SendMsgKingBulkRecipient::class, 2);
+        Queue::assertPushed(SendMsgKingBulkRecipient::class, fn ($job) => $job->delay->equalTo(now()->addSeconds(2)) && $job->connection === 'database');
+        [$first, $second] = $campaign->recipients()->orderBy('id')->get();
+        Http::fake(['msgking.test/api/v1/messages/send' => Http::sequence()
+            ->pushStatus(503)->pushStatus(503)->push(['message_id' => 'provider-ok'])]);
+        $gateway = app(MsgKingApiGateway::class);
+        $job = new SendMsgKingBulkRecipient($first->id);
+        try {
+            $job->handle($gateway);
+            $this->fail('Expected provider failure');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('retrying', $first->fresh()->status);
+            $this->assertSame('sending', $campaign->fresh()->status);
+            $job->failed($exception);
+        }
+        $next = new SendMsgKingBulkRecipient($second->id);
+        $next->handle($gateway);
+        $next->handle($gateway);
+        Http::assertSentCount(3);
+        $this->assertDatabaseHas('msgking_bulk_campaigns', [
+            'id' => $campaign->id, 'status' => 'completed_with_errors', 'sent_count' => 1, 'failed_count' => 1,
+        ]);
     }
 
     private function tenant(): array

@@ -54,12 +54,12 @@ class SendMsgKingBulkRecipient implements ShouldQueue
                 'sent_at' => now(),
                 'error' => null,
             ]);
-            $this->refreshCampaign($recipient->campaign_id);
         } catch (Throwable $exception) {
-            $recipient->update(['status' => 'failed', 'error' => Str::limit($exception->getMessage(), 2000, '')]);
+            $recipient->update(['status' => 'retrying', 'error' => Str::limit($exception->getMessage(), 2000, '')]);
             $this->refreshCampaign($recipient->campaign_id, $exception->getMessage());
             throw $exception;
         }
+        $this->refreshCampaign($recipient->campaign_id);
     }
 
     public function failed(Throwable $exception): void
@@ -67,26 +67,36 @@ class SendMsgKingBulkRecipient implements ShouldQueue
         $recipient = MsgKingBulkRecipient::find($this->recipientId);
         if ($recipient && $recipient->status !== 'sent') {
             $recipient->update(['status' => 'failed', 'error' => Str::limit($exception->getMessage(), 2000, '')]);
-            $this->refreshCampaign($recipient->campaign_id, $exception->getMessage(), true);
+            $this->refreshCampaign($recipient->campaign_id, $exception->getMessage());
         }
     }
 
-    private function refreshCampaign(int $campaignId, ?string $error = null, bool $terminal = false): void
+    private function refreshCampaign(int $campaignId, ?string $error = null): void
     {
-        $counts = MsgKingBulkRecipient::where('campaign_id', $campaignId)
+        DB::transaction(function () use ($campaignId, $error): void {
+            $campaign = MsgKingBulkCampaign::lockForUpdate()->find($campaignId);
+            if ($campaign) {
+                $this->updateCounts($campaign, $error);
+            }
+        });
+    }
+
+    private function updateCounts(MsgKingBulkCampaign $campaign, ?string $error): void
+    {
+        $counts = $campaign->recipients()
             ->selectRaw("SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent_count")
             ->selectRaw("SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed_count")
-            ->selectRaw("SUM(CASE WHEN status IN ('pending','sending') THEN 1 ELSE 0 END) AS open_count")
+            ->selectRaw("SUM(CASE WHEN status IN ('pending','sending','retrying') THEN 1 ELSE 0 END) AS open_count")
             ->first();
         $updates = [
             'sent_count' => (int) $counts->sent_count,
             'failed_count' => (int) $counts->failed_count,
-            'last_error' => $error ? Str::limit($error, 2000, '') : null,
+            'last_error' => $error ? Str::limit($error, 2000, '') : ($counts->failed_count ? $campaign->last_error : null),
         ];
-        if ((int) $counts->open_count === 0 && ($terminal || (int) $counts->failed_count === 0)) {
+        if ((int) $counts->open_count === 0) {
             $updates['status'] = (int) $counts->failed_count > 0 ? 'completed_with_errors' : 'completed';
             $updates['completed_at'] = now();
         }
-        MsgKingBulkCampaign::whereKey($campaignId)->update($updates);
+        $campaign->update($updates);
     }
 }

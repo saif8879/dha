@@ -9,7 +9,8 @@
             <p>Conversations, compliant session messaging, bulk delivery and performance reports in one business-scoped workspace.</p>
         </div>
         <div class="d-flex flex-wrap gap-2 align-items-center">
-            <span class="mk-state {{ $configured ? 'is-live' : '' }}"><i class="bi {{ $configured ? 'bi-check-circle-fill' : 'bi-exclamation-circle' }}"></i>{{ $configured ? 'API connected' : 'Setup required' }}</span>
+            @php($connected = $configured && $wabas !== [] && !$providerError)
+            <span class="mk-state {{ $connected ? 'is-live' : '' }}"><i class="bi {{ $connected ? 'bi-check-circle-fill' : 'bi-exclamation-circle' }}"></i>{{ $connected ? 'API connected' : 'Setup required' }}</span>
             @if($integration?->last_verified_at)<small class="text-white-50">Verified {{ $integration->last_verified_at->diffForHumans() }}</small>@endif
         </div>
     </section>
@@ -24,7 +25,15 @@
     </div>
 
     @if(!$configured || $selectedWaba === '')
-        <div class="mk-empty"><div class="mk-empty-icon"><i class="bi bi-shield-lock"></i></div><h4>MsgKing connection unavailable</h4><p>The integration is managed securely by the server environment. Contact the system administrator if this message remains visible.</p></div>
+        <div class="mk-empty">
+            <div class="mk-empty-icon"><i class="bi bi-shield-lock"></i></div>
+            <h4>Set up Bulk WhatsApp</h4>
+            <p>Ask your administrator to connect MsgKing and assign a WhatsApp Business Account to this business.</p>
+            @if($canManage && !empty($webActiveBusiness->public_id))
+                <p class="mb-1">Use this business ID in the server configuration for {{ $webActiveBusiness->name }}.</p>
+                <code>MSGKING_BUSINESS_PUBLIC_ID={{ $webActiveBusiness->public_id }}</code>
+            @endif
+        </div>
     @elseif($tab === 'overview')
         <div class="row g-3 mb-4">
             @foreach([['Campaign runs',$stats['campaigns'],'bi-rocket-takeoff','#6d5dfc'],['Total audience',$stats['recipients'],'bi-people','#0ea5e9'],['Accepted sends',$stats['sent'],'bi-check2-circle','#10b981'],['Failed',$stats['failed'],'bi-exclamation-triangle','#ef4444']] as $metric)
@@ -41,6 +50,8 @@
             <aside><div class="mk-inbox-title"><div><h5>Cloud conversations</h5><small>{{ count($chats) }} conversations loaded</small></div><i class="bi bi-chat-dots"></i></div>@forelse($chats as $chat)@php($phone=(string)(data_get($chat,'phone_number')?:data_get($chat,'wa_id')?:data_get($chat,'contact.phone_number')))<a href="{{ route('admin.whatsapp.msgking',['tab'=>'inbox','waba_id'=>$selectedWaba,'phone'=>$phone]) }}" class="mk-chat {{ request('phone')===$phone?'active':'' }}"><span>{{ strtoupper(substr((string)(data_get($chat,'name')?:data_get($chat,'contact_name')?:$phone),0,1)) }}</span><div><strong>{{ data_get($chat,'name',data_get($chat,'contact_name',$phone)) }}</strong><small>{{ data_get($chat,'last_message',data_get($chat,'message','Open conversation')) }}</small></div><time>{{ data_get($chat,'updated_at','') }}</time></a>@empty<div class="text-center text-muted p-5">No chats returned for this WABA.</div>@endforelse</aside>
             <main><div class="mk-thread-head"><div><h5>{{ request('phone') ?: 'Select a conversation' }}</h5><small>Messages are read directly from MsgKing</small></div><span class="badge text-bg-success">Live</span></div><div class="mk-thread">@forelse($messages as $message)@php($out=in_array(strtolower((string)data_get($message,'direction')),['outbound','sent']))<div class="mk-bubble {{ $out?'out':'' }}"><p>{{ data_get($message,'message',data_get($message,'text',data_get($message,'body','Unsupported message type'))) }}</p><small>{{ data_get($message,'created_at',data_get($message,'timestamp','')) }} @if($out)<i class="bi bi-check2-all"></i>@endif</small></div>@empty<div class="mk-thread-empty"><i class="bi bi-chat-square-text"></i><p>{{ request('phone') ? 'No messages returned.' : 'Choose a chat to see message history.' }}</p></div>@endforelse</div></main>
         </div>
+    @elseif($tab === 'send' && (!$sendConfigured || !$wabas))
+        <div class="mk-empty"><h4>Sending unavailable</h4><p>{{ !$sendConfigured ? 'Ask your administrator to configure a MsgKing send key for this business.' : 'No assigned WhatsApp account was returned by MsgKing. Check the account ID and API access.' }}</p></div>
     @elseif($tab === 'send')
         <div class="alert alert-info border-0"><i class="bi bi-info-circle me-2"></i>The supplied API supports <strong>session messages</strong>. Send only to opted-in recipients whose WhatsApp session is active; template campaign creation is not exposed by the provided API.</div>
         <div class="row g-4">

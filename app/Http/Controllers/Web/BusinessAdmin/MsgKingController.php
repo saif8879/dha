@@ -40,11 +40,10 @@ class MsgKingController extends Controller
             }
         }
         $allowed = $gateway->allowedWabas($businessId);
-        if ($allowed !== []) {
-            $wabas = array_values(array_filter($wabas, fn ($waba) => in_array($this->wabaId($waba), $allowed, true)));
-        }
-        $selectedWaba = (string) ($request->query('waba_id') ?: ($allowed[0] ?? ($wabas ? $this->wabaId($wabas[0]) : '')));
-        if ($selectedWaba !== '' && in_array($selectedWaba, $allowed, true)) {
+        $wabas = array_values(array_filter($wabas, fn ($waba) => in_array($this->wabaId($waba), $allowed, true)));
+        $selectedWaba = (string) ($request->query('waba_id') ?: ($allowed[0] ?? ''));
+        abort_if($selectedWaba !== '' && ! in_array($selectedWaba, $allowed, true), 403);
+        if ($configured && $selectedWaba !== '') {
             try {
                 if (in_array($tab, ['overview', 'reports'], true)) {
                     $remoteCampaigns = $this->records($gateway->campaigns($businessId, $selectedWaba, 100), ['campaigns', 'reports']);
@@ -61,6 +60,7 @@ class MsgKingController extends Controller
             }
         }
 
+        $sendConfigured = $gateway->configured($businessId, true);
         $localCampaigns = MsgKingBulkCampaign::where('business_id', $businessId)->latest('id')->paginate(15)->withQueryString();
         $stats = [
             'campaigns' => MsgKingBulkCampaign::where('business_id', $businessId)->count(),
@@ -71,7 +71,7 @@ class MsgKingController extends Controller
         $webhookEvents = DB::table('msgking_webhook_events')->where('business_id', $businessId)->latest('received_at')->limit(50)->get();
 
         return view('admin.whatsapp.msgking-hub', compact(
-            'integration', 'configured', 'canManage', 'tab', 'wabas', 'selectedWaba', 'remoteCampaigns',
+            'integration', 'configured', 'sendConfigured', 'canManage', 'tab', 'wabas', 'selectedWaba', 'remoteCampaigns',
             'chats', 'messages', 'providerError', 'localCampaigns', 'stats', 'webhookEvents'
         ));
     }
@@ -175,6 +175,9 @@ class MsgKingController extends Controller
     {
         abort_unless($this->canManage($request), 403, 'WhatsApp manage permission is required.');
         $businessId = $this->businessId();
+        if (! $gateway->configured($businessId, true)) {
+            return back()->withErrors(['waba_id' => 'Configure a MsgKing send key and assign a WhatsApp account before queueing a campaign.']);
+        }
         $data = $request->validate([
             'name' => ['required', 'string', 'max:160'],
             'waba_id' => ['required', 'string', Rule::in($gateway->allowedWabas($businessId))],
