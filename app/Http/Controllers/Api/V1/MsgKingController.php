@@ -34,7 +34,9 @@ class MsgKingController extends Controller
         $wabas = [];
         $providerCampaigns = [];
         $error = null;
-        if ($this->gateway->configured($business->id)) {
+        $configured = $this->gateway->configured($business->id);
+        $sendConfigured = $this->gateway->configured($business->id, true);
+        if ($configured) {
             try {
                 $wabas = $this->records($this->gateway->wabas($business->id), ['wabas', 'accounts']);
                 if ($allowed !== []) {
@@ -48,13 +50,14 @@ class MsgKingController extends Controller
         $local = MsgKingBulkCampaign::where('business_id', $business->id)->latest('id')->limit(50)->get()->map(fn ($campaign) => $this->campaignPayload($campaign));
 
         return ApiResponse::success([
-            'configured' => $this->gateway->configured($business->id),
-            'can_manage' => $this->canManage($request),
+            'configured' => $configured,
+            'can_manage' => $this->canManage($request) && $sendConfigured,
             'credential_status' => [
                 'managed_by_environment' => true,
-                'read_key_saved' => filled(config('services.msgking.read_key')),
-                'reply_key_saved' => filled(config('services.msgking.reply_key')),
-                'webhook_secret_saved' => filled(config('services.msgking.webhook_secret')),
+                'read_key_saved' => $configured,
+                'reply_key_saved' => $sendConfigured,
+                'webhook_secret_saved' => $allowed !== [] && (filled(config('services.msgking.business_public_id'))
+                    ? filled(config('services.msgking.webhook_secret')) : filled($integration?->webhookSecret())),
                 'last_verified_at' => $integration?->last_verified_at?->toISOString(),
                 'last_error' => $integration?->last_error,
             ],
@@ -97,6 +100,9 @@ class MsgKingController extends Controller
     {
         $this->authorizeManage($request);
         $business = $request->attributes->get('business');
+        if (! $this->gateway->configured($business->id, true)) {
+            return ApiResponse::error('Configure a MsgKing send key and assign a WhatsApp account first.', 'MSGKING_NOT_CONFIGURED', 422);
+        }
         $data = $request->validate(['waba_id' => ['required', 'string', Rule::in($this->gateway->allowedWabas($business->id))], 'to' => ['required', 'string', 'max:20'], 'message' => ['required', 'string', 'max:4096'], 'session_confirmed' => ['accepted']]);
         $phone = $this->normalizePhone($data['to']);
         abort_if($phone === '', 422, 'Enter a valid mobile number.');
@@ -111,6 +117,9 @@ class MsgKingController extends Controller
     {
         $this->authorizeManage($request);
         $business = $request->attributes->get('business');
+        if (! $this->gateway->configured($business->id, true)) {
+            return ApiResponse::error('Configure a MsgKing send key and assign a WhatsApp account first.', 'MSGKING_NOT_CONFIGURED', 422);
+        }
         $data = $request->validate([
             'name' => ['required', 'string', 'max:160'],
             'waba_id' => ['required', 'string', Rule::in($this->gateway->allowedWabas($business->id))],

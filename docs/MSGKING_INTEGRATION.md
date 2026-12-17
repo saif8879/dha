@@ -2,7 +2,7 @@
 
 ## What is implemented
 
-- Business-scoped, encrypted read/reply API keys and webhook secret.
+- Server-managed API keys and a signed webhook for the assigned business.
 - WABA assignment per Dhanode business to prevent cross-tenant access.
 - Cloud WABA, chat, message and campaign-report reads.
 - Direct session-message send with a persistent local audit row.
@@ -23,24 +23,27 @@ The MsgKing key should have the scopes documented by the provider:
 
 ## Setup
 
-1. Run `php artisan migrate --force`.
-2. Keep a queue worker running, for example `php artisan queue:work --tries=3` under a process supervisor.
-3. Keep Laravel's scheduler running every minute.
-4. Open **Bulk WhatsApp > Settings**, save the read/reply keys and webhook secret, then assign one or more returned WABAs to the active business.
-5. Configure the MsgKing callback URL shown on that page. Its route is `/api/v1/webhooks/msgking`.
-
-Optional environment defaults:
+1. Apply the Laravel migrations. Confirm the MsgKing and jobs tables exist with `php artisan migrate:status`.
+2. Select the intended business and open **Bulk WhatsApp** as an owner or WhatsApp manager. Copy the public ID from the setup screen into `MSGKING_BUSINESS_PUBLIC_ID`.
+3. Set `MSGKING_ALLOWED_WABA_IDS` to the comma-separated WhatsApp Business Account IDs for this business. Enter one combined read/send key in `MSGKING_API_ACCESS_KEY` or use both separate keys. Keep secrets in the server environment.
+4. For status callbacks, set the shared webhook secret and register `https://dhanode.com/api/v1/webhooks/msgking` with MsgKing. Use the appropriate public host for other deployments.
+5. Refresh cached configuration with `php artisan config:cache` on production and restart long-running queue workers with `php artisan queue:restart`. Run the scheduler every minute and keep a worker on the default queue, for example `php artisan queue:work database --tries=3 --timeout=90` for the database driver. Bulk jobs also use the database queue when the app uses the synchronous driver.
+6. Open **Bulk WhatsApp → Send & Bulk** and check the assigned account before sending. A read-only key permits inbox access but cannot queue a campaign.
 
 ```dotenv
 MSGKING_BASE_URL=https://msgkingcloud.com/api/v1
+MSGKING_BUSINESS_PUBLIC_ID=
+MSGKING_ALLOWED_WABA_IDS=
+MSGKING_API_ACCESS_KEY=
 MSGKING_READ_API_KEY=
 MSGKING_REPLY_API_KEY=
+MSGKING_TIMEOUT=30
 MSGKING_WEBHOOK_SECRET=
 MSGKING_WEBHOOK_TOLERANCE=300
 MSGKING_BULK_PER_MINUTE=30
 ```
 
-Per-business keys entered in the web panel take precedence over environment keys and are encrypted before storage.
+Setting the public ID limits the server credentials and webhook to one active business. Without that ID, existing deployments need an active `msgking_integrations` row per business. Only IDs listed in both the row and the environment are available for messaging. In this mode callbacks use the encrypted secret on the row. With neither assignment, access stays disabled.
 
 ## Documented provider boundary
 

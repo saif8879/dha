@@ -14,7 +14,13 @@ class LaunchMsgKingBulkCampaign implements ShouldBeUniqueUntilProcessing, Should
 
     public int $uniqueFor = 3600;
 
-    public function __construct(public readonly int $campaignId) {}
+    public function __construct(public readonly int $campaignId)
+    {
+        // The sync driver ignores recipient delays and would send the entire list inline.
+        if (config('queue.default') === 'sync') {
+            $this->onConnection('database');
+        }
+    }
 
     public function uniqueId(): string
     {
@@ -33,7 +39,11 @@ class LaunchMsgKingBulkCampaign implements ShouldBeUniqueUntilProcessing, Should
             return;
         }
 
-        $campaign->update(['status' => 'sending', 'started_at' => $campaign->started_at ?: now(), 'last_error' => null]);
+        $claimed = MsgKingBulkCampaign::whereKey($campaign->id)->whereIn('status', ['scheduled', 'queued'])
+            ->update(['status' => 'sending', 'started_at' => $campaign->started_at ?: now(), 'last_error' => null]);
+        if (! $claimed) {
+            return;
+        }
         $perMinute = max(1, (int) config('services.msgking.bulk_per_minute', 30));
         $spacing = 60 / $perMinute;
         $position = 0;
@@ -42,6 +52,7 @@ class LaunchMsgKingBulkCampaign implements ShouldBeUniqueUntilProcessing, Should
             ->orderBy('id')
             ->each(function (MsgKingBulkRecipient $recipient) use (&$position, $spacing): void {
                 SendMsgKingBulkRecipient::dispatch($recipient->id)
+                    ->onConnection($this->connection)
                     ->delay(now()->addSeconds((int) floor($position * $spacing)));
                 $position++;
             });

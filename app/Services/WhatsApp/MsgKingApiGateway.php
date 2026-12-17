@@ -2,6 +2,8 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Models\Business;
+use App\Models\MsgKingIntegration;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -10,11 +12,15 @@ class MsgKingApiGateway
 {
     public function configured(int $businessId, bool $reply = false): bool
     {
-        return filled($this->credentials($businessId, $reply)['key']);
+        return filled($this->apiKey($reply)) && $this->allowedWabas($businessId) !== [];
     }
 
     public function wabas(int $businessId): array
     {
+        if ($this->allowedWabas($businessId) === []) {
+            throw new RuntimeException('No WhatsApp account is assigned to this business.');
+        }
+
         return $this->get($businessId, '/wabas');
     }
 
@@ -36,7 +42,7 @@ class MsgKingApiGateway
     public function sendMessage(int $businessId, string $wabaId, string $to, string $message, string $idempotencyKey): array
     {
         $this->assertAllowedWaba($businessId, $wabaId);
-        $response = $this->client($businessId, true)
+        $response = $this->client(true)
             ->withHeader('Idempotency-Key', $idempotencyKey)
             ->post('/messages/send', ['waba_id' => $wabaId, 'to' => $to, 'message' => $message]);
 
@@ -49,7 +55,26 @@ class MsgKingApiGateway
 
     public function allowedWabas(int $businessId): array
     {
-        return array_values(array_filter(array_map('strval', (array) config('services.msgking.allowed_waba_ids', []))));
+        $allowed = array_values(array_filter(array_map('strval', (array) config('services.msgking.allowed_waba_ids', []))));
+        if ($allowed === []) {
+            return [];
+        }
+
+        // One server key must never grant every tenant access to the same inbox.
+        if (filled(config('services.msgking.business_public_id'))) {
+            return $this->environmentBusinessId() === $businessId ? $allowed : [];
+        }
+
+        $integration = MsgKingIntegration::where('business_id', $businessId)->where('status', 'active')->first();
+
+        return array_values(array_intersect($allowed, $integration?->allowed_waba_ids ?? []));
+    }
+
+    public function environmentBusinessId(): ?int
+    {
+        $publicId = config('services.msgking.business_public_id');
+
+        return filled($publicId) ? Business::where('public_id', $publicId)->where('status', 'active')->value('id') : null;
     }
 
     private function get(int $businessId, string $path, array $query = []): array
@@ -57,7 +82,7 @@ class MsgKingApiGateway
         if (isset($query['waba_id'])) {
             $this->assertAllowedWaba($businessId, (string) $query['waba_id']);
         }
-        $response = $this->client($businessId)->get($path, $query);
+        $response = $this->client()->get($path, $query);
         if ($response->failed()) {
             throw new RuntimeException($this->errorMessage($response->status(), $response->json()));
         }
@@ -67,28 +92,25 @@ class MsgKingApiGateway
         return is_array($json) ? $json : [];
     }
 
-    private function client(int $businessId, bool $reply = false): PendingRequest
+    private function client(bool $reply = false): PendingRequest
     {
-        $credentials = $this->credentials($businessId, $reply);
-        if (! filled($credentials['key'])) {
+        $key = $this->apiKey($reply);
+        if (! filled($key)) {
             throw new RuntimeException('MsgKing API credentials are not configured for this business.');
         }
 
         return Http::baseUrl(rtrim((string) config('services.msgking.base_url'), '/'))
             ->acceptJson()
             ->asJson()
-            ->withToken($credentials['key'])
+            ->withToken($key)
             ->timeout((int) config('services.msgking.timeout', 30))
             ->retry(2, 250, throw: false);
     }
 
-    private function credentials(int $businessId, bool $reply): array
+    private function apiKey(bool $reply): ?string
     {
-        $key = $reply
-            ? (config('services.msgking.reply_key') ?: config('services.msgking.access_key'))
-            : (config('services.msgking.read_key') ?: config('services.msgking.access_key'));
-
-        return ['key' => $key];
+        return config($reply ? 'services.msgking.reply_key' : 'services.msgking.read_key')
+            ?: config('services.msgking.access_key');
     }
 
     private function assertAllowedWaba(int $businessId, string $wabaId): void
