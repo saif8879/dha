@@ -76,10 +76,11 @@ final class ExportMap
                 'only' => [
                     'public_id', 'name', 'email', 'mobile_country_code', 'mobile', 'email_verified_at', 'mobile_verified_at',
                     'timezone', 'platform_role', 'status', 'last_login_at', 'last_login_ip', 'onboarding_completed_at',
-                    'two_factor_confirmed_at', 'created_at', 'updated_at',
+                    'terms_accepted_at', 'terms_version', 'terms_accepted_via', 'two_factor_confirmed_at', 'created_at', 'updated_at',
                 ],
             ]),
             'personal/signup_profile.csv' => $mine('registration_profiles', 'Answers you gave when you signed up.'),
+            'personal/google_sign_in.csv' => $mine('user_oauth_identities', 'Google accounts linked to sign in to Dhanode.'),
             'personal/login_sessions.csv' => $mine('user_sessions', 'Devices and places you signed in from.'),
             'personal/devices.csv' => $mine('user_devices', 'Phones registered for push messages.', ['except' => ['device_uuid']]),
             'personal/screen_preferences.csv' => $mine('user_ui_preferences', 'Your screen and theme choices.'),

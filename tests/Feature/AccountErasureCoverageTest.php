@@ -247,6 +247,7 @@ class AccountErasureCoverageTest extends TestCase
         DB::table('api_refresh_tokens')->insert($stamp + ['user_id' => $user->id, 'token_hash' => hash('sha256', Str::random(20))]);
         DB::table('user_sessions')->insert($stamp + ['user_id' => $user->id, 'token_id' => Str::random(20)]);
         DB::table('user_devices')->insert($stamp + ['user_id' => $user->id, 'device_uuid' => (string) Str::uuid(), 'fcm_token' => 'fcm', 'platform' => 'android']);
+        DB::table('user_oauth_identities')->insert($stamp + ['user_id' => $user->id, 'provider' => 'google', 'provider_user_id' => 'google-'.$user->id, 'email' => $user->email]);
         DB::table('otp_requests')->insert($stamp + ['public_id' => (string) Str::ulid(), 'user_id' => $user->id, 'channel' => 'email', 'destination' => $user->email, 'purpose' => 'login', 'otp_hash' => 'x']);
         DB::table('user_ui_preferences')->insert($stamp + ['user_id' => $user->id, 'layout_density' => 'comfortable', 'sidebar_mode' => 'expanded', 'theme' => 'light']);
         DB::table('notifications')->insert(['id' => (string) Str::uuid(), 'type' => 'x', 'notifiable_type' => User::class, 'notifiable_id' => (string) $user->id, 'data' => '{}', 'created_at' => $now, 'updated_at' => $now]);

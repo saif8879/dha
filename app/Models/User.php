@@ -25,7 +25,7 @@ class User extends Authenticatable
     protected $fillable = [
         'public_id', 'name', 'email', 'mobile_country_code', 'mobile', 'password',
         'avatar_path', 'preferred_language_id', 'timezone', 'platform_role', 'status',
-        'email_verified_at', 'mobile_verified_at', 'onboarding_completed_at', 'terms_accepted_at', 'terms_version',
+        'email_verified_at', 'mobile_verified_at', 'onboarding_completed_at', 'terms_accepted_at', 'terms_version', 'terms_accepted_via',
         'last_login_at', 'last_login_ip', 'two_factor_secret',
         'two_factor_recovery_codes', 'two_factor_confirmed_at',
     ];

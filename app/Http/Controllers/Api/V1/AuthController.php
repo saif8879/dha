@@ -9,6 +9,7 @@ use App\Services\Api\ApiEndpointService;
 use App\Services\Auth\OtpCodeService;
 use App\Services\Auth\OtpDeliveryService;
 use App\Services\Auth\RbacService;
+use App\Services\Auth\WebAuthenticationService;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -78,7 +79,7 @@ class AuthController extends Controller
             $user ??= new User(['public_id' => (string) Str::ulid()]);
             $user->fill(['name' => $data['name'], 'email' => $data['email'] ?? null, 'mobile_country_code' => $data['mobile_country_code'] ?? '+91', 'mobile' => $data['mobile'] ?? null, 'timezone' => 'Asia/Kolkata', 'platform_role' => 'user', 'status' => 'pending',
                 // The app's checkbox: 18 or older, and the Terms of Service and Privacy Policy.
-                'terms_accepted_at' => now(), 'terms_version' => (string) config('legal.version')]);
+                'terms_accepted_at' => now(), 'terms_version' => (string) config('legal.version'), 'terms_accepted_via' => 'app_registration']);
             $user->save();
             DB::table('registration_profiles')->updateOrInsert(['user_id' => $user->id], ['referral_code_entered' => $data['referral_code'] ?? null, 'onboarding_step' => 1, 'completed_steps' => json_encode([]), 'created_at' => now(), 'updated_at' => now()]);
 
@@ -405,6 +406,8 @@ class AuthController extends Controller
                 $this->assertAuthenticatorCode($u, $d['two_factor_code'] ?? null, 'login');
             }
             $this->consumeOtp($u, $otp->destination, 'login', $d['otp']);
+            // A correct code proves the person owns that email or mobile.
+            app(WebAuthenticationService::class)->markContactVerified($u, (string) $otp->channel, (string) $otp->destination);
         }
         $token->delete();
         $trustAndroidDevice = $d['platform'] === 'android' && ($d['trust_device'] ?? false);

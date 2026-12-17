@@ -18,7 +18,7 @@ Register these exact HTTPS redirect paths on the client used for each feature. T
 
 | Feature | Redirect path | Requested permissions |
 | --- | --- | --- |
-| Sign in | `/auth/google/callback` | `openid email` |
+| Sign in | `/auth/google/callback` | `openid email profile` |
 | Host calendar | `/admin/demo-bookings/google/callback` | `openid email` and `calendar.events.owned` |
 | Visitor | `/website/demo/google/callback` | `openid email` for booking, or `calendar.events.owned` for a personal reminder |
 | Google Ads (when enabled) | `/integrations/google-ads/callback` | `openid email` and `adwords` |
@@ -26,6 +26,18 @@ Register these exact HTTPS redirect paths on the client used for each feature. T
 | YouTube | `/api/v1/youtube/callback` | `youtube.upload` and `youtube.readonly` |
 
 Use the prefix `https://www.googleapis.com/auth/` for the API scopes in the table. Enable the matching APIs in Google Cloud. Check [Ads API project access](https://developers.google.com/google-ads/api/docs/api-policy/access-levels) for the target account and permitted operations. See Google's [developer token transition](https://developers.google.com/google-ads/api/docs/api-policy/developer-token) for older deployments.
+
+## Sign in with Google
+
+**Continue with Google** is on the sign-in and Create account pages. The rules are in `app/Services/Auth/GoogleSignIn.php`.
+
+- **Returning Google user**: the Google account's stable id (`sub`) is stored in `user_oauth_identities`, so it signs in to the same account even if the Google email changes.
+- **Existing account, same email**: the account is linked and signed in straight to the dashboard. This needs a Gmail address or a Google Workspace account (Google owns those addresses), and the account's own email must be verified. A correct email sign-in code also marks the email as verified.
+- **Existing account, email never verified** (for example, signed up with a mobile number): Dhanode emails a code once. After the code is entered, Google is linked and later sign-ins go straight in. This stops a person who typed someone else's email at sign-up from getting that person's Google sign-in.
+- **New person**: the account, its first business ("<name>'s Business", renamable in Business profile) and an empty credit wallet are created, and the person goes to the dashboard. The notice below the button confirms 18+ and the Terms, Privacy and Acceptable Use policies. This is saved as `terms_accepted_at`, `terms_version` and `terms_accepted_via = google_oauth`.
+- **Refused, with a message on the sign-in page**: an unverified Google email; an address Google does not own (use a code instead); an account linked to a different Google account; suspended or closed accounts; platform staff; accounts with two-step verification (use a code and the authenticator).
+
+The release migration `2026_12_17_130100_mark_emails_verified_by_email_codes` marks an email as verified when a code sent to that exact address was entered. `2026_12_17_130000_add_google_sign_in_identities` refuses to run if two accounts share an email that differs only in capital letters. Merge or change those accounts first.
 
 ## Demo calendar
 

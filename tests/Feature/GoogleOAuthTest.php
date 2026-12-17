@@ -77,7 +77,7 @@ class GoogleOAuthTest extends TestCase
     public function test_wrong_state_expiry_cancellation_and_replay_do_not_exchange_a_code(): void
     {
         $this->google('login');
-        $this->get('/auth/google/callback')->assertRedirect(self::LOGIN)->assertSessionHas('status');
+        $this->get('/auth/google/callback')->assertRedirect(self::LOGIN)->assertSessionHas('google_error');
         $url = $this->authorize('/auth/google/login', 'login', '/auth/google/callback');
         $this->get($url.'bad')->assertRedirect(self::LOGIN);
         $this->get($url.'&error=access_denied')->assertRedirect(self::LOGIN);
@@ -110,7 +110,7 @@ class GoogleOAuthTest extends TestCase
     public function test_no_credentials_or_unverified_email_cannot_sign_in(): void
     {
         $this->google('login', ['email_verified' => false]);
-        $this->get($this->authorize('/auth/google/login', 'login', '/auth/google/callback'))->assertSessionHas('status');
+        $this->get($this->authorize('/auth/google/login', 'login', '/auth/google/callback'))->assertSessionHas('google_error');
         config(['google.login.client_secret' => '']);
         $this->get(self::LOGIN)->assertDontSee('Continue with Google');
         $this->get('/auth/google/login')->assertRedirect(self::LOGIN);
@@ -172,7 +172,7 @@ class GoogleOAuthTest extends TestCase
     {
         Http::fake(['https://oauth2.googleapis.com/token' => Http::response(['error' => 'private-details'], 400)]);
         $url = $this->authorize('/auth/google/login', 'login', '/auth/google/callback');
-        $this->get($url)->assertRedirect(self::LOGIN)->assertSessionHas('status');
+        $this->get($url)->assertRedirect(self::LOGIN)->assertSessionHas('google_error');
         $this->get(self::LOGIN)->assertDontSee('private-details')->assertSee('Please try again');
         $this->assertGuest();
         Http::assertSentCount(1);
