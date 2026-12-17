@@ -71,6 +71,37 @@ class CustomerLinkService
         $this->linkLead($leadId, true);
     }
 
+    /**
+     * A renamed lead renames the customer that was made from it, but only while that customer still has the lead's
+     * old name. A name someone changed on the customer, or a customer that existed before the lead, is never changed.
+     */
+    public function followLeadName(int $leadId, object|array $before): void
+    {
+        $old = (array) $before;
+        if (! array_key_exists('first_name', $old)) {
+            return;
+        }
+        $lead = DB::table('leads')->where('id', $leadId)->whereNull('deleted_at')->first(['public_id', 'business_id', 'customer_id', 'first_name', 'last_name']);
+        // The same rules as a new customer made from a lead (see resolve()).
+        $name = fn ($first, $last) => [Str::limit(trim((string) $first) ?: 'Customer', 100, ''), filled($last) ? Str::limit(trim((string) $last), 100, '') : null];
+        if (! $lead?->customer_id || ($was = $name($old['first_name'], $old['last_name'] ?? null)) === ($now = $name($lead->first_name, $lead->last_name))) {
+            return;
+        }
+        $customer = DB::table('customers')->where('id', $lead->customer_id)->where('business_id', $lead->business_id)->whereNull('deleted_at')->first(['id', 'first_name', 'last_name', 'metadata']);
+        if (! $customer || data_get(json_decode((string) $customer->metadata, true), 'converted_from_lead_id') !== $lead->public_id
+            || [(string) $customer->first_name, filled($customer->last_name) ? (string) $customer->last_name : null] !== $was) {
+            return;
+        }
+        DB::table('customers')->where('id', $customer->id)->update(['first_name' => $now[0], 'last_name' => $now[1], 'updated_at' => now()]);
+        // Shows in the customer's history as "First name: old to new".
+        DB::table('audit_logs')->insert(['business_id' => $lead->business_id, 'user_id' => auth()->id(), 'event' => 'customer.updated',
+            'auditable_type' => 'customer', 'auditable_id' => (string) $customer->id,
+            'old_values' => json_encode(['first_name' => $was[0], 'last_name' => $was[1]], JSON_UNESCAPED_UNICODE),
+            'new_values' => json_encode(['first_name' => $now[0], 'last_name' => $now[1]], JSON_UNESCAPED_UNICODE),
+            'url' => request()->fullUrl(), 'ip_address' => request()->ip(),
+            'user_agent' => Str::limit((string) request()->userAgent(), 255, ''), 'created_at' => now()->toDateTimeString()]);
+    }
+
     private function customerByEmail(int $businessId, ?string $email): ?object
     {
         $email = Str::lower(trim((string) $email));

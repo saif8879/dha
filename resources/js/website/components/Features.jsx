@@ -76,7 +76,7 @@ export default function Features({ ready }) {
               <>
                 <span className="ti"><Icon name="bot" /></span>
                 <h3>AI chatbot that sounds human</h3>
-                <p>Answers FAQs, qualifies buyers, books appointments and hands over to your team, 24/7 on WhatsApp, Instagram DM and Messenger.</p>
+                <p>Answers FAQs, qualifies buyers, books appointments and hands over to your team, 24/7 on WhatsApp and Instagram DM.</p>
                 <Langs active={active} />
                 <small className="ln">English, Hindi and Hinglish today. Arabic and Urdu coming next.</small>
               </>

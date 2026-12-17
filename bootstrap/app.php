@@ -30,7 +30,9 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->statefulApi();
         $middleware->api(prepend: [AssignRequestId::class], append: [SecurityHeaders::class]);
         $middleware->throttleApi();
-        $middleware->web(append: [ResolveBusinessContext::class, HandleInertiaRequests::class, SecurityHeaders::class]);
+        // Signed-in pages are not cached by the browser (Back after logout), and an empty wallet gets a top-up alert.
+        $middleware->web(append: [ResolveBusinessContext::class, HandleInertiaRequests::class, SecurityHeaders::class,
+            \App\Http\Middleware\PreventPrivatePageCaching::class, \App\Http\Middleware\RemindEmptyWallet::class]);
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : '/login');
         $middleware->alias(['tenant' => ResolveTenant::class, 'super-admin' => EnsureSuperAdmin::class, 'business.context' => ResolveBusinessContext::class, 'web.session' => EnsureWebSessionActive::class, 'web.permission' => EnsureWebPermission::class]);
     })

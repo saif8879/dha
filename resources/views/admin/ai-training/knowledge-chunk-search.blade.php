@@ -4,7 +4,7 @@
 <x-page-header
     title="Search Approved Knowledge"
     subtitle="See what the AI finds in your approved knowledge for a customer question"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'AI Training' => '/admin/ai-training/training-session', 'Knowledge search' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Teach AI' => '/admin/ai-training/training-session', 'Knowledge search' => '#']"
 />
 
 <form method="GET" class="card border-0 shadow-sm rounded-3 p-4 mb-4">
@@ -26,7 +26,7 @@
                 <p class="mb-0 small" style="white-space:pre-wrap">{{ \Illuminate\Support\Str::limit($chunk->content, 600) }}</p>
             </div>
         @empty
-            <p class="text-muted mb-0">No approved knowledge matches this question. Add it in AI Training or upload a document.</p>
+            <p class="text-muted mb-0">No approved knowledge matches this question. Add it in Teach AI or upload a document.</p>
         @endforelse
     </div>
 @endif

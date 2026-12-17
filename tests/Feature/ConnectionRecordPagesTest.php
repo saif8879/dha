@@ -45,7 +45,9 @@ class ConnectionRecordPagesTest extends TestCase
                 ->assertDontSee('Dhanode AI Primary')->assertDontSee('Festival_Automation')->assertDontSee('Neha Kapoor')->assertDontSee('Lead_Form_Automation')
                 ->assertDontSee('Welcome Greeting')->assertDontSee('Auto-Export')->assertDontSee('external-crm');
         }
-        $this->open('integrations-system/connect-integration')->assertSee('Connect WhatsApp')->assertSee('Not available yet')->assertDontSee('Connect Shopify');
+        // Apps that are not set up on the server show "Coming soon" instead of a button that fails.
+        config(['services.evolution.enabled' => true, 'services.evolution.base_url' => 'https://wa.example.test', 'services.evolution.api_key' => 'test']);
+        $this->open('integrations-system/connect-integration')->assertSee('Connect WhatsApp')->assertSee('Coming soon')->assertDontSee('Connect Shopify');
     }
 
     public function test_pages_show_saved_records_of_this_business_only(): void

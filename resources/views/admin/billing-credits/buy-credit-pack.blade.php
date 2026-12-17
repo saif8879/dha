@@ -2,8 +2,8 @@
 @section('content')
 @php($B = \App\Services\Billing\MonthlyBundle::class)
 @include('admin.billing-credits._bundle-styles')
-<x-page-header title="Top up the wallet" subtitle="Bought credits never expire. ₹1 = 1 credit · $1 = 80 credits." :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Billing'=>'#','Top up'=>'#']"/>
-<div class="alert alert-info">{{ $checkoutAvailable ? 'You pay on a secure payment page. Credits are added as soon as the payment is confirmed.' : 'Online payment is not switched on. Your request creates an order, and credits are added after our team confirms your payment.' }}</div>
+<x-page-header title="Top up wallet" subtitle="Bought credits never expire. ₹1 = 1 credit · $1 = 80 credits." :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Wallet'=>route('admin.billing-credits.credit-wallet'),'Top up'=>'#']"/>
+<div class="alert alert-info">{{ $checkoutAvailable ? 'You pay on a secure Razorpay page (UPI, card or net banking). Credits are added to your wallet as soon as the payment is confirmed, usually within a minute.' : 'Online payment is not switched on yet. Your request creates an order, and our team adds the credits after confirming your payment.' }}</div>
 
 <div class="row g-4">
     <div class="col-lg-5">
@@ -22,12 +22,12 @@
                     </div></div>
                 @endif
                 <label class="form-label fw-semibold" for="topup-amount">Amount</label>
-                <div class="input-group mb-2"><span class="input-group-text" data-symbol>{{ $B::symbol($currency ?? 'INR') }}</span>
-                    <input id="topup-amount" class="form-control" name="amount" inputmode="decimal" required value="{{ old('amount', ($currency ?? 'INR') === 'USD' ? '5' : '500') }}" pattern="\d{1,7}(\.\d{1,2})?"></div>
-                @error('amount')<div class="text-danger small mb-2">{{ $message }}</div>@enderror
+                <div class="input-group mb-2 has-validation"><span class="input-group-text" data-symbol>{{ $B::symbol($currency ?? 'INR') }}</span>
+                    <input id="topup-amount" class="form-control @error('amount') is-invalid @enderror" name="amount" inputmode="decimal" required autocomplete="off" aria-describedby="topup-amount-error" value="{{ old('amount', ($currency ?? 'INR') === 'USD' ? '5' : '500') }}" pattern="\d{1,7}(\.\d{1,2})?">
+                    <div id="topup-amount-error" class="invalid-feedback" data-amount-error role="alert">@error('amount'){{ $message }}@enderror</div></div>
                 <p class="fw-semibold mb-1">You get <span data-credits>—</span> credits</p>
-                <p class="bundle-note">Smallest online top-up: {{ $B::money($minimum['INR'], 'INR') }} or {{ $B::money($minimum['USD'], 'USD') }}. In USD each cent buys 0.80 credit.</p>
-                <button class="btn btn-navy w-100">{{ $checkoutAvailable ? 'Pay and top up' : 'Request top-up' }}</button>
+                <p class="bundle-note">Top up from {{ $B::money($minimum['INR'], 'INR') }} to {{ $B::money($maximum['INR'], 'INR') }}, or from {{ $B::money($minimum['USD'], 'USD') }} to {{ $B::money($maximum['USD'], 'USD') }}. In USD each cent buys 0.80 credit.</p>
+                <button class="btn btn-navy w-100" data-topup-submit>{{ $checkoutAvailable ? 'Pay and top up' : 'Request top-up' }}</button>
             </form>
         </div>
     </div>
@@ -48,16 +48,37 @@
     (function () {
         var form = document.querySelector('[data-topup]'); if (!form) return;
         var input = form.querySelector('#topup-amount'), out = form.querySelector('[data-credits]'), symbol = form.querySelector('[data-symbol]'), fixed = @json($currency);
+        var error = form.querySelector('[data-amount-error]'), submit = form.querySelector('[data-topup-submit]');
+        var limits = { min: @json($minimum), max: @json($maximum) };
         function currency() { if (fixed) return fixed; var c = form.querySelector('input[name=currency]:checked'); return c ? c.value : 'INR'; }
-        function update() {
+        function money(minor, cur) { return (cur === 'USD' ? '$' : '₹') + (minor / 100).toLocaleString(cur === 'USD' ? 'en-US' : 'en-IN', { maximumFractionDigits: 2 }); }
+        // The same rules as the server: a positive number with up to two decimals, within the smallest and largest top-up.
+        function problem(cur) {
+            var value = (input.value || '').trim();
+            if (value === '') return 'Enter the amount to add.';
+            var m = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(value);
+            if (!m) return 'Enter a positive amount in numbers, like 500 or 2.50.';
+            var minor = parseInt(m[1], 10) * 100 + parseInt(((m[2] || '') + '00').slice(0, 2), 10);
+            if (minor < limits.min[cur]) return 'The smallest online top-up is ' + money(limits.min[cur], cur) + '.';
+            if (minor > limits.max[cur]) return 'The largest top-up at one time is ' + money(limits.max[cur], cur) + '.';
+            return null;
+        }
+        function update(event) {
             var cur = currency(); symbol.textContent = cur === 'USD' ? '$' : '₹';
-            var m = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec((input.value || '').trim());
-            if (!m) { out.textContent = '—'; return; }
+            var issue = problem(cur), typed = event && event.type === 'input';
+            submit.disabled = issue !== null;
+            if (issue === null || typed || (input.value || '').trim() !== '') {
+                input.classList.toggle('is-invalid', issue !== null); error.textContent = issue || '';
+            }
+            if (issue !== null) { out.textContent = '—'; return; }
+            var m = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(input.value.trim());
             var minor = parseInt(m[1], 10) * 100 + parseInt(((m[2] || '') + '00').slice(0, 2), 10);
             var units = cur === 'USD' ? minor * 80 : minor;
             out.textContent = (units / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         }
-        form.addEventListener('input', update); form.addEventListener('change', update); update();
+        form.addEventListener('input', update); form.addEventListener('change', update);
+        form.addEventListener('submit', function (event) { if (problem(currency()) !== null) { event.preventDefault(); update({ type: 'input' }); } else { submit.disabled = true; } });
+        update();
     })();
 </script>
 @endsection

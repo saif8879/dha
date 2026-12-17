@@ -60,4 +60,37 @@ final class RazorpayWebhook
             'amount_minor' => $amount, 'currency' => $payment->currency, 'event' => $type,
         ]);
     }
+
+    /**
+     * The customer is back from the Razorpay page. With a valid Razorpay signature, the payment is read from
+     * Razorpay and settled at once (the same checks as the webhook), so the credits are there without waiting
+     * for the webhook. Settling twice is impossible: the second call finds the payment already paid.
+     *
+     * @param array<string, mixed> $query
+     * @return object|null the payment row, or null when the return is not a signed Razorpay return
+     */
+    public function handleReturn(array $query): ?object
+    {
+        if (! $this->gateway->validCallback($query)) {
+            return null;
+        }
+        $payment = DB::table('payments')->where('provider', 'razorpay')->where('provider_order_id', $query['razorpay_payment_link_id'])
+            ->where('public_id', $query['razorpay_payment_link_reference_id'])->first();
+        if (! $payment || $payment->status === 'paid' || $query['razorpay_payment_link_status'] !== 'paid') {
+            return $payment;
+        }
+        $charge = $this->gateway->payment($query['razorpay_payment_id']);
+        $amount = (int) $payment->amount_minor;
+        abort_unless(($charge['id'] ?? null) === $query['razorpay_payment_id']
+            && ($charge['status'] ?? null) === 'captured' && ($charge['captured'] ?? null) === true
+            && is_string($charge['order_id'] ?? null) && filled($charge['order_id'])
+            && ($charge['amount_refunded'] ?? 0) === 0 && ($charge['amount'] ?? null) === $amount && $amount > 0
+            && ($charge['currency'] ?? null) === $payment->currency, 422, 'Razorpay payment details do not match this order.');
+        $this->settlement->settleGatewayPayment((int) $payment->id, [
+            'payment_id' => $charge['id'], 'link_id' => $query['razorpay_payment_link_id'], 'order_id' => $charge['order_id'],
+            'amount_minor' => $amount, 'currency' => $payment->currency, 'event' => 'payment_link.return',
+        ]);
+
+        return DB::table('payments')->where('id', $payment->id)->first();
+    }
 }

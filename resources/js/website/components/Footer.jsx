@@ -1,4 +1,5 @@
-import { CONTACT, CONTACT_MAP_URL, FOOTER_ABOUT, FOOTER_COLUMNS, SIGN_UP_URL, SOCIAL } from '../data/content.js';
+import { CONTACT_MAP_URL, FOOTER_ABOUT, FOOTER_COLUMNS, SOCIAL, TRIAL_URL } from '../data/content.js';
+import { useContact } from '../lib/site.js';
 import { returnToTop } from '../lib/utils.js';
 import logoOnDark from '../assets/logo-full-dark.webp';
 import { DemoButton } from './DemoContext.jsx';
@@ -16,6 +17,7 @@ function FooterLink({ link }) {
 
 export default function Footer() {
   const year = new Date().getFullYear();
+  const contact = useContact();
   return (
     <footer className="foot">
       <div className="foot-bg" aria-hidden="true" />
@@ -26,7 +28,7 @@ export default function Footer() {
             <p className="fabout">{FOOTER_ABOUT}</p>
             <div className="fcta">
               <DemoButton className="btn wht sm">Book free demo<Icon name="arrow" /></DemoButton>
-              <a className="btn ghb sm" href={SIGN_UP_URL}>Start free trial</a>
+              <a className="btn ghb sm" href={TRIAL_URL}>Start free trial</a>
             </div>
             {SOCIAL.length > 0 && (
               <ul className="fsoc" aria-label="Dhanode on social media">
@@ -56,27 +58,27 @@ export default function Footer() {
 
         <ul className="freach" aria-label="Contact Dhanode">
           <li>
-            <a href={CONTACT.phoneHref}>
+            <a href={contact.phoneHref}>
               <span className="fic"><Icon name="phone" /></span>
-              <span><small>Call us</small>{CONTACT.phone}</span>
+              <span><small>Call us</small>{contact.phone}</span>
             </a>
           </li>
           <li>
-            <a href={`mailto:${CONTACT.email}`}>
+            <a href={`mailto:${contact.email}`}>
               <span className="fic"><Icon name="mail" /></span>
-              <span><small>Email us</small>{CONTACT.email}</span>
+              <span><small>Email us</small>{contact.email}</span>
             </a>
           </li>
           <li>
             <a href={CONTACT_MAP_URL} target="_blank" rel="noopener noreferrer">
               <span className="fic"><Icon name="pin" /></span>
-              <span><small>Visit us</small>{CONTACT.address}</span>
+              <span><small>Visit us</small>{contact.address}</span>
             </a>
           </li>
         </ul>
 
         <div className="fl">
-          <p>© {year} {CONTACT.company}. All rights reserved.</p>
+          <p>© {year} {contact.company}. All rights reserved.</p>
           <button type="button" className="ftop" onClick={returnToTop}>
             Back to top<Icon name="up" />
           </button>

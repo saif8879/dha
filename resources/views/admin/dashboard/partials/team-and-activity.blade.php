@@ -5,7 +5,8 @@
 @endphp
 <div class="row g-3 mb-3">
     <div class="col-xl-5"><section class="crm-card">
-        <div class="crm-card-head"><div><h2 class="crm-card-title">Team Attendance Today</h2><div class="crm-subtitle">{{ $employeesOnlineNow }} online now · {{ $employeesLoggedInToday }} logged in</div></div><a href="{{ route('admin.team-access.employee-list') }}" class="dash-link">View team</a></div>
+        {{-- This card is about staff only. The owner is never counted, and the card says so. --}}
+        <div class="crm-card-head"><div><h2 class="crm-card-title">Employee Attendance Today</h2><div class="crm-subtitle">{{ $employeesOnlineNow }} {{ $plural('employee', $employeesOnlineNow) }} online now · {{ $employeesLoggedInToday }} logged in today · Owner not counted</div></div><a href="{{ route('admin.team-access.employee-list') }}" class="dash-link">View team</a></div>
         <div class="crm-body">
             <div class="dash-counts">
                 <div class="is-good"><strong>{{ $employeesLoggedInToday }}</strong><span>Logged in</span></div>
@@ -15,7 +16,7 @@
             @forelse($attendanceMembers->sortByDesc('last_login_at')->take(6) as $member)
                 @php($loggedToday = $member->last_login_at && substr((string) $member->last_login_at, 0, 10) === today()->toDateString())
                 <div class="dash-member"><span class="presence-dot {{ $onlineEmployeeIds->contains($member->id) ? 'is-online' : '' }}" title="{{ $onlineEmployeeIds->contains($member->id) ? 'Online' : 'Offline' }}"></span><div><strong>{{ $member->name }}</strong><div class="crm-subtitle">{{ $member->role_name }}</div></div><span class="dash-chip {{ $loggedToday ? 'is-good' : 'is-warm' }}">{{ $loggedToday ? 'Logged in' : 'Not logged' }}</span></div>
-            @empty <div class="crm-subtitle">No active employees in this scope.</div> @endforelse
+            @empty <div class="crm-subtitle">No employees yet. Add your team to see who is working today.</div> @endforelse
         </div>
     </section></div>
     <div class="col-xl-7"><section class="crm-card">

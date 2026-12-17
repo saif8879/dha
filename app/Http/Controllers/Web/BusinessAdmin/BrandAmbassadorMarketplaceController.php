@@ -39,11 +39,11 @@ class BrandAmbassadorMarketplaceController extends Controller
         $data = $request->validate(['confirm' => ['accepted'], 'confirm_name' => ['required', 'string', 'max:120']]);
         $business = $this->business();
         $item = $this->marketplace->detail($business->id, $ambassador);
-        abort_unless(hash_equals($item['name'], $data['confirm_name']), 422, 'Type the ambassador name exactly to confirm purchase.');
+        abort_unless(hash_equals($item['name'], $data['confirm_name']), 422, 'Type the name exactly as shown to confirm.');
         $result = $this->purchase->execute($business->id, $request->user()->id, $ambassador, $request->header('Idempotency-Key'));
 
         return redirect()->route('admin.ai-content.brand-ambassadors', ['tab' => 'owned'])
-            ->with('success', $result['already_owned'] ? 'This ambassador is already in your Owned collection.' : 'Brand ambassador purchased successfully.');
+            ->with('success', $result['already_owned'] ? 'This AI face is already yours.' : 'This AI face is now yours. You can use it in AI Images and AI Videos.');
     }
 
     private function business(): Business

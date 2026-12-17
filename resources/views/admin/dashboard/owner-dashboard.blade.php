@@ -27,6 +27,9 @@
         </div>
     </div>
 
+    {{-- Owners without an authenticator see the 2FA reminder here too, not only on My Profile. --}}
+    @include('admin.authentication._two-factor-reminder')
+
     <div class="dash-switch" role="group" aria-label="Dashboard view">
         <button type="button" data-show="overview" aria-pressed="true">Overview</button>
         <button type="button" data-show="inbox" aria-pressed="false">Inbox <span class="dash-switch-count" data-unread hidden></span></button>
@@ -39,8 +42,8 @@
     <div class="dash-overview">
         <div class="dash-kpis" data-panel="kpis">
             <x-dash.kpi icon="users" label="Total customers" path="kpis.customers" :data="$metrics['kpis']['customers']" :comparison="$compare" :note="$compare" :href="route('admin.customers.customer-list')" hint="All saved customers, compared with the total when this period began" />
-            <x-dash.kpi icon="filter" label="Pipeline leads" path="kpis.pipeline" :data="$metrics['kpis']['pipeline']" :comparison="$compare" :href="route('admin.leads.pipeline-kanban')" hint="Leads still being worked on, compared with when this period began" />
-            <x-dash.kpi icon="flame" tone="flame" label="Hot leads" path="kpis.hot" :data="$metrics['kpis']['hot']" :comparison="$compare" :href="route('admin.leads.lead-list')" hint="Leads the AI marked as hot, compared with when this period began" />
+            <x-dash.kpi icon="filter" label="Open leads" path="kpis.pipeline" :data="$metrics['kpis']['pipeline']" :comparison="$compare" :href="route('admin.leads.pipeline-kanban')" hint="Leads still being worked on, compared with when this period began" />
+            <x-dash.kpi icon="flame" tone="flame" label="Hot leads" path="kpis.hot" :data="$metrics['kpis']['hot']" :comparison="$compare" :href="route('admin.leads.lead-list')" hint="Leads in the Hot stage or marked hot by the AI, compared with when this period began" />
             <x-dash.kpi icon="trophy" tone="gold" label="Won leads" path="kpis.won" :data="$metrics['kpis']['won']" :comparison="$compare" :href="route('admin.leads.lead-list')" hint="Leads won in this period, compared with the period before" />
             <x-dash.kpi icon="bot" label="AI replies today" path="kpis.ai_replies" :data="$metrics['kpis']['ai_replies']" comparison="vs this time yesterday" :href="route('admin.whatsapp.whatsapp-inbox')" hint="AI messages sent today, compared with the same time yesterday" />
             <x-dash.kpi icon="indian-rupee" label="Completed service revenue" path="kpis.revenue_minor" format="rupees" :data="$metrics['kpis']['revenue_minor']" :comparison="$compare" hint="Value of services completed in this period, compared with the period before" />

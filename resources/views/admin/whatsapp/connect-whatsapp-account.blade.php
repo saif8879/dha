@@ -2,12 +2,12 @@
 
 @section('content')
 <x-page-header
-    title="Connect WhatsApp"
-    subtitle="Scan a QR code to link a WhatsApp number"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'WhatsApp' => '/admin/whatsapp/whatsapp-accounts', 'Connect' => '#']"
+    title="Add WhatsApp Number"
+    subtitle="Scan a QR code with your phone to link a WhatsApp number"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'WhatsApp Numbers' => '/admin/whatsapp/whatsapp-accounts', 'Add' => '#']"
 >
     <x-slot:actions>
-        <a href="/admin/whatsapp/whatsapp-accounts" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to Accounts</a>
+        <a href="/admin/whatsapp/whatsapp-accounts" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Back to numbers</a>
     </x-slot:actions>
 </x-page-header>
 
@@ -22,12 +22,22 @@
                                 <i class="bi bi-whatsapp fs-4"></i>
                             </span>
                             <div>
-                                <h4 class="fw-bold text-navy mb-0">WhatsApp QR Pairing</h4>
-                                <span class="text-muted small">Evolution provider</span>
+                                <h4 class="fw-bold text-navy mb-0">Link with a QR code</h4>
+                                <span class="text-muted small">Works like WhatsApp Web on your phone</span>
                             </div>
                         </div>
                     </div>
                     <span id="connectionBadge" class="badge bg-secondary-subtle text-secondary px-3 py-2">Not started</span>
+                </div>
+
+                <div class="alert alert-warning small mb-4" role="note">
+                    <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle me-1"></i> Before you link a number</div>
+                    <ul class="mb-0 ps-3">
+                        <li>This links the WhatsApp on your phone, like WhatsApp Web. It is not the official WhatsApp Business API, so WhatsApp's own limits apply.</li>
+                        <li>Do not send bulk or spam messages. Only message people who know your business or asked to hear from you.</li>
+                        <li>A new number must warm up: send only a few messages a day in the first weeks, then slowly send more.</li>
+                        <li>If many people block or report the number, WhatsApp can ban it. Dhanode cannot undo a ban.</li>
+                    </ul>
                 </div>
 
                 <div id="alertBox" class="alert d-none" role="alert"></div>
@@ -47,10 +57,10 @@
                     <div class="col-md-6">
                         <form id="qrForm" class="vstack gap-3">
                             @csrf
-                            <div><label class="form-label fw-semibold">Connection scope</label><select class="form-select" name="branch_id"><option value="">Whole business</option>@foreach($branches as $branch)<option value="{{ $branch->public_id }}">{{ $branch->name }}</option>@endforeach</select><div class="form-text">Choose a branch only when this number belongs to that branch.</div></div>
+                            <div><label class="form-label fw-semibold">This number is for</label><select class="form-select" name="branch_id"><option value="">Whole business</option>@foreach($branches as $branch)<option value="{{ $branch->public_id }}">{{ $branch->name }}</option>@endforeach</select><div class="form-text">Choose a branch only when this number belongs to that branch.</div></div>
                             <div class="bg-light border rounded-3 p-3">
                                 <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <span class="fw-semibold text-navy">Session</span>
+                                    <span class="fw-semibold text-navy">QR code time left</span>
                                     <span id="timer" class="small text-muted">60s</span>
                                 </div>
                                 <div class="progress" style="height: 8px;">
@@ -69,7 +79,7 @@
                                     <i class="bi bi-arrow-clockwise me-1"></i> Refresh QR
                                 </button>
                                 <a href="/admin/whatsapp/whatsapp-accounts" class="btn btn-light">
-                                    <i class="bi bi-list-ul me-1"></i> View Accounts
+                                    <i class="bi bi-list-ul me-1"></i> View numbers
                                 </a>
                             </div>
                         </form>
@@ -181,7 +191,7 @@
         const statusResponse = await fetch(statusUrl, {headers: {'Accept': 'application/json'}});
         const statusPayload = await parseResponse(statusResponse);
         if (!statusResponse.ok || !statusPayload.success) {
-            setBadge('Provider offline', 'danger');
+            setBadge('Not available', 'danger');
             setAlert(responseMessage(statusPayload, 'Unable to check WhatsApp connection.'));
             return;
         }

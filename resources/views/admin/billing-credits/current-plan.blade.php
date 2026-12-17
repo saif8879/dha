@@ -4,13 +4,14 @@
 @php($live = $account->live())
 @php($code = $live && $B::has($account->planCode) ? $account->planCode : null)
 @include('admin.billing-credits._bundle-styles')
-<x-page-header title="Account & package" subtitle="One package for your whole account: every business, branch and team member" :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Billing'=>'#','Account & package'=>'#']">
+<x-page-header title="My Plan" subtitle="One package for your whole account: every business, branch and team member" :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','My Plan'=>'#']">
     <x-slot:actions>
         <a class="btn btn-outline-navy btn-sm" href="{{ route('admin.billing-credits.credit-wallet') }}">Wallet</a>
         <a class="btn btn-navy btn-sm" href="{{ route('admin.billing-credits.plan-comparison', ['currency' => $account->currency()]) }}">{{ $code ? 'Change or renew package' : 'Choose a package' }}</a>
     </x-slot:actions>
 </x-page-header>
 
+@if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
 @foreach($reviews as $review)
     <div class="alert alert-warning d-flex gap-2"><i class="bi bi-hourglass-split"></i><div><b>Account review:</b> this account has {{ $B::count((int) $review->usage_value) }} {{ str_replace('_', ' ', $review->resource) }}, above the {{ $B::count((int) $review->limit_value) }} in your package. Nothing is blocked and no fee is added. Our team will contact you about the right package.</div></div>
 @endforeach
@@ -23,7 +24,12 @@
 @endif
 
 @if(! $live)
-    <div class="alert alert-info">This account has no active package. AI replies and images use bought credits only. <a href="{{ route('admin.billing-credits.plan-comparison') }}">Choose Launch, Grow or Scale</a>{{ $account->subscription ? '' : ', or start the free '.$B::trialDays().'-day trial' }}.</div>
+    <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>This account has no active package. AI replies and images use bought credits only. <a href="{{ route('admin.billing-credits.plan-comparison') }}">Choose Launch, Grow or Scale</a>@if($trialPlan), or start the free {{ $B::trialDays() }}-day trial with {{ $B::credits($B::trialUnits()) }} credits. It can be used once per account.@else.@endif</div>
+        @if($trialPlan)
+            <form method="post" action="{{ route('admin.billing-credits.subscription-change') }}">@csrf<input type="hidden" name="plan_id" value="{{ $trialPlan->id }}"><input type="hidden" name="idempotency_key" value="{{ (string) Illuminate\Support\Str::ulid() }}"><button class="btn btn-navy btn-sm">Start free trial</button></form>
+        @endif
+    </div>
 @endif
 
 <div class="bundle-card mb-4">

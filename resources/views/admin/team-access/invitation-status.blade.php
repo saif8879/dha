@@ -4,7 +4,7 @@
 <x-page-header 
     title="Employee Invitation Status" 
     subtitle="Track pending, accepted, and expired employee workspace invitations"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Team & Access' => '/admin/team-access/employee-list', 'Invitations' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Staff' => '/admin/team-access/employee-list', 'Invitations' => '#']"
 >
     <x-slot:actions>
         <a href="/admin/team-access/invite-employee" class="btn btn-navy btn-sm"><i class="bi bi-person-plus me-1"></i> Invite Employee</a>

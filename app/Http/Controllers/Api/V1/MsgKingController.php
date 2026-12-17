@@ -101,7 +101,7 @@ class MsgKingController extends Controller
         $this->authorizeManage($request);
         $business = $request->attributes->get('business');
         if (! $this->gateway->configured($business->id, true)) {
-            return ApiResponse::error('Configure a MsgKing send key and assign a WhatsApp account first.', 'MSGKING_NOT_CONFIGURED', 422);
+            return ApiResponse::error('Sending broadcasts is not switched on for your account yet. Please contact support.', 'MSGKING_NOT_CONFIGURED', 422);
         }
         $data = $request->validate(['waba_id' => ['required', 'string', Rule::in($this->gateway->allowedWabas($business->id))], 'to' => ['required', 'string', 'max:20'], 'message' => ['required', 'string', 'max:4096'], 'session_confirmed' => ['accepted']]);
         $phone = $this->normalizePhone($data['to']);
@@ -110,7 +110,7 @@ class MsgKingController extends Controller
         $response = $this->gateway->sendMessage($business->id, $data['waba_id'], $phone, trim($data['message']), $key);
         $campaign = $this->auditDirect($request, $phone, $data, $key, $response);
 
-        return ApiResponse::success($this->campaignPayload($campaign), 'WhatsApp message accepted by MsgKing', 201);
+        return ApiResponse::success($this->campaignPayload($campaign), 'Message sent on WhatsApp', 201);
     }
 
     public function bulk(Request $request): Response
@@ -118,7 +118,7 @@ class MsgKingController extends Controller
         $this->authorizeManage($request);
         $business = $request->attributes->get('business');
         if (! $this->gateway->configured($business->id, true)) {
-            return ApiResponse::error('Configure a MsgKing send key and assign a WhatsApp account first.', 'MSGKING_NOT_CONFIGURED', 422);
+            return ApiResponse::error('Sending broadcasts is not switched on for your account yet. Please contact support.', 'MSGKING_NOT_CONFIGURED', 422);
         }
         $data = $request->validate([
             'name' => ['required', 'string', 'max:160'],

@@ -62,8 +62,13 @@
       if (data.status === 'completed') {
         clearInterval(timer);
         stop();
-        generateImage.disabled = false;
         const result = data.result;
+        // Keep the shown balance right, so the button is switched off when the credits run out.
+        if (cfg) {
+          cfg.wallet_balance = Math.max(0, Number(cfg.wallet_balance || 0) - Number(result.credits_charged || 0));
+          wallet.textContent = A.money(cfg.wallet_balance);
+        }
+        updateCost();
         imageResult.innerHTML =
           '<img src="' + A.escape(result.image_url) + '" class="img-fluid rounded-3 mb-3">' +
           '<strong>' + A.escape(result.model) + '</strong>' +
@@ -75,7 +80,7 @@
       if (data.status === 'failed') {
         clearInterval(timer);
         stop();
-        generateImage.disabled = false;
+        updateCost();
         err(new Error(data.error || 'Generation failed. Reserved credits were refunded.'));
       }
     } catch (_) {
@@ -98,10 +103,11 @@
   } catch (error) {
     err(error);
   }
-  const updateCost = () => {
+  function updateCost() {
     const model = (cfg?.image_models || []).find((item) => String(item.id) === imageModel.value);
     imageCost.textContent = model?.credits || '-';
-  };
+    A.gate(generateImage, document.getElementById('imageGateNote'), model?.credits, cfg?.wallet_balance, Boolean(model));
+  }
   updateCost();
   imageModel.onchange = updateCost;
   ambassadorMode.onchange = without.onchange = () => {
@@ -134,7 +140,7 @@
       });
       if (scheduledAt() && new Date(scheduledAt()) > new Date()) {
         stop();
-        generateImage.disabled = false;
+        updateCost();
         notice.innerHTML = '<div class="alert alert-success">Scheduled ' + data.occurrences + ' generation(s). Results will appear in Library.</div>';
         return;
       }
@@ -142,7 +148,7 @@
       timer = setInterval(() => poll(data.job_id), 3000);
     } catch (error) {
       stop();
-      generateImage.disabled = false;
+      updateCost();
       err(error);
     }
   };

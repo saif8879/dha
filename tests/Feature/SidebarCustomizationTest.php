@@ -118,7 +118,8 @@ class SidebarCustomizationTest extends TestCase
         // "Reset menu" sends the standard order with nothing hidden.
         $this->web()->putJson(self::SAVE, ['order' => BusinessSidebar::keys(), 'hidden' => []])->assertOk();
         $this->assertNull(DB::table('user_ui_preferences')->where('user_id', $this->owner->id)->value('sidebar_layout'));
-        $this->assertSame(BusinessSidebar::keys(), $this->menu($this->web()->get(self::PAGE))['shown']);
+        // WhatsApp Broadcast, Instagram, Threads and LinkedIn are not set up in tests, so they stay out of the menu.
+        $this->assertSame(array_values(array_diff(BusinessSidebar::keys(), ['bulk-whatsapp', 'instagram', 'threads', 'linkedin'])), $this->menu($this->web()->get(self::PAGE))['shown']);
     }
 
     public function test_other_display_choices_are_left_alone(): void
@@ -135,7 +136,7 @@ class SidebarCustomizationTest extends TestCase
         $this->web()->putJson(self::SAVE, ['order' => ['leads', 'not-a-page'], 'hidden' => []])->assertUnprocessable()->assertJsonValidationErrors('order.1');
         $this->web()->putJson(self::SAVE, ['order' => ['leads', 'leads'], 'hidden' => []])->assertUnprocessable()->assertJsonValidationErrors('order.0');
         $this->web()->putJson(self::SAVE, ['order' => [], 'hidden' => ['system-settings']])->assertUnprocessable()
-            ->assertJsonValidationErrors(['hidden.0' => 'System Settings always stays in the menu.']);
+            ->assertJsonValidationErrors(['hidden.0' => 'Settings always stays in the menu.']);
         $this->web()->putJson(self::SAVE, ['order' => 'leads', 'hidden' => []])->assertUnprocessable()->assertJsonValidationErrors('order');
         $this->web()->putJson(self::SAVE, ['hidden' => []])->assertUnprocessable()->assertJsonValidationErrors('order');
         $this->assertDatabaseMissing('user_ui_preferences', ['user_id' => $this->owner->id]);

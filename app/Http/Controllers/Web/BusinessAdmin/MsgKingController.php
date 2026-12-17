@@ -23,6 +23,10 @@ class MsgKingController extends Controller
         $businessId = $this->businessId();
         $integration = MsgKingIntegration::where('business_id', $businessId)->first();
         $configured = $gateway->configured($businessId);
+        if (! $configured) {
+            // Not set up for this business yet: one clear page instead of an error on every tab.
+            return view('admin.whatsapp.msgking-setup');
+        }
         $canManage = $this->canManage($request);
         $tab = in_array($request->query('tab'), ['overview', 'inbox', 'send', 'reports'], true)
             ? $request->query('tab') : 'overview';
@@ -78,7 +82,7 @@ class MsgKingController extends Controller
 
     public function settings(Request $request, MsgKingApiGateway $gateway)
     {
-        abort(404, 'MsgKing credentials are managed by the server environment.');
+        abort(404);
         abort_unless($this->canManage($request), 403, 'WhatsApp manage permission is required.');
         $businessId = $this->businessId();
         $data = $request->validate([
@@ -168,7 +172,7 @@ class MsgKingController extends Controller
             ]);
         });
 
-        return redirect()->route('admin.whatsapp.msgking', ['tab' => 'send', 'waba_id' => $data['waba_id']])->with('success', 'WhatsApp message accepted by MsgKing.');
+        return redirect()->route('admin.whatsapp.msgking', ['tab' => 'send', 'waba_id' => $data['waba_id']])->with('success', 'Message sent on WhatsApp.');
     }
 
     public function bulk(Request $request, MsgKingApiGateway $gateway)
@@ -176,7 +180,7 @@ class MsgKingController extends Controller
         abort_unless($this->canManage($request), 403, 'WhatsApp manage permission is required.');
         $businessId = $this->businessId();
         if (! $gateway->configured($businessId, true)) {
-            return back()->withErrors(['waba_id' => 'Configure a MsgKing send key and assign a WhatsApp account before queueing a campaign.']);
+            return back()->withErrors(['waba_id' => 'Sending broadcasts is not switched on for your account yet. Please contact support.']);
         }
         $data = $request->validate([
             'name' => ['required', 'string', 'max:160'],
@@ -220,7 +224,7 @@ class MsgKingController extends Controller
         });
         LaunchMsgKingBulkCampaign::dispatch($campaign->id)->afterCommit();
 
-        return redirect()->route('admin.whatsapp.msgking.campaign', $campaign->public_id)->with('success', 'Bulk campaign queued for '.number_format(count($numbers)).' recipients.');
+        return redirect()->route('admin.whatsapp.msgking.campaign', $campaign->public_id)->with('success', 'Broadcast queued for '.number_format(count($numbers)).' customers.');
     }
 
     public function campaign(string $campaign)
@@ -237,7 +241,7 @@ class MsgKingController extends Controller
 
         return response()->streamDownload(function () use ($item): void {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Phone', 'Status', 'Attempts', 'Provider message ID', 'Sent at', 'Error']);
+            fputcsv($out, ['Phone', 'Status', 'Attempts', 'Message ID', 'Sent at', 'Error']);
             $item->recipients()->orderBy('id')->each(fn ($row) => fputcsv($out, \App\Support\CsvSafe::row([$row->phone_number, $row->status, $row->attempts, $row->provider_message_id, $row->sent_at, $row->error])));
             fclose($out);
         }, Str::slug($item->name).'-report.csv', ['Content-Type' => 'text/csv']);
@@ -292,7 +296,7 @@ class MsgKingController extends Controller
     private function businessId(): int
     {
         $id = (int) session('active_business_id');
-        abort_unless($id, 422, 'Select a business before opening MsgKing.');
+        abort_unless($id, 422, 'Select a business first.');
 
         return $id;
     }

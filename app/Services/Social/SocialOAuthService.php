@@ -24,6 +24,12 @@ class SocialOAuthService
             && filled(config($provider.'.app_id')) && filled(config($provider.'.app_secret')) && filled(config($provider.'.redirect_uri'));
     }
 
+    /** What the business owner sees while the server keys for this app are missing. */
+    public static function notReadyMessage(string $provider): string
+    {
+        return SocialEntitlements::label($provider).' posting is not available yet. We\'ll switch it on soon.';
+    }
+
     /** @return array<int, string> */
     public function requestedScopes(string $provider): array
     {

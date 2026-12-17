@@ -12,10 +12,11 @@
         'company' => ['Company', [
             ['Contact us', route('website.contact-us')],
             ['Book a free demo', '/#demo'],
-            ['Start free trial', '/admin/registration-onboarding/registration-start'],
+            ['Start free trial', '/admin/registration-onboarding/registration-start?plan=trial'],
             ['Log in', '/login'],
         ]],
         'resources' => ['Resources', [
+            ['Help and guides', route('website.resources')],
             ['FAQ', '/#faq'],
             ['Customer support', '/support'],
             ['Grievance redressal', route('website.grievance')],
@@ -42,7 +43,7 @@
                 <p class="fabout">Capture every lead, reply with trained AI and follow up until the deal is won, all from one CRM.</p>
                 <div class="fcta">
                     <a class="btn wht sm" href="/#demo">Book free demo{!! $icon('<path d="M5 12h14M13 6l6 6-6 6"/>') !!}</a>
-                    <a class="btn ghb sm" href="/admin/registration-onboarding/registration-start">Start free trial</a>
+                    <a class="btn ghb sm" href="/admin/registration-onboarding/registration-start?plan=trial">Start free trial</a>
                 </div>
             </div>
             <div class="fcols">

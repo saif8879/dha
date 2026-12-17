@@ -4,7 +4,7 @@
 <x-page-header 
     title="AI Completion Logs & Token Usage" 
     subtitle="Audit trail of AI completions, input/output token counts, and cost breakdown per query"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'AI Training' => '/admin/ai-training/ai-readiness-dashboard', 'Generation Logs' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Teach AI' => '/admin/ai-training/ai-readiness-dashboard', 'Generation Logs' => '#']"
 >
 </x-page-header>
 

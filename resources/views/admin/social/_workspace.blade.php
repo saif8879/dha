@@ -1,10 +1,19 @@
 {{-- Instagram, Threads and Social Media pages share this workspace. The script talks only to /api/v1/businesses/{id}/social;
      Instagram and Threads tokens stay on the server. Every action is checked again on the server. --}}
+@php
+    // Posting needs the app keys on the server. Without them the create button stays off and says why.
+    $socialApps = $provider === 'all' ? \App\Models\SocialConnection::PROVIDERS : [$provider];
+    $postingReady = collect($socialApps)->contains(fn ($app) => \App\Services\Social\SocialOAuthService::configured($app));
+    $notReadyText = $provider === 'all'
+        ? 'Instagram and Threads posting is not available yet. We\'ll switch it on soon.'
+        : \App\Services\Social\SocialOAuthService::notReadyMessage($provider);
+@endphp
 <x-page-header :title="$title" :subtitle="$subtitle">
     <x-slot:actions>
         <button type="button" class="btn btn-outline-primary" data-so-refresh><i class="bi bi-arrow-clockwise"></i> Refresh</button>
         @if(isset($tabs['compose']) || isset($tabs['reels']))
-            <button type="button" class="btn btn-primary so-brand" data-so-goto="{{ isset($tabs['compose']) ? 'compose' : 'posts' }}" data-so-create><i class="bi bi-pencil-square"></i> {{ $provider === 'threads' ? 'Create thread' : 'Create post' }}</button>
+            @unless($postingReady)<span class="small text-muted" data-so-not-ready>{{ $notReadyText }}</span>@endunless
+            <button type="button" class="btn btn-primary so-brand" data-so-goto="{{ isset($tabs['compose']) ? 'compose' : 'posts' }}" data-so-create @disabled(! $postingReady) @unless($postingReady) title="{{ $notReadyText }}" @endunless><i class="bi bi-pencil-square"></i> {{ $provider === 'threads' ? 'Create thread' : 'Create post' }}</button>
         @endif
     </x-slot:actions>
 </x-page-header>
@@ -13,7 +22,7 @@
      data-result="{{ request('social') }}" data-message="{{ request('message') }}" data-tab="{{ request('tab') }}" data-conversation="{{ request('conversation') }}">
     <div data-so-notice role="status" aria-live="polite"></div>
 
-    <ul class="nav nav-pills so-tabs mb-4 flex-nowrap overflow-auto" role="tablist" aria-label="{{ $title }} sections">
+    <ul class="nav nav-pills so-tabs mb-4" role="tablist" aria-label="{{ $title }} sections">
         @foreach($tabs as $key => [$label, $icon])
             <li class="nav-item" role="presentation">
                 <button class="nav-link text-nowrap {{ $loop->first ? 'active' : '' }}" id="so-tab-{{ $key }}" data-bs-toggle="pill" data-bs-target="#so-{{ $key }}" data-so-tab="{{ $key }}"
@@ -51,6 +60,9 @@
     [data-bs-theme="dark"] #socialWorkspace.so-threads { --so-brand:#f5f5f5; }
     .so-brand, .so-brand:hover { background:var(--so-brand, #e1306c) !important; border-color:var(--so-brand, #e1306c) !important; color:#fff !important; }
     [data-bs-theme="dark"] .so-threads .so-brand { color:#000 !important; }
+    /* Many tabs: they wrap on wide screens and scroll sideways on phones. */
+    .so-tabs { gap:.25rem; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin; padding-bottom:2px; }
+    @media (min-width: 992px) { .so-tabs { flex-wrap:wrap; overflow-x:visible; } }
     .so-tabs .nav-link.active { background:var(--so-brand); color:#fff; }
     [data-bs-theme="dark"] .so-threads .so-tabs .nav-link.active { color:#000; }
     .so-stat { border-left:4px solid var(--so-brand); }
@@ -108,4 +120,4 @@
     @media (prefers-reduced-motion: reduce) { #socialWorkspace .fade { transition:none; } }
 </style>
 @endpush
-@push('scripts')<script defer src="{{ asset('admin/assets/js/social-workspace.js') }}?v=1"></script>@endpush
+@push('scripts')<script defer src="{{ asset('admin/assets/js/social-workspace.js') }}?v={{ filemtime(public_path('admin/assets/js/social-workspace.js')) }}"></script>@endpush

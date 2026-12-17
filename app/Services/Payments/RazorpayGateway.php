@@ -119,6 +119,43 @@ final class RazorpayGateway
         return $response->json();
     }
 
+    /**
+     * The customer came back from the payment page. Razorpay signs the link id, reference, status and payment id
+     * with the API key secret, so only a real return from Razorpay passes.
+     *
+     * @param array<string, mixed> $query
+     */
+    public function validCallback(array $query): bool
+    {
+        $parts = ['razorpay_payment_link_id', 'razorpay_payment_link_reference_id', 'razorpay_payment_link_status', 'razorpay_payment_id'];
+        foreach ([...$parts, 'razorpay_signature'] as $key) {
+            if (! is_string($query[$key] ?? null) || $query[$key] === '') {
+                return false;
+            }
+        }
+        $secret = (string) config('services.razorpay.key_secret');
+        if ($secret === '') {
+            return false;
+        }
+        $signed = implode('|', array_map(fn (string $key) => $query[$key], $parts));
+
+        return hash_equals(hash_hmac('sha256', $signed, $secret), $query['razorpay_signature']);
+    }
+
+    /** One payment, read from Razorpay itself, so its amount and state are never taken from the browser. */
+    public function payment(string $paymentId): array
+    {
+        abort_unless(preg_match('/^pay_[a-zA-Z0-9]+$/D', $paymentId) === 1, 422, 'Invalid Razorpay payment.');
+        try {
+            $response = $this->client()->get('https://api.razorpay.com/v1/payments/'.$paymentId);
+        } catch (ConnectionException) {
+            abort(503, 'Razorpay could not be reached.');
+        }
+        abort_unless($response->successful() && is_array($response->json()), 502, 'Razorpay could not return the payment.');
+
+        return $response->json();
+    }
+
     public function verifiedEvent(string $body, string $signature): array
     {
         $secret = (string) config('services.razorpay.webhook_secret');

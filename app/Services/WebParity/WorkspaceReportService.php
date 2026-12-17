@@ -19,7 +19,7 @@ class WorkspaceReportService
             'availability' => ['employee_availability', 'Employee Availability', 'employees.view', ['user_id' => 'Employee ID', 'status' => 'Availability', 'available_from' => 'From', 'available_until' => 'Until', 'updated_at' => 'Updated']],
             'performance' => ['employee_performance_daily', 'Employee Performance', 'analytics.view', ['user_id' => 'Employee ID', 'performance_date' => 'Date', 'leads_assigned' => 'Assigned leads', 'leads_contacted' => 'Contacted', 'leads_converted' => 'Converted', 'response_time_seconds' => 'Response time (s)', 'followups_completed' => 'Follow-ups completed', 'performance_score' => 'Score']],
             'ratings' => ['employee_ratings', 'Employee Ratings', 'employees.view', ['employee_user_id' => 'Employee ID', 'rating' => 'Rating', 'comment' => 'Comment', 'source' => 'Source', 'created_at' => 'Received']],
-            'projects' => ['content_projects', 'AI Content Projects', 'content.view', ['title' => 'Project', 'content_type' => 'Type', 'status' => 'Status', 'created_at' => 'Created']],
+            'projects' => ['content_projects', 'Content Planner', 'content.view', ['title' => 'Project', 'content_type' => 'Type', 'status' => 'Status', 'created_at' => 'Created']],
             'assignment' => ['leads', 'Lead Assignment', 'leads.view', ['first_name' => 'First name', 'last_name' => 'Last name', 'mobile' => 'Mobile', 'assigned_to' => 'Assigned employee ID', 'created_at' => 'Created']],
             'rules' => ['lead_assignment_rules', 'Lead Assignment Rules', 'leads.view', ['name' => 'Rule', 'strategy' => 'Strategy', 'assignment_type' => 'Type', 'priority' => 'Priority', 'is_active' => 'Active', 'updated_at' => 'Updated']],
             'followups' => ['lead_followups', 'Follow-up Calendar', 'leads.view', ['lead_id' => 'Lead ID', 'assigned_to' => 'Employee ID', 'followup_type' => 'Type', 'scheduled_at' => 'Scheduled · IST', 'status' => 'Status', 'completed_at' => 'Completed · IST', 'notes' => 'Notes']],
@@ -28,7 +28,7 @@ class WorkspaceReportService
             'scheduled' => ['scheduled_customer_messages', 'Scheduled Customer Messages', 'customers.view', ['customer_id' => 'Customer ID', 'channel' => 'Channel', 'message_type' => 'Type', 'scheduled_at' => 'Scheduled · IST', 'status' => 'Status', 'sent_at' => 'Sent · IST']],
             'documents' => ['knowledge_documents', 'Document Processing Status', 'ai_training.view', ['title' => 'Document', 'language_code' => 'Language', 'approval_status' => 'Approval', 'version' => 'Version', 'approved_at' => 'Approved', 'updated_at' => 'Updated']],
             'analysis' => ['ai_lead_analyses', 'AI Lead Analysis', 'leads.view', ['lead_id' => 'Lead ID', 'temperature' => 'Temperature', 'score' => 'Score', 'intent' => 'Intent', 'sentiment' => 'Sentiment', 'recommended_action' => 'Recommended action', 'created_at' => 'Analysed']],
-            'ads' => ['ad_insights_daily', 'Ads Insights Dashboard', 'analytics.view', ['campaign_id' => 'Campaign ID', 'insight_date' => 'Date', 'impressions' => 'Impressions', 'clicks' => 'Clicks', 'leads' => 'Leads', 'spend_minor' => 'Spend (minor units)', 'currency' => 'Currency']],
+            'ads' => ['ad_insights_daily', 'FB & Insta Ads results', 'analytics.view', ['campaign_id' => 'Campaign ID', 'insight_date' => 'Date', 'impressions' => 'Impressions', 'clicks' => 'Clicks', 'leads' => 'Leads', 'spend_minor' => 'Spend (minor units)', 'currency' => 'Currency']],
             'media' => ['whatsapp_messages', 'WhatsApp Media & Attachments', 'whatsapp.view', ['conversation_id' => 'Conversation ID', 'message_type' => 'Media type', 'direction' => 'Direction', 'status' => 'Status', 'created_at' => 'Created']],
         ];
         if ($key === 'nps') {
@@ -106,7 +106,7 @@ class WorkspaceReportService
             'assignment' => ['Open Leads CRM' => route('admin.leads.lead-list'), 'Assignment rules' => route('admin.leads.assignment-rules')],
             'followups','lost','rules','imports','analysis' => ['Open Leads CRM' => route('admin.leads.lead-list')],
             'media' => ['Upload / manage in inbox' => route('admin.whatsapp.whatsapp-inbox')],
-            'projects' => ['Image studio' => route('admin.ai-content.image-generation'), 'Video studio' => route('admin.ai-content.video-generation')],
+            'projects' => ['AI Images' => route('admin.ai-content.image-generation'), 'AI Videos' => route('admin.ai-content.video-generation')],
             'segments','scheduled' => ['Customer directory' => route('admin.customers.customer-list')],
             default => [],
         };
@@ -117,7 +117,7 @@ class WorkspaceReportService
         if ($key === 'projects') {
             $this->projectResults($rows->getCollection());
             $columns = array_slice($columns, 0, 3) + ['result' => 'Result'] + $columns;
-            $metrics = collect($metrics)->mapWithKeys(fn ($total, $label) => [Str::ucfirst(str_replace('_', ' ', $label)) => $total])->all();
+            $metrics = collect($metrics)->mapWithKeys(fn ($total, $label) => [$label === 'Total records' ? 'All projects' : Str::ucfirst(str_replace('_', ' ', $label)) => $total])->all();
         }
         foreach ($rows as $row) {
             foreach (array_keys($columns) as $field) {
@@ -128,7 +128,10 @@ class WorkspaceReportService
         }
 
         return view('admin.live-records', ['reportRowRoute' => $rowRoute, 'reportTitle' => $title, 'reportColumns' => $columns, 'reportRows' => $rows,
-            'reportMetrics' => $metrics, 'reportLinks' => $links, 'reportNote' => 'Only saved records are shown. An empty report means no records have been recorded in this scope; no sample data, inferred health score or invented trend is used.']);
+            'reportMetrics' => $metrics, 'reportLinks' => $links,
+            // Content Planner speaks to the business owner; the other reports keep their note.
+            'reportSubtitle' => $key === 'projects' ? 'Every image and video you asked the AI to make, and what came out of it' : null,
+            'reportNote' => $key === 'projects' ? null : 'Only saved records are shown. An empty report means no records have been recorded in this scope; no sample data, inferred health score or invented trend is used.']);
     }
 
     /** Says what each content project produced, so a finished project without a library file is explained. */

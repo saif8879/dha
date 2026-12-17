@@ -2,9 +2,9 @@
 
 @section('content')
 <x-page-header
-    title="Delete My Account"
+    title="Delete Account"
     subtitle="Ask for your Dhanode account to be permanently deleted. Nothing is erased for {{ $graceDays }} days, and you can cancel until then."
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Privacy' => route('admin.integrations-system.privacy-data-controls'), 'Account Deletion' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Privacy' => route('admin.integrations-system.privacy-data-controls'), 'Delete Account' => '#']"
 >
 </x-page-header>
 

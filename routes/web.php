@@ -111,7 +111,9 @@ Route::middleware('throttle:25,1,google-oauth')->group(function (): void {
 });
 
 Route::view('/payments/instamojo/callback', 'payments.instamojo-return')->name('payments.instamojo.callback');
-Route::view('/payments/razorpay/callback', 'payments.razorpay-return')->name('payments.razorpay.callback');
+// A signed return from Razorpay settles the payment at once (the webhook stays the backup).
+Route::get('/payments/razorpay/callback', [\App\Http\Controllers\Web\PaymentReturnController::class, 'razorpay'])
+    ->middleware('throttle:30,1,payment-return')->name('payments.razorpay.callback');
 
 Route::get('/', [PublicWebsiteController::class, 'home'])->name('home');
 Route::prefix('website')->name('website.')->group(function (): void {
@@ -151,6 +153,8 @@ Route::redirect('/cookies', '/cookie-policy');
 Route::redirect('/refund-policy', '/refund-and-cancellation-policy');
 Route::redirect('/grievance', '/grievance-redressal-policy');
 Route::get('/pricing', [PublicWebsiteController::class, 'pricing'])->name('website.pricing-page');
+// Help and resources: guides, common questions, how to get help and the policies (the "Resources" menu item).
+Route::view('/resources', 'website.resources')->name('website.resources');
 Route::get('/contact', [PublicWebsiteController::class, 'contact'])->name('website.contact-us');
 Route::post('/contact', [PublicWebsiteController::class, 'sendContactMessage'])
     ->middleware('throttle:5,10,website-contact')->name('website.contact.send');
@@ -344,9 +348,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::middleware(['auth', 'web.session', 'business.context', 'web.permission'])->group(function (): void {
         Route::get('authentication/session-device-management', [AuthenticationController::class, 'showSessions'])->name('authentication.session-device-management');
         Route::post('authentication/session-device-management/{id}/revoke', [AuthenticationController::class, 'revokeSession']);
+        Route::post('authentication/session-device-management/revoke-others', [AuthenticationController::class, 'revokeOtherSessions'])->middleware('throttle:10,1')->name('authentication.session-device-management.revoke-others');
 
         Route::get('authentication/profile-security', [AuthenticationController::class, 'showProfile'])->name('authentication.profile-security');
-        Route::post('authentication/profile-security', [AuthenticationController::class, 'updateProfile']);
+        Route::post('authentication/profile-security', [AuthenticationController::class, 'updateProfile'])->middleware('throttle:10,1,profile-contact');
+        Route::post('authentication/profile-security/verify-contact', [AuthenticationController::class, 'verifyContactChange'])->middleware('throttle:10,1,profile-contact-verify')->name('authentication.profile-security.verify-contact');
+        Route::post('authentication/profile-security/cancel-contact', [AuthenticationController::class, 'cancelContactChange'])->name('authentication.profile-security.cancel-contact');
+        Route::post('authentication/2fa/reminder/dismiss', [AuthenticationController::class, 'dismissTwoFactorReminder'])->name('authentication.2fa.reminder.dismiss');
         Route::get('authentication/2fa/setup', [AuthenticationController::class, 'setupTwoFactor'])->name('authentication.2fa.setup');
         Route::post('authentication/2fa/verify', [AuthenticationController::class, 'verifyTwoFactor'])->name('authentication.2fa.verify');
         Route::delete('authentication/2fa', [AuthenticationController::class, 'disableTwoFactor'])->name('authentication.2fa.disable');
@@ -664,6 +672,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Integrations & System (150 - 162)
         Route::get('integrations-system/integration-connections', [IntegrationsSystemController::class, 'connections'])->name('integrations-system.integration-connections');
         Route::get('integrations-system/connect-integration', [IntegrationsSystemController::class, 'connect'])->name('integrations-system.connect-integration');
+        // Lead capture: the owner or an admin turns on the secret lead address, gets a new one, or turns it off.
+        Route::post('integrations-system/lead-capture', [IntegrationsSystemController::class, 'enableLeadCapture'])->name('integrations-system.lead-capture.enable');
+        Route::post('integrations-system/lead-capture/new-link', [IntegrationsSystemController::class, 'regenerateLeadCapture'])->name('integrations-system.lead-capture.regenerate');
+        Route::delete('integrations-system/lead-capture', [IntegrationsSystemController::class, 'disableLeadCapture'])->name('integrations-system.lead-capture.disable');
         Route::get('integrations-system/outgoing-webhooks', [IntegrationsSystemController::class, 'outgoingWebhooks'])->name('integrations-system.outgoing-webhooks');
         Route::get('integrations-system/webhook-deliveries', [IntegrationsSystemController::class, 'webhookDeliveries'])->name('integrations-system.webhook-deliveries');
         Route::get('integrations-system/scheduled-jobs', [IntegrationsSystemController::class, 'scheduledJobs'])->name('integrations-system.scheduled-jobs');
@@ -671,6 +683,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('integrations-system/notifications', [IntegrationsSystemController::class, 'notifications'])->name('integrations-system.notifications');
         Route::post('integrations-system/notifications/read-all', [IntegrationsSystemController::class, 'readAllNotifications'])->name('integrations-system.notifications.read-all');
         Route::post('integrations-system/notifications/{notification}/read', [IntegrationsSystemController::class, 'readNotification'])->name('integrations-system.notifications.read');
+        Route::get('integrations-system/notifications/{notification}/open', [IntegrationsSystemController::class, 'openNotification'])->name('integrations-system.notifications.open');
         Route::post('integrations-system/notification-preferences', [IntegrationsSystemController::class, 'updateNotificationPreferences'])->name('integrations-system.notification-preferences.update');
         Route::get('integrations-system/support-tickets', [IntegrationsSystemController::class, 'supportTickets'])->name('integrations-system.support-tickets');
         Route::get('integrations-system/create-support-ticket', [IntegrationsSystemController::class, 'createSupportTicket'])->name('integrations-system.create-support-ticket');
@@ -681,11 +694,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('integrations-system/product-training', [IntegrationsSystemController::class, 'productTraining'])->name('integrations-system.product-training');
         Route::post('integrations-system/product-training', [IntegrationsSystemController::class, 'bookProductTraining'])->name('integrations-system.product-training.store');
         Route::get('integrations-system/audit-logs', [IntegrationsSystemController::class, 'auditLogs'])->name('integrations-system.audit-logs');
+        Route::get('integrations-system/activity-log', [IntegrationsSystemController::class, 'activityLog'])->name('integrations-system.activity-log');
     });
 });
 
 // ==========================================
-Route::prefix('admin')->name('admin.')->middleware(['auth', 'web.session'])->group(function (): void {
+// business.context only reads the person's businesses for the header (it never blocks), so these pages show the
+// same business and branch menus as every other page, also for someone without a business.
+Route::prefix('admin')->name('admin.')->middleware(['auth', 'web.session', 'business.context'])->group(function (): void {
     Route::post('authentication/logout', [AuthenticationController::class, 'logout'])->name('authentication.logout');
     Route::get('integrations-system/data-exports', [IntegrationsSystemController::class, 'dataExports'])->name('integrations-system.data-exports');
     Route::post('integrations-system/data-exports', [IntegrationsSystemController::class, 'requestDataExport'])->middleware('throttle:10,1,data-export-request')->name('integrations-system.data-exports.store');

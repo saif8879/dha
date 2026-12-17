@@ -154,7 +154,7 @@ class RetestGapsTest extends TestCase
         try {
             DB::table('notifications')->insert(['id' => (string) Str::uuid(), 'type' => 'new_lead', 'notifiable_type' => User::class, 'notifiable_id' => (string) $this->owner->id,
                 'data' => json_encode(['title' => 'New lead', 'business_id' => $this->business->public_id]), 'created_at' => '2026-12-13 12:00:00', 'updated_at' => '2026-12-13 12:00:00']);
-            $this->web()->get(route('admin.integrations-system.notifications'))->assertOk()->assertSee('13 Dec 2026, 05:30 PM IST')->assertDontSee('2026-12-13 12:00:00');
+            $this->web()->get(route('admin.integrations-system.notifications'))->assertOk()->assertSee(\App\Support\IndiaTime::short('2026-12-13 12:00:00'))->assertSee('13 Dec')->assertSee('5:30 PM')->assertDontSee('2026-12-13 12:00:00');
         } finally {
             date_default_timezone_set('Asia/Kolkata');
         }

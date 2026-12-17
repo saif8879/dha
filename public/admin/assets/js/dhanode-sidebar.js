@@ -1,7 +1,7 @@
 /* Business menu, arranged by each person for themselves.
    Double-click a page (double-tap on a phone) to open its options: Move up, Move down, Hide. Keyboard: Shift+F10 or
    the menu key on a focused page. A single click still opens the page, a moment later, once no second click came.
-   Hidden pages wait under "Hidden", right below System Settings; they still open from there, and the eye button puts
+   Hidden pages wait under "Hidden", right below Settings; they still open from there, and the eye button puts
    one back in its place. Every change is saved for the signed-in person, so the menu looks the same after they sign
    in again. The server decides which pages a person may see at all: this file only arranges what it was given.
    The desktop sidebar and the mobile menu are two copies of the same list; both follow every change. */
@@ -169,7 +169,7 @@
         const hadFocus = !!options?.bar.contains(document.activeElement);
         closeOptions(false);
         const done = () => {
-            commit({ order: state.order, hidden: [...state.hidden, key] }, tree, `${label} is hidden. Find it under Hidden, below System Settings.`, () => {
+            commit({ order: state.order, hidden: [...state.hidden, key] }, tree, `${label} is hidden. Find it under Hidden, below Settings.`, () => {
                 const back = tree.querySelector(`a[data-nav-key="${CSS.escape(key)}"]`);
                 if (back && state.hidden.includes(key)) restore(tree, back);
             });
@@ -247,7 +247,7 @@
         bar.querySelector('[data-nav-action="down"]').disabled = !neighbour(tree, link, 1);
         const hideButton = bar.querySelector('[data-nav-action="hide"]');
         hideButton.disabled = keyOf(link) === pinned;
-        hideButton.title = hideButton.disabled ? 'System Settings always stays in the menu' : '';
+        hideButton.title = hideButton.disabled ? 'Settings always stays in the menu' : '';
     }
 
     function act(action) {

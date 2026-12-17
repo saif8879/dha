@@ -4,7 +4,7 @@
 <x-page-header 
     title="Employee CSAT & Ratings" 
     subtitle="Review customer satisfaction scores, agent reviews, and post-service feedback"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Team & Access' => '/admin/team-access/employee-list', 'Ratings' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Staff' => '/admin/team-access/employee-list', 'Ratings' => '#']"
 />
 
 <div class="row g-4 mb-4">

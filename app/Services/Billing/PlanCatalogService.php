@@ -112,6 +112,15 @@ final class PlanCatalogService
             ], array_keys(MonthlyBundle::usageRates()), MonthlyBundle::usageRates())),
             'trial' => ['days' => MonthlyBundle::trialDays(), 'credits' => MonthlyBundle::credits(MonthlyBundle::trialUnits()), 'replies' => $replies, 'setup' => ['INR' => '₹0', 'USD' => '$0']],
             'included' => MonthlyBundle::includedEverywhere(),
+            // Videos, prompts, captions, LinkedIn posts and brand ambassadors, priced where the app charges them.
+            'more_rates' => app(CreditPriceList::class)->rows(),
+            // How rupees and dollars turn into package prices and credits, so the page explains both from one place.
+            'currency_rule' => [
+                'credits_per' => ['INR' => MonthlyBundle::count(MonthlyBundle::unitsPerMinor('INR')), 'USD' => MonthlyBundle::count(MonthlyBundle::unitsPerMinor('USD'))],
+                'credit_price' => ['INR' => CreditPriceList::price(MonthlyBundle::UNITS_PER_CREDIT, 'INR'), 'USD' => CreditPriceList::price(MonthlyBundle::UNITS_PER_CREDIT, 'USD')],
+                'inr_per_usd' => (int) MonthlyBundle::data()['usd_rule']['inr_per_usd'],
+                'markup_percent' => (int) MonthlyBundle::data()['usd_rule']['markup_percent'],
+            ],
         ];
     }
 

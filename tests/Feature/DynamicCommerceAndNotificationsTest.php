@@ -274,7 +274,7 @@ class DynamicCommerceAndNotificationsTest extends TestCase
         $this->actingAs($user)->withSession(['active_business_id' => $businessId])
             ->get("/admin/whatsapp/whatsapp-inbox?conversation=$conversationId")
             ->assertOk()
-            ->assertSee('Dhanode Conversation Hub')
+            ->assertSee('WhatsApp Chats')
             ->assertSee('dn-conversation-card')
             ->assertSee('dn-thread-canvas')
             ->assertSee('AI auto-reply')

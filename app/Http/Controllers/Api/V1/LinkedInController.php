@@ -54,7 +54,7 @@ class LinkedInController extends Controller
 
         return ApiResponse::success([
             'configured' => LinkedInOAuthService::configured(),
-            'setup_message' => LinkedInOAuthService::configured() ? null : 'LinkedIn is not set up on this server yet. The platform administrator must add the LinkedIn app keys.',
+            'setup_message' => LinkedInOAuthService::configured() ? null : 'LinkedIn posting is not available yet. We\'ll switch it on soon.',
             'capabilities' => [
                 'profile_posting' => true, 'company_pages' => (bool) config('linkedin.organization_enabled'), 'analytics' => (bool) config('linkedin.analytics_enabled'),
                 'lead_forms' => (bool) config('linkedin.lead_forms_enabled'), 'refresh_tokens' => 'only_for_approved_partners',
@@ -92,7 +92,7 @@ class LinkedInController extends Controller
     {
         $bid = self::authorizeLinkedIn($r, 'linkedin.manage');
         if (! LinkedInOAuthService::configured()) {
-            return ApiResponse::error('LinkedIn is not set up on this server yet. Ask the platform administrator to add the LinkedIn app keys.', 'LINKEDIN_NOT_CONFIGURED', 422);
+            return ApiResponse::error('LinkedIn posting is not available yet. We\'ll switch it on soon.', 'LINKEDIN_NOT_CONFIGURED', 422);
         }
         $data = $r->validate(['client' => 'nullable|in:web,mobile']);
         $this->entitlements->assertCanConnect($bid);

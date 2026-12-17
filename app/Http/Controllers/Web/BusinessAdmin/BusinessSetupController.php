@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Web\BusinessAdmin;
 
 use App\Actions\Tenant\CreateBusinessAction;
+use App\Rules\MobileNumber;
 use App\Services\Auth\WebTenantAccessService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class BusinessSetupController
 {
@@ -17,20 +20,87 @@ class BusinessSetupController
         $business = DB::table('businesses')->where('id', $c->business_id)->first();
 
         $categories = DB::table('business_categories')->where(fn ($q) => $q->where('is_active', true)->orWhere('id', $business->category_id))->orderBy('sort_order')->orderBy('name')->get(['id', 'name']);
+        $owner = DB::table('users')->where('id', $business->owner_user_id)->first(['name', 'email', 'mobile_country_code', 'mobile']);
+        $address = DB::table('business_addresses')->where('business_id', $c->business_id)->where('is_primary', true)->first();
+        // Empty boxes are filled in from the owner's sign-up details. Nothing is saved until Save is pressed.
+        $prefill = [
+            'email' => $business->email ?: $owner?->email,
+            'phone' => $business->phone ?: $owner?->mobile,
+            'phone_country_code' => $business->phone ? ($business->phone_country_code ?: '+91') : ($owner?->mobile_country_code ?: '+91'),
+        ];
+        $prefilled = (! $business->email && $owner?->email) || (! $business->phone && $owner?->mobile);
+        $logoUrl = $business->logo_path ? Storage::disk('public')->url($business->logo_path) : null;
+        $countryCodes = array_values(array_unique(array_filter([...array_keys(MobileNumber::DIGITS), $prefill['phone_country_code']])));
 
-        return view('admin.business-setup.business-profile', compact('business', 'categories'));
+        return view('admin.business-setup.business-profile', compact('business', 'categories', 'owner', 'address', 'prefill', 'prefilled', 'logoUrl', 'countryCodes'));
     }
 
     public function updateProfile(Request $r)
     {
         $c = $this->access->authorize($r->user(), 'business.update');
-        $d = $r->validate(['name' => ['required', 'string', 'max:190'], 'legal_name' => ['nullable', 'string', 'max:190'], 'website' => ['nullable', 'string', 'max:500'], 'email' => ['nullable', 'email', 'max:190'], 'phone' => ['nullable', 'digits:10'], 'description' => ['nullable', 'string', 'max:5000'], 'category_id' => ['sometimes', 'required', 'integer', 'exists:business_categories,id']]);
+        $business = DB::table('businesses')->where('id', $c->business_id)->first();
+        $address = DB::table('business_addresses')->where('business_id', $c->business_id)->where('is_primary', true)->first();
+        $india = DB::table('countries')->where('iso2', 'IN')->value('id');
+        $indianAddress = ! $address || (int) $address->country_id === (int) $india;
+        // GST numbers are saved in capital letters without spaces, like on the GST certificate.
+        $r->merge(['gst_number' => ($gst = strtoupper(preg_replace('/\s+/', '', (string) $r->input('gst_number')))) !== '' ? $gst : null]);
+        $cc = (string) $r->input('phone_country_code', $business->phone_country_code ?: '+91');
+        $d = $r->validate([
+            'name' => ['required', 'string', 'max:190'], 'legal_name' => ['nullable', 'string', 'max:190'], 'website' => ['nullable', 'string', 'max:500'],
+            'email' => ['nullable', 'email', 'max:190'],
+            'phone_country_code' => ['nullable', Rule::in(array_filter([...array_keys(MobileNumber::DIGITS), $business->phone_country_code]))],
+            'phone' => ['nullable', new MobileNumber($cc, $business->phone)],
+            'description' => ['nullable', 'string', 'max:5000'], 'category_id' => ['sometimes', 'required', 'integer', 'exists:business_categories,id'],
+            'gst_number' => ['nullable', 'regex:/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/', Rule::unique('businesses', 'gst_number')->ignore($c->business_id)],
+            'line1' => ['nullable', 'required_with:line2,city_name,state_name,postal_code', 'string', 'max:255'], 'line2' => ['nullable', 'string', 'max:255'],
+            'city_name' => ['nullable', 'required_with:line1', 'string', 'max:150'], 'state_name' => ['nullable', 'required_with:line1', 'string', 'max:150'],
+            'postal_code' => ['nullable', ...($indianAddress ? ['digits:6'] : ['string', 'max:20'])],
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'], 'remove_logo' => ['nullable', 'boolean'],
+        ], [
+            'name.required' => 'Please enter your brand name.', 'name.max' => 'The brand name is too long. Keep it under 190 letters.',
+            'legal_name.max' => 'The legal name is too long. Keep it under 190 letters.', 'website.max' => 'The website address is too long.',
+            'email.email' => 'Enter a valid email address, like name@example.com.', 'email.max' => 'The email address is too long.',
+            'phone_country_code.in' => 'Choose a country code from the list.',
+            'description.max' => 'The description is too long. Keep it under 5,000 letters.',
+            'category_id.required' => 'Please choose your business type.', 'category_id.exists' => 'Please choose your business type from the list.',
+            'gst_number.regex' => 'Enter a valid 15-character GSTIN, like 27ABCDE1234F1Z5.', 'gst_number.unique' => 'This GSTIN is already used by another business on Dhanode.',
+            'line1.required_with' => 'Please add address line 1.', 'line1.max' => 'Address line 1 is too long.', 'line2.max' => 'Address line 2 is too long.',
+            'city_name.required_with' => 'Please enter the city.', 'state_name.required_with' => 'Please enter the state.',
+            'city_name.max' => 'The city name is too long.', 'state_name.max' => 'The state name is too long.',
+            'postal_code.digits' => 'The PIN code has 6 digits.', 'postal_code.max' => 'The postal code is too long.',
+            'logo.image' => 'The logo must be a picture.', 'logo.mimes' => 'Upload the logo as a JPG, PNG or WEBP picture.', 'logo.max' => 'The logo is too big. Use a picture under 5 MB.',
+            'logo.uploaded' => 'The logo could not be uploaded. Use a picture under 5 MB.',
+        ]);
         $website = blank($d['website'] ?? null) ? null : (preg_match('#^https?://#i', $d['website']) ? $d['website'] : 'https://'.$d['website']);
         if ($website && ! filter_var($website, FILTER_VALIDATE_URL)) {
-            return back()->withInput()->withErrors(['website' => 'Enter a valid domain or URL.']);
-        }DB::table('businesses')->where('id', $c->business_id)->update(['name' => $d['name'], 'legal_name' => $d['legal_name'] ?? null, 'website_url' => $website, 'email' => $d['email'] ?? null, 'phone' => $d['phone'] ?? null, 'description' => $d['description'] ?? null, 'updated_at' => now()] + (isset($d['category_id']) ? ['category_id' => $d['category_id']] : []));
+            return back()->withInput()->withErrors(['website' => 'Enter a valid website, like example.com.']);
+        }
 
-        return back()->with('success', 'Business profile updated.');
+        $logo = [];
+        if ($r->hasFile('logo')) {
+            $logo = ['logo_path' => $r->file('logo')->store("businesses/{$business->public_id}/logo", 'public')];
+        } elseif ($r->boolean('remove_logo')) {
+            $logo = ['logo_path' => null];
+        }
+        DB::transaction(function () use ($c, $d, $website, $logo, $address, $india) {
+            DB::table('businesses')->where('id', $c->business_id)->update(['name' => $d['name'], 'legal_name' => $d['legal_name'] ?? null, 'website_url' => $website,
+                'email' => $d['email'] ?? null, 'phone' => $d['phone'] ?? null, 'phone_country_code' => filled($d['phone'] ?? null) ? ($d['phone_country_code'] ?? '+91') : null,
+                'gst_number' => $d['gst_number'] ?? null, 'description' => $d['description'] ?? null, 'updated_at' => now()]
+                + (isset($d['category_id']) ? ['category_id' => $d['category_id']] : []) + $logo);
+            // The address is the business's main address (the same one as on the Address page). Empty boxes keep the saved address.
+            if (filled($d['line1'] ?? null)) {
+                $values = ['line1' => $d['line1'], 'line2' => $d['line2'] ?? null, 'city_name' => $d['city_name'], 'state_name' => $d['state_name'], 'postal_code' => $d['postal_code'] ?? null, 'updated_at' => now()];
+                $address
+                    ? DB::table('business_addresses')->where('id', $address->id)->update($values)
+                    : DB::table('business_addresses')->insert($values + ['business_id' => $c->business_id, 'address_type' => 'registered', 'is_primary' => true,
+                        'country_id' => $india ?: DB::table('countries')->orderBy('id')->value('id'), 'created_at' => now()]);
+            }
+        });
+        if (array_key_exists('logo_path', $logo) && $business->logo_path && $business->logo_path !== $logo['logo_path']) {
+            Storage::disk('public')->delete($business->logo_path);
+        }
+
+        return back()->with('success', 'Business details saved.');
     }
 
     public function showAddress(Request $r)

@@ -79,25 +79,6 @@ class MemberNotifier
         }
     }
 
-    /**
-     * Tells the owner and admins once when the balance falls to the low level (a share of the balance after
-     * the latest top-up). It is sent again only after a new top-up is used down to that level.
-     */
-    public static function creditsUsed(int $businessId, int $before, int $after): void
-    {
-        $full = (int) DB::table('credit_transactions')->where('business_id', $businessId)->where('direction', 'credit')->latest('id')->value('balance_after');
-        $low = (int) floor($full * (int) config('billing.low_credit_percent', 20) / 100);
-        if ($low < 1 || $before <= $low || $after > $low) {
-            return;
-        }
-        $business = DB::table('businesses')->where('id', $businessId)->value('public_id');
-        foreach (self::members($businessId, null, 'billing.view')->where('administrator', true) as $member) {
-            self::send($member->user_id, $businessId, 'low_credit_balance', ['title' => 'Low credit balance',
-                'message' => number_format($after).' AI credits are left. Buy credits to keep AI images, videos and replies running.',
-                'category' => 'billing', 'business_id' => $business, 'route' => '/billing/credits-usage', 'action_label' => 'Open wallet']);
-        }
-    }
-
     /** Monthly Bundle: the owner hears once per cycle at 80% and at 100% of the included credits. */
     public static function allowanceUsed(int $businessId, int $percent, int $usedUnits, int $allowanceUnits, string $package): void
     {
@@ -112,19 +93,16 @@ class MemberNotifier
         }
     }
 
-    /** An AI reply was not sent because the wallet is empty. At most one alert per business every six hours. */
+    /**
+     * An AI reply was not sent because the wallet is empty. The same "Top-up needed" alert as the wallet sends,
+     * at most once a day per person (and the check runs at most every six hours per business).
+     */
     public static function creditsShortfall(int $businessId, int $availableUnits, int $requiredUnits): void
     {
         if (! \Illuminate\Support\Facades\Cache::add('credits-shortfall:'.$businessId, true, now()->addHours(6))) {
             return;
         }
-        $business = DB::table('businesses')->where('id', $businessId)->value('public_id');
-        $left = \App\Services\Billing\MonthlyBundle::credits($availableUnits);
-        foreach (self::members($businessId, null, 'billing.view')->where('administrator', true) as $member) {
-            self::send($member->user_id, $businessId, 'credit_top_up_needed', ['title' => 'Top up to keep AI replies running',
-                'message' => "Only {$left} credits are left, so AI replies are paused and new chats wait for your team. Add credits to restart them.",
-                'category' => 'billing', 'business_id' => $business, 'route' => '/billing/credits-usage', 'action_label' => 'Top up']);
-        }
+        CreditAlerts::notify($businessId, CreditAlerts::EMPTY, $availableUnits, now()->subDay());
     }
 
     /** Active members who may use this part of the business, with their role. */

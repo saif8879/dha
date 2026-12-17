@@ -254,6 +254,11 @@
 </head>
 
 @php($sidebarMode = $uiPreferences->sidebar_mode ?? 'expanded')
+{{-- Personal pages (privacy, data export, account deletion) skip the permission middleware that shares the
+     person's permissions, so they are worked out here: the menu must be the same on every page. --}}
+@php($webAccessContext = ! isset($webPermissionCodes) && auth()->check() && session('active_business_id') ? rescue(fn () => app(\App\Services\Auth\WebTenantAccessService::class)->context(auth()->user()), null, false) : null)
+@php($webPermissionCodes ??= $webAccessContext->permissions ?? [])
+@php($webIsBusinessOwner ??= (bool) ($webAccessContext->is_owner ?? false))
 @php($businessSidebar = app(\App\Services\Workspace\BusinessSidebar::class)->build($webPermissionCodes ?? [], $uiPreferences->sidebar_layout ?? null))
 @php($canTrainAi = app(\App\Services\Auth\RbacService::class)->allows($webPermissionCodes ?? [], 'ai_training.view'))
 <body class="dn-workspace dn-crm layout-{{ $uiPreferences->layout_density ?? 'comfortable' }} layout-{{ $sidebarMode }}" data-sidebar-preference="{{ $sidebarMode }}">
@@ -297,7 +302,7 @@
                 <div class="dropdown d-none d-md-block">
                     <button class="dn-pill" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Choose branch">
                         <x-lucide name="map-pin" size="18" />
-                        <span>{{ session('active_branch_name') ?: 'Business level' }}</span>
+                        <span>{{ session('active_branch_name') ?: 'All Branches' }}</span>
                     </button>
                     <ul class="dropdown-menu"><x-workspace.context-menu show="branches" /></ul>
                 </div>
@@ -307,8 +312,8 @@
                 <div class="dropdown">
                     <button class="dn-select-button" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                         <x-lucide name="building-2" size="18" />
-                        <span class="d-none d-md-inline">Switch Context</span>
-                        <span class="d-md-none"><span class="visually-hidden">Switch Context: </span>{{ session('active_branch_name') ?: session('active_business_name', 'Choose business') }}</span>
+                        <span class="d-none d-md-inline">Switch Business</span>
+                        <span class="d-md-none"><span class="visually-hidden">Switch Business: </span>{{ session('active_branch_name') ?: session('active_business_name', 'Choose business') }}</span>
                         <x-lucide name="chevron-down" size="18" />
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end">
@@ -331,11 +336,11 @@
                     <button class="dn-avatar" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu">{{ mb_strtoupper(mb_substr(auth()->user()->name ?? 'U', 0, 1)) }}</button>
                     <ul class="dropdown-menu dropdown-menu-end">
                         <li><h6 class="dropdown-header">{{ auth()->user()->name ?? 'User Account' }}</h6></li>
-                        <li><a class="dropdown-item" href="/admin/authentication/profile-security"><x-lucide name="user" size="16" /> Profile & Security</a></li>
-                        <li><a class="dropdown-item" href="/admin/authentication/session-device-management"><x-lucide name="laptop" size="16" /> Sessions & Devices</a></li>
+                        <li><a class="dropdown-item" href="/admin/authentication/profile-security"><x-lucide name="user" size="16" /> My Profile</a></li>
+                        <li><a class="dropdown-item" href="/admin/authentication/session-device-management"><x-lucide name="laptop" size="16" /> Logged-in Devices</a></li>
                         <li><a class="dropdown-item" href="/admin/authentication/notification-preferences"><x-lucide name="bell" size="16" /> Notification Settings</a></li>
-                        <li><a class="dropdown-item" href="{{ route('admin.authentication.display-preferences') }}"><x-lucide name="languages" size="16" /> Language & Layout</a></li>
-                        <li><a class="dropdown-item" href="{{ route('admin.integrations-system.privacy-data-controls') }}"><x-lucide name="shield-check" size="16" /> Privacy & My Data</a></li>
+                        <li><a class="dropdown-item" href="{{ route('admin.authentication.display-preferences') }}"><x-lucide name="languages" size="16" /> Language</a></li>
+                        <li><a class="dropdown-item" href="{{ route('admin.integrations-system.privacy-data-controls') }}"><x-lucide name="shield-check" size="16" /> Privacy</a></li>
                         <li><a class="dropdown-item" href="{{ route('admin.integrations-system.support-tickets') }}"><x-lucide name="circle-help" size="16" /> Help & Support</a></li>
                         <li><hr class="dropdown-divider"></li>
                         <li>

@@ -40,9 +40,63 @@ class IntegrationsSystemController extends Controller
         return app(ConnectionRecordsService::class)->connections($this->bid());
     }
 
-    public function connect()
+    public function connect(Request $r, \App\Services\Crm\LeadCaptureService $capture)
     {
-        return view('admin.integrations-system.connect-integration');
+        $bid = $this->bid();
+        // The lead capture links work without a sign-in, so only the owner or an admin sees them.
+        $isAdmin = app(\App\Services\Auth\RbacService::class)->isBusinessAdmin((int) $r->user()->id, $bid);
+        $endpoint = $isAdmin ? $capture->endpoint($bid) : null;
+
+        return view('admin.integrations-system.connect-integration', [
+            'ready' => $this->readyApps(), 'isAdmin' => $isAdmin, 'leadCapture' => $endpoint,
+            'leadUrls' => $endpoint ? $capture->urls($endpoint) : [], 'leadKey' => $endpoint ? $capture->secret($endpoint) : null,
+        ]);
+    }
+
+    /** Which apps can be connected now. An app whose keys are not added on the server is shown as "Coming soon", not as a button that fails. */
+    private function readyApps(): array
+    {
+        return [
+            'WhatsApp' => (bool) config('services.evolution.enabled') && filled(config('services.evolution.base_url')) && filled(config('services.evolution.api_key')),
+            'Facebook and Instagram ads' => (bool) config('services.meta.enabled'),
+            'Instagram' => \App\Services\Social\SocialOAuthService::configured('instagram'),
+            'Threads' => \App\Services\Social\SocialOAuthService::configured('threads'),
+            'LinkedIn' => \App\Services\LinkedIn\LinkedInOAuthService::configured(),
+            'YouTube' => app(\App\Services\YouTube\YouTubePublishing::class)->configured(),
+            'Google Sheets' => \App\Services\Auth\GoogleOAuth::configured('sheets'),
+            'Google Ads' => \App\Services\Auth\GoogleOAuth::configured('ads'),
+        ];
+    }
+
+    public function enableLeadCapture(Request $r, \App\Services\Crm\LeadCaptureService $capture): RedirectResponse
+    {
+        $capture->enable($this->leadCaptureAdmin($r), (int) $r->user()->id);
+
+        return redirect()->to(route('admin.integrations-system.connect-integration').'#lead-capture')->with('success', 'Lead capture is on. Copy your links below.');
+    }
+
+    public function regenerateLeadCapture(Request $r, \App\Services\Crm\LeadCaptureService $capture): RedirectResponse
+    {
+        $done = $capture->regenerate($this->leadCaptureAdmin($r), (int) $r->user()->id);
+
+        return redirect()->to(route('admin.integrations-system.connect-integration').'#lead-capture')->with($done ? 'success' : 'error', $done
+            ? 'New links are ready. The old links no longer work, so update them on your website, Google Ads, IndiaMART and Justdial.'
+            : 'Turn on lead capture first.');
+    }
+
+    public function disableLeadCapture(Request $r, \App\Services\Crm\LeadCaptureService $capture): RedirectResponse
+    {
+        $capture->disable($this->leadCaptureAdmin($r));
+
+        return redirect()->to(route('admin.integrations-system.connect-integration').'#lead-capture')->with('success', 'Lead capture is off. The links no longer work.');
+    }
+
+    private function leadCaptureAdmin(Request $r): int
+    {
+        $bid = $this->bid();
+        abort_unless(app(\App\Services\Auth\RbacService::class)->isBusinessAdmin((int) $r->user()->id, $bid), 403, 'Only the owner or an admin can change lead capture.');
+
+        return $bid;
     }
 
     public function outgoingWebhooks()
@@ -147,10 +201,15 @@ class IntegrationsSystemController extends Controller
         $q = $this->notificationQuery($r);
         if ($r->boolean('unread')) {
             $q->whereNull('read_at');
-        }$notifications = $q->latest('created_at')->paginate(20)->withQueryString();
-        $unreadCount = $this->notificationQuery($r)->whereNull('read_at')->count();
-
+        }
         $businessPublicId = DB::table('businesses')->where('id', session('active_business_id'))->value('public_id');
+        $notifications = $q->latest('created_at')->paginate(20)->withQueryString()->through(function ($n) use ($businessPublicId) {
+            $n->payload = json_decode((string) $n->data, true) ?: [];
+            $n->action_label = $this->notificationTarget($n, $n->payload, $businessPublicId)[1] ?? null;
+
+            return $n;
+        });
+        $unreadCount = $this->notificationQuery($r)->whereNull('read_at')->count();
 
         return view('admin.integrations-system.notifications', compact('notifications', 'unreadCount', 'businessPublicId'));
     }
@@ -160,6 +219,40 @@ class IntegrationsSystemController extends Controller
         $this->notificationQuery($r)->where('id', $notification)->update(['read_at' => now(), 'updated_at' => now()]);
 
         return back();
+    }
+
+    /**
+     * Opening an alert marks it read, then goes to the page it is about. Only the person's own alerts, and only
+     * to pages of this app worked out here from the alert type (never an address stored in the alert).
+     */
+    public function openNotification(Request $r, string $notification): RedirectResponse
+    {
+        $n = $this->notificationQuery($r)->where('id', $notification)->first();
+        abort_unless($n, 404);
+        if (! $n->read_at) {
+            $this->notificationQuery($r)->where('id', $n->id)->update(['read_at' => now(), 'updated_at' => now()]);
+        }
+        $businessPublicId = DB::table('businesses')->where('id', session('active_business_id'))->value('public_id');
+        [$url] = $this->notificationTarget($n, json_decode((string) $n->data, true) ?: [], $businessPublicId) ?? [null];
+
+        return redirect()->to($url ?? route('admin.integrations-system.notifications'));
+    }
+
+    /** @return array{0: string, 1: string}|null the page an alert opens and the button label */
+    private function notificationTarget(object $n, array $data, ?string $businessPublicId): ?array
+    {
+        $ownBusiness = empty($data['business_id']) || $data['business_id'] === $businessPublicId;
+
+        return match (true) {
+            $n->type === 'lead_followup_reminder' => [route('admin.leads.follow-up-calendar', ['tab' => 'all']), 'Open follow-ups'],
+            ! empty($data['lead_id']) && is_scalar($data['lead_id']) && ($data['category'] ?? '') === 'lead' => [route('admin.leads.lead-details', (string) $data['lead_id']), 'View lead'],
+            $n->type === 'new_message' => [route('admin.whatsapp.whatsapp-inbox'), 'Open WhatsApp inbox'],
+            in_array($n->type, ['low_credit_balance', 'credit_top_up_needed'], true) => [route('admin.billing-credits.buy-credit-pack'), 'Top up'],
+            $n->type === 'credit_allowance_used' => [route('admin.billing-credits.credit-wallet'), 'Open wallet'],
+            $n->type === 'account_review' => [route('admin.billing-credits.current-plan'), 'Open My Plan'],
+            $n->type === 'support_reply' && $ownBusiness && ! empty($data['ticket_id']) && is_scalar($data['ticket_id']) => [route('admin.integrations-system.ticket-conversation', (string) $data['ticket_id']), 'Open ticket'],
+            default => null,
+        };
     }
 
     public function readAllNotifications(Request $r): RedirectResponse
@@ -177,21 +270,26 @@ class IntegrationsSystemController extends Controller
         return back()->with('success', 'Notification preferences saved.');
     }
 
+    /** Ticket topics and priorities: the saved value and the words shown. 'normal' is shown as Medium. */
+    public const TICKET_CATEGORIES = ['whatsapp' => 'WhatsApp', 'billing' => 'Billing and payments', 'ai' => 'AI', 'account' => 'Account and sign-in', 'other' => 'Something else'];
+
+    public const TICKET_PRIORITIES = ['low' => 'Low', 'normal' => 'Medium', 'high' => 'High', 'urgent' => 'Urgent'];
+
     public function supportTickets(Request $r)
     {
         $tickets = $this->ownTickets($r)->latest('id')->paginate(15);
 
-        return view('admin.integrations-system.support-tickets', compact('tickets'));
+        return view('admin.integrations-system.support-tickets', ['tickets' => $tickets, 'categories' => self::TICKET_CATEGORIES, 'priorities' => self::TICKET_PRIORITIES]);
     }
 
     public function createSupportTicket()
     {
-        return view('admin.integrations-system.create-support-ticket');
+        return view('admin.integrations-system.create-support-ticket', ['categories' => self::TICKET_CATEGORIES, 'priorities' => self::TICKET_PRIORITIES]);
     }
 
     public function storeSupportTicket(Request $r): RedirectResponse
     {
-        $d = $r->validate(['subject' => 'required|string|max:150', 'category' => 'required|in:whatsapp,billing,ai,account,other', 'priority' => 'required|in:low,normal,high,urgent', 'description' => 'required|string|max:10000', 'attachments' => 'nullable|array|max:5', 'attachments.*' => 'file|max:10240|mimes:jpg,jpeg,png,pdf,doc,docx,txt']);
+        $d = $r->validate(['subject' => 'required|string|max:150', 'category' => 'required|in:'.implode(',', array_keys(self::TICKET_CATEGORIES)), 'priority' => 'required|in:'.implode(',', array_keys(self::TICKET_PRIORITIES)), 'description' => 'required|string|max:10000', 'attachments' => 'nullable|array|max:5', 'attachments.*' => 'file|max:10240|mimes:jpg,jpeg,png,pdf,doc,docx,txt']);
         $ticket = DB::transaction(function () use ($r, $d) {
             $t = SupportTicket::create(['public_id' => (string) Str::ulid(), 'business_id' => $this->bid(), 'user_id' => $r->user()->id, 'ticket_number' => 'TCK-'.now()->format('Ymd').'-'.Str::upper(Str::random(6)), 'category' => $d['category'], 'subject' => $d['subject'], 'description' => $d['description'], 'priority' => $d['priority'], 'status' => 'open', 'last_response_at' => now()]);
             $m = SupportTicketMessage::create(['ticket_id' => $t->id, 'sender_user_id' => $r->user()->id, 'message' => $d['description'], 'is_internal' => false]);
@@ -259,9 +357,11 @@ class IntegrationsSystemController extends Controller
     public function productTraining(Request $r)
     {
         $bookings = DB::table('scheduled_jobs')->where('business_id', $this->bid())->where('job_type', 'product_training')->latest('id')->paginate(15);
-        $slots = collect(app(\App\Services\TrainingDemoBookingService::class)->slots())->pluck('starts_at');
+        // The value stays the exact time; the label is "Thu 17 Dec, 6:00 PM" in Indian time.
+        $trainingSlots = collect(app(\App\Services\TrainingDemoBookingService::class)->slots())
+            ->map(fn (array $slot) => ['value' => $slot['starts_at'], 'label' => \App\Support\IndiaTime::short($slot['starts_at'])]);
 
-        return view('admin.integrations-system.product-training', compact('bookings', 'slots'));
+        return view('admin.integrations-system.product-training', compact('bookings', 'trainingSlots'));
     }
 
     public function bookProductTraining(Request $r): RedirectResponse
@@ -275,6 +375,83 @@ class IntegrationsSystemController extends Controller
     public function auditLogs()
     {
         return app(BusinessRecordsService::class)->auditLogs($this->bid());
+    }
+
+    /** Kinds of activity the filter offers. */
+    private const ACTIVITY_KINDS = ['leads' => 'Leads', 'customers' => 'Customers', 'billing' => 'Billing and credits', 'privacy' => 'Data downloads and account', 'linkedin' => 'LinkedIn', 'other' => 'Other'];
+
+    /** Plain words for the recorded actions. Anything else is shown from its own name. */
+    private const ACTIVITY_LABELS = [
+        'customer.created' => 'Added a customer', 'customer.updated' => 'Updated a customer', 'customer.status_changed' => 'Changed a customer status',
+        'customer.deleted' => 'Deleted a customer', 'customer.preferences_updated' => 'Updated customer preferences',
+        'customer.special_date_created' => 'Added a special date', 'customer.special_date_updated' => 'Changed a special date', 'customer.special_date_deleted' => 'Removed a special date',
+        'leads.exported' => 'Downloaded the lead list', 'credit_order.created_pending_payment' => 'Asked for credits (payment pending)',
+        'data_export.requested' => 'Asked for a copy of their data', 'data_export.downloaded' => 'Downloaded their data',
+        'account_deletion.scheduled' => 'Scheduled account deletion', 'account_deletion.cancelled' => 'Cancelled account deletion',
+        'content.blocked' => 'Content blocked by Dhanode', 'content.restored' => 'Content restored by Dhanode',
+        'lead_created' => 'Lead added', 'status_changed' => 'Lead status changed', 'lead_assigned' => 'Lead assigned', 'remark_added' => 'Note added',
+        'call' => 'Call logged', 'meeting' => 'Meeting logged', 'whatsapp' => 'WhatsApp message', 'lead_converted' => 'Lead turned into a customer',
+        'lead_merged' => 'Leads merged', 'meta_lead_form' => 'Lead from a Facebook or Instagram form', 'followup' => 'Follow-up', 'followup_auto_reply' => 'Follow-up message sent',
+    ];
+
+    /**
+     * Activity Log: who did what and when in this business, newest first. Read only. Lead history and the
+     * recorded changes (customers, billing, data downloads, LinkedIn ...) of this business only; with a branch
+     * selected, only that branch.
+     */
+    public function activityLog(Request $r)
+    {
+        $businessId = $this->bid();
+        $filters = $r->validate([
+            'person' => ['nullable', 'integer'], 'kind' => ['nullable', 'in:'.implode(',', array_keys(self::ACTIVITY_KINDS))],
+            'from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
+        ], ['to.after_or_equal' => 'The end date must be on or after the start date.']);
+        $branchId = session('active_branch_id') ? (int) session('active_branch_id') : null;
+
+        $kind = "CASE WHEN audit_logs.event LIKE 'customer%' THEN 'customers'"
+            ." WHEN audit_logs.event LIKE 'lead%' THEN 'leads'"
+            ." WHEN audit_logs.event LIKE 'credit%' OR audit_logs.event LIKE 'order%' OR audit_logs.event LIKE 'subscription%' OR audit_logs.event LIKE 'payment%' THEN 'billing'"
+            ." WHEN audit_logs.event LIKE 'data_export%' OR audit_logs.event LIKE 'account_deletion%' THEN 'privacy'"
+            ." WHEN audit_logs.event LIKE 'linkedin%' THEN 'linkedin' ELSE 'other' END";
+        // Both tables give the same columns. Times are compared as 'Y-m-d H:i:s' text (audit_logs keeps them as text).
+        $audit = DB::table('audit_logs')->where('audit_logs.business_id', $businessId)
+            ->when($branchId, fn ($q) => $q->where('audit_logs.branch_id', $branchId))
+            ->selectRaw("'audit' as source, audit_logs.id as row_id, audit_logs.user_id as user_id, audit_logs.event as action, audit_logs.auditable_type as record_type,"
+                .' audit_logs.auditable_id as record_id, CAST(NULL AS BIGINT) as lead_id, CAST(NULL AS VARCHAR(255)) as subject, audit_logs.created_at as happened_at, '.$kind.' as kind');
+        $leads = DB::table('lead_activities')->where('lead_activities.business_id', $businessId)
+            ->when($branchId, fn ($q) => $q->where('lead_activities.branch_id', $branchId))
+            ->selectRaw("'lead' as source, lead_activities.id as row_id, lead_activities.actor_user_id as user_id, lead_activities.activity_type as action, CAST('lead' AS VARCHAR(255)) as record_type,"
+                ." CAST(NULL AS VARCHAR(255)) as record_id, lead_activities.lead_id as lead_id, lead_activities.subject as subject, CAST(COALESCE(lead_activities.activity_at, lead_activities.created_at) AS VARCHAR(40)) as happened_at, 'leads' as kind");
+        $zone = (string) config('app.timezone');
+        $rows = DB::query()->fromSub($audit->unionAll($leads), 'activity')
+            ->when($filters['person'] ?? null, fn ($q, $person) => $q->where('user_id', (int) $person))
+            ->when($filters['kind'] ?? null, fn ($q, $value) => $q->where('kind', $value))
+            ->when($filters['from'] ?? null, fn ($q, $from) => $q->where('happened_at', '>=', Carbon::parse($from, 'Asia/Kolkata')->startOfDay()->timezone($zone)->format('Y-m-d H:i:s')))
+            ->when($filters['to'] ?? null, fn ($q, $to) => $q->where('happened_at', '<', Carbon::parse($to, 'Asia/Kolkata')->addDay()->startOfDay()->timezone($zone)->format('Y-m-d H:i:s')))
+            ->orderByDesc('happened_at')->orderByDesc('row_id')->paginate(25)->withQueryString();
+
+        // Names: members of this business by name; anyone else (Dhanode staff) as "Dhanode team"; no person = "System".
+        $members = DB::table('business_user')->join('users', 'users.id', '=', 'business_user.user_id')
+            ->where('business_user.business_id', $businessId)->orderBy('users.name')->pluck('users.name', 'users.id');
+        $leadNames = DB::table('leads')->where('business_id', $businessId)->whereIn('id', $rows->getCollection()->pluck('lead_id')->filter()->unique())
+            ->get(['id', 'first_name', 'last_name', 'deleted_at'])->keyBy('id');
+        $rows->through(function ($row) use ($members, $leadNames) {
+            $lead = $row->lead_id ? $leadNames->get($row->lead_id) : null;
+            $label = self::ACTIVITY_LABELS[$row->action] ?? Str::ucfirst(str_replace(['.', '_'], ' ', (string) $row->action));
+
+            return (object) [
+                'when' => \App\Support\IndiaTime::short($row->happened_at),
+                'who' => $row->user_id ? ($members[$row->user_id] ?? 'Dhanode team') : 'System',
+                'what' => $row->source === 'audit' && str_starts_with((string) $row->action, 'linkedin.') ? 'LinkedIn: '.Str::lower($label) : $label,
+                'detail' => $row->source === 'lead'
+                    ? trim(($row->subject ? $row->subject.' · ' : '').($lead ? ($lead->deleted_at ? 'Deleted lead' : trim($lead->first_name.' '.$lead->last_name)) : 'Lead'))
+                    : (filled($row->record_type) ? trim(Str::headline(class_basename((string) $row->record_type)).' '.$row->record_id) : ''),
+                'url' => $lead && ! $lead->deleted_at ? route('admin.leads.lead-details', $lead->id) : null,
+                'kind' => self::ACTIVITY_KINDS[$row->kind] ?? 'Other',
+            ];
+        });
+
+        return view('admin.integrations-system.activity-log', ['rows' => $rows, 'people' => $members, 'kinds' => self::ACTIVITY_KINDS, 'filters' => $filters]);
     }
 
     public function accountDeletionRequest(Request $r, AccountDeletionService $deletion, DataExportService $exports)

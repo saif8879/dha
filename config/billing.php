@@ -12,6 +12,11 @@ return [
         'INR' => (int) env('BILLING_MIN_TOP_UP_INR_PAISE', 100),
         'USD' => (int) env('BILLING_MIN_TOP_UP_USD_CENTS', 100),
     ],
+    // The largest single top-up per currency, in paise or cents (₹5,00,000 and $5,000 unless set). Bigger amounts: contact sales.
+    'maximum_top_up_minor' => [
+        'INR' => (int) env('BILLING_MAX_TOP_UP_INR_PAISE', 50000000),
+        'USD' => (int) env('BILLING_MAX_TOP_UP_USD_CENTS', 500000),
+    ],
     // USD checkout needs international payments switched on in the Razorpay dashboard.
     'usd_checkout' => (bool) env('BILLING_USD_CHECKOUT', true),
 ];

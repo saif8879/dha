@@ -7,6 +7,7 @@ use App\Http\Requests\Lead\StoreLeadRequest;
 use App\Http\Requests\Lead\UpdateLeadRequest;
 use App\Services\Api\ApiEndpointService;
 use App\Services\Crm\LeadDuplicateService;
+use App\Services\Crm\LeadSearch;
 use App\Services\Crm\LeadVisibility;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
@@ -30,15 +31,8 @@ class LeadController extends Controller
             ->when($request->filled('source'), fn ($query) => $query->where('sources.code', $request->input('source')))
             ->when($request->filled('temperature'), fn ($query) => $query->where('leads.ai_temperature', strtolower((string) $request->input('temperature'))))
             ->when($request->boolean('unassigned'), fn ($query) => $query->whereNull('leads.assigned_to'))
-            ->when($request->filled('search'), function ($query) use ($request): void {
-                $term = '%'.$request->string('search')->toString().'%';
-                $query->where(fn ($scope) => $scope->where('leads.first_name', 'like', $term)
-                    ->orWhere('leads.last_name', 'like', $term)
-                    ->orWhere('leads.mobile', 'like', $term)
-                    ->orWhere('leads.email', 'like', $term)
-                    ->orWhere('leads.requirement', 'like', $term)
-                    ->orWhere('leads.company_name', 'like', $term));
-            })
+            // The full name ("Asha Patil") matches too, in any letter case. The same search as the web lead list.
+            ->when($request->filled('search'), fn ($query) => LeadSearch::apply($query, $request->string('search')->toString()))
             ->orderByDesc('leads.last_activity_at')->orderByDesc('leads.id')
             ->paginate(min(100, max(1, $request->integer('limit', 30))));
 
@@ -407,6 +401,6 @@ class LeadController extends Controller
         $base = DB::table('leads')->leftJoin('branches', 'branches.id', '=', 'leads.branch_id')->where('leads.business_id', $businessId)->whereNull('leads.deleted_at')->when($branchPublicId, fn ($q) => $q->where('branches.public_id', $branchPublicId));
         app(LeadVisibility::class)->apply($base, request(), $businessId);
 
-        return ['can_view_unassigned' => app(LeadVisibility::class)->context(request(), $businessId)['manager'], 'total' => (clone $base)->count(), 'hot' => (clone $base)->where('leads.ai_temperature', 'hot')->count(), 'warm' => (clone $base)->where('leads.ai_temperature', 'warm')->count(), 'cold' => (clone $base)->where('leads.ai_temperature', 'cold')->count(), 'unassigned' => (clone $base)->whereNull('leads.assigned_to')->count(), 'today' => (clone $base)->whereDate('leads.created_at', today())->count(), 'wallet_balance' => (int) DB::table('credit_wallets')->where('business_id', $businessId)->value('balance')];
+        return ['can_view_unassigned' => app(LeadVisibility::class)->context(request(), $businessId)['manager'], 'total' => (clone $base)->count(), 'hot' => (clone $base)->where(fn ($q) => $q->where('leads.ai_temperature', 'hot')->orWhereIn('leads.status_id', DB::table('lead_statuses')->where('code', 'hot')->select('id')))->count(), 'warm' => (clone $base)->where('leads.ai_temperature', 'warm')->count(), 'cold' => (clone $base)->where('leads.ai_temperature', 'cold')->count(), 'unassigned' => (clone $base)->whereNull('leads.assigned_to')->count(), 'today' => (clone $base)->whereDate('leads.created_at', today())->count(), 'wallet_balance' => (int) DB::table('credit_wallets')->where('business_id', $businessId)->value('balance')];
     }
 }

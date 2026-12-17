@@ -4,7 +4,7 @@
 <x-page-header 
     title="Edit Employee: {{ $employee->name ?? 'User' }}" 
     subtitle="Update contact details, job title, and internal notes"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Team & Access' => '/admin/team-access/employee-list', 'Edit' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Staff' => '/admin/team-access/employee-list', 'Edit' => '#']"
 >
     <x-slot:actions>
         <a href="/admin/team-access/employee-list" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i> Cancel</a>

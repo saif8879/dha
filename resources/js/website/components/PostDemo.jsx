@@ -67,8 +67,8 @@ export default function PostDemo({ delay }) {
           <path className="ck" d="M29 46l7 7 13-13" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
         <div>
-          <h3>Post everywhere at once</h3>
-          <p className="sub">Upload once. Dhanode schedules it.</p>
+          <h3>Post to Instagram and Threads at once</h3>
+          <p className="sub">Upload once. AI writes the caption, Dhanode schedules it.</p>
         </div>
       </div>
       <div className="file">

@@ -35,6 +35,8 @@ class SocialEntitlements
             'analytics' => $enabled($provider.'_analytics'),
             'ai_content' => $enabled('social_ai_content'),
             'plan_rules' => $rules->isNotEmpty(),
+            // Shown only: without an active plan the pages say "Needs a plan" instead of a limit like "0 / 300".
+            'has_plan' => (bool) $planId,
         ];
         if ($provider === 'instagram') {
             $plan['messaging'] = $enabled('instagram_messaging');

@@ -2,15 +2,15 @@
 
 @section('content')
 <x-page-header
-    title="Export Leads"
+    title="Download Leads"
     subtitle="Download your leads as a CSV file, which opens in Excel and Google Sheets"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Leads' => '/admin/leads/lead-list', 'Export' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Leads' => '/admin/leads/lead-list', 'Download' => '#']"
 />
 
 @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
 
 <form method="GET" action="{{ route('admin.leads.lead-export.download') }}" class="card card-custom p-4">
-    <p class="text-muted">You can export {{ number_format($total) }} {{ Str::plural('lead', $total) }}. Leave a field empty to include everything.</p>
+    <p class="text-muted">You can download {{ number_format($total) }} {{ Str::plural('lead', $total) }}. Leave a field empty to include everything.</p>
     <div class="row g-3">
         <div class="col-md-6">
             <label class="form-label fw-semibold" for="exportStatus">Status</label>

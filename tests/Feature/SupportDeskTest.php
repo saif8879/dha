@@ -53,7 +53,10 @@ class SupportDeskTest extends TestCase
         $this->assertSame((string) $this->customer->id, (string) $alert[0]->notifiable_id);
         $this->assertStringContainsString('Invoice is missing: We sent it again.', json_decode($alert[0]->data, true)['message']);
 
-        $this->asCustomer()->get('/admin/integrations-system/notifications')->assertOk()->assertSee('Support answered your ticket')->assertSee('/ticket-conversation/'.$ticket->public_id);
+        $this->asCustomer()->get('/admin/integrations-system/notifications')->assertOk()->assertSee('Support answered your ticket')->assertSee('Open ticket');
+        // Opening the alert marks it read and goes to the ticket.
+        $this->get(route('admin.integrations-system.notifications.open', $alert[0]->id))->assertRedirect('/admin/integrations-system/ticket-conversation/'.$ticket->public_id);
+        $this->assertNotNull(DB::table('notifications')->where('id', $alert[0]->id)->value('read_at'));
         $this->get('/admin/integrations-system/support-tickets')->assertSee('WAITING FOR YOUR REPLY');
         $this->get('/admin/integrations-system/ticket-conversation/'.$ticket->public_id)->assertOk()->assertSee('We sent it again.');
         $this->post('/admin/integrations-system/ticket-conversation/'.$ticket->public_id, ['message' => 'Still not here'])->assertSessionHas('success', 'Reply sent.');
@@ -123,7 +126,9 @@ class SupportDeskTest extends TestCase
         $this->assertSame('open', $this->fresh($ticket)->status);
         // Sent without choosing a business: the person can still read the answer on the website.
         $this->asCustomer()->get('/admin/integrations-system/ticket-conversation/'.$ticket->public_id)->assertOk()->assertSee('Which invoice?');
-        $this->get('/admin/integrations-system/notifications')->assertSee('/ticket-conversation/'.$ticket->public_id);
+        $this->get('/admin/integrations-system/notifications')->assertSee('Open ticket');
+        $alert = DB::table('notifications')->where('type', 'support_reply')->where('data', 'like', '%'.$ticket->public_id.'%')->value('id');
+        $this->get(route('admin.integrations-system.notifications.open', $alert))->assertRedirect('/admin/integrations-system/ticket-conversation/'.$ticket->public_id);
     }
 
     public function test_app_lists_only_the_persons_own_tickets_and_gets_times_with_a_zone(): void

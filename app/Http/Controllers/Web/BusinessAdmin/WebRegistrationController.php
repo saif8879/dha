@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Web\BusinessAdmin;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Auth\WebAuthenticationService;
+use App\Services\Billing\MonthlyBundle;
+use App\Services\Billing\PlanCatalogService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -18,8 +20,16 @@ class WebRegistrationController extends Controller
 
     public function show(Request $request): View|RedirectResponse
     {
+        // "Start Grow" (or another package) on the pricing page sends ?plan=grow: open Billing with that package picked.
+        $plan = strtolower((string) $request->query('plan'));
+        $planPage = $plan === PlanCatalogService::TRIAL || MonthlyBundle::has($plan)
+            ? route('admin.billing-credits.plan-comparison', ['plan' => $plan]) : null;
         if ($home = $this->auth->signedInHome($request->user())) {
-            return redirect($home);
+            return redirect($planPage ?? $home);
+        }
+        if ($planPage) {
+            // A new customer signs in after registering; the first sign-in then opens Billing with the package.
+            $request->session()->put('url.intended', $planPage);
         }
 
         return view('admin.registration-onboarding.registration-start', ['pendingUser' => $this->pendingUser($request)]);

@@ -24,4 +24,8 @@ export type WebsiteBundle = {
     rates: { code: string; name: string; credits: string; price: Record<BundleCurrency, string> }[];
     trial: { days: number; credits: string; replies: number; setup: Record<BundleCurrency, string> };
     included: string[];
+    /** Videos, prompts, captions, LinkedIn posts and brand ambassadors (CreditPriceList). "10" or "10 to 40" when it depends on the model. */
+    more_rates: { code: string; name: string; unit: string; credits: string; price: Record<BundleCurrency, string>; ready: boolean }[];
+    /** Credits that ₹1 or $1 buys, the price of one credit, and the rule that sets dollar package prices. */
+    currency_rule: { credits_per: Record<BundleCurrency, string>; credit_price: Record<BundleCurrency, string>; inr_per_usd: number; markup_percent: number };
 };

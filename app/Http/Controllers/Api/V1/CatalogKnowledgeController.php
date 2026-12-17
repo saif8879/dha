@@ -32,8 +32,9 @@ class CatalogKnowledgeController extends Controller
             ->when($request->filled('status'), fn ($q) => $q->where('products.status', $request->input('status')))
             ->when($request->filled('category'), fn ($q) => $q->where('products.category', $request->input('category')))
             ->when($request->filled('search'), function ($q) use ($request) {
-                $term = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $request->input('search')).'%';
-                $q->where(fn ($search) => $search->where('products.name', 'like', $term)->orWhere('products.sku', 'like', $term)->orWhere('products.description', 'like', $term));
+                // Any letter case: "qa-test-001" finds "QA-TEST-001" on PostgreSQL too.
+                $term = '%'.str_replace(['%', '_'], ['\\%', '\\_'], mb_strtolower(trim((string) $request->input('search')))).'%';
+                $q->where(fn ($search) => $search->whereRaw('LOWER(products.name) LIKE ?', [$term])->orWhereRaw("LOWER(COALESCE(products.sku, '')) LIKE ?", [$term])->orWhereRaw("LOWER(COALESCE(products.description, '')) LIKE ?", [$term]));
             })
             ->select('products.*', 'branches.public_id as branch_public_id', 'branches.name as branch_name')
             ->orderBy('products.name');

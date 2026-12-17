@@ -60,6 +60,9 @@ class BillingCreditsController
             'checkoutAvailable' => app(CheckoutService::class)->available(),
             'changes' => app(PlanChanges::class), 'cancelled' => PlanChanges::cancelled($subscription),
             'addOnsNext' => $meta['add_ons_next'] ?? null,
+            // The free trial button: once per account, so only while no business of the account ever had a package.
+            'trialPlan' => DB::table('subscriptions')->whereIn('business_id', $account->businessIds)->exists() ? null
+                : DB::table('plans')->where('code', 'trial')->where('is_active', true)->first(['id']),
         ]);
     }
 
@@ -111,6 +114,8 @@ class BillingCreditsController
             'trialUsed' => DB::table('subscriptions')->whereIn('business_id', $account->businessIds)->exists(),
             'checkoutAvailable' => app(CheckoutService::class)->available(), 'addOns' => MonthlyBundle::addOns(),
             'changes' => app(PlanChanges::class), 'renewalAddOns' => app(PlanChanges::class)->addOnsForRenewal($account),
+            // The package picked on the website's pricing page (?plan=grow or ?plan=trial), shown picked here.
+            'chosen' => in_array($plan = strtolower((string) $r->query('plan')), [PlanCatalogService::TRIAL, ...array_column(MonthlyBundle::packages(), 'code')], true) ? $plan : null,
         ]);
     }
 
@@ -155,8 +160,9 @@ class BillingCreditsController
     /** A wallet top-up of any amount: ₹1 = 1 credit, $1 = 80 credits. */
     public function topUp(Request $r, CheckoutService $checkout, BundleCheckout $bundle): RedirectResponse
     {
+        // A positive amount with up to two decimals. The smallest and largest amounts are checked by BundleCheckout.
         $d = $r->validate(['amount' => ['required', 'regex:/^\d{1,7}(\.\d{1,2})?$/'], 'currency' => ['nullable', Rule::in(MonthlyBundle::CURRENCIES)], 'idempotency_key' => ['required', 'string', 'max:100']],
-            ['amount.regex' => 'Enter an amount like 500 or 2.50.']);
+            ['amount.required' => 'Enter the amount to add.', 'amount.regex' => 'Enter a positive amount in numbers, like 500 or 2.50.']);
         $bid = $this->businessId();
         [$whole, $fraction] = array_pad(explode('.', $d['amount']), 2, '0');
         $minor = (int) $whole * 100 + (int) str_pad(substr($fraction, 0, 2), 2, '0');
@@ -236,32 +242,49 @@ class BillingCreditsController
         ]);
     }
 
-    /** Credits used per feature, in wallet units. Corrections by Dhanode and expired included credits are not usage. */
+    /**
+     * Every paid feature, in the order the wallet page lists them, with the words a customer understands.
+     * The ledger types (credit_transactions.transaction_type) are sorted into them below.
+     */
+    private const USAGE_FEATURES = [
+        'chat' => 'AI replies (WhatsApp, Instagram, Facebook)', 'image' => 'Image generation', 'prompt' => 'AI prompt writing',
+        'video' => 'Video generation (videos and motion videos)', 'caption' => 'AI captions for Instagram and Threads',
+        'linkedin' => 'AI LinkedIn posts', 'ambassador' => 'Brand ambassadors', 'voice' => 'Voice calls',
+    ];
+
+    /**
+     * Credits used per feature, in wallet units, read from the real ledger types. Every feature is listed (0 when
+     * unused); a ledger type that fits none gets its own row with a plain name. Corrections by Dhanode, moves
+     * between businesses and expired included credits are not usage.
+     */
     private function featureUsage(array $walletIds): array
     {
-        $features = ['chat' => 'AI replies', 'image' => 'Image generation', 'prompt' => 'AI prompts', 'video' => 'Video generation', 'voice' => 'Voice agent', 'ambassador' => 'Brand ambassadors', 'other' => 'Other'];
-        $rows = array_map(fn ($name) => ['name' => $name, 'month' => 0, 'total' => 0], $features);
+        $rows = array_map(fn ($name) => ['name' => $name, 'month' => 0, 'total' => 0], self::USAGE_FEATURES);
+        unset($rows['voice']); // Shown only when used.
         $sum = fn ($query) => $query->whereIn('wallet_id', $walletIds)->where('direction', 'debit')->whereNotIn('transaction_type', ['admin_deduction', 'allowance_expired', 'account_transfer'])
             ->groupBy('transaction_type')->selectRaw('transaction_type, SUM(COALESCE(units, credits * 100)) as units')->pluck('units', 'transaction_type');
         $periods = ['total' => $sum(DB::table('credit_transactions')), 'month' => $sum(DB::table('credit_transactions')->where('created_at', '>=', now()->startOfMonth()))];
         foreach ($periods as $period => $types) {
             foreach ($types as $type => $units) {
+                $type = (string) $type;
                 $key = match (true) {
                     // First, because 'ai_video_prompt' and 'ai_marketing_prompt' pay for text, not for media.
                     str_contains($type, 'prompt') => 'prompt',
+                    str_contains($type, 'linkedin') => 'linkedin',
+                    str_contains($type, 'caption') => 'caption',
                     str_contains($type, 'video'), str_contains($type, 'motion') => 'video',
                     str_contains($type, 'image') => 'image',
                     str_contains($type, 'voice'), str_contains($type, 'obd') => 'voice',
                     str_contains($type, 'whatsapp'), str_contains($type, 'chat'), str_contains($type, 'reply') => 'chat',
                     str_contains($type, 'ambassador') => 'ambassador',
-                    default => 'other',
+                    default => $type,
                 };
+                $rows[$key] ??= ['name' => self::USAGE_FEATURES[$key] ?? str_replace(['Ai ', 'Whatsapp'], ['AI ', 'WhatsApp'], Str::headline($type)), 'month' => 0, 'total' => 0];
                 $rows[$key][$period] += (int) $units;
             }
         }
 
-        // The main features are always listed; the rest only when used.
-        return array_filter($rows, fn ($row, $key) => in_array($key, ['chat', 'image'], true) || $row['total'] > 0, ARRAY_FILTER_USE_BOTH);
+        return $rows;
     }
 
     public function creditTransactions()
@@ -281,6 +304,7 @@ class BillingCreditsController
         return view('admin.billing-credits.buy-credit-pack', [
             'packs' => $currency === 'USD' ? collect() : DB::table('credit_packs')->where('is_active', true)->orderBy('sort_order')->get(),
             'currency' => $currency, 'minimum' => ['INR' => $bundle->minimumTopUp('INR'), 'USD' => $bundle->minimumTopUp('USD')],
+            'maximum' => ['INR' => $bundle->maximumTopUp('INR'), 'USD' => $bundle->maximumTopUp('USD')],
             'checkoutAvailable' => app(CheckoutService::class)->available(),
         ]);
     }

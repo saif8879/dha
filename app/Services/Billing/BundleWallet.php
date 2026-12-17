@@ -4,6 +4,7 @@ namespace App\Services\Billing;
 
 use App\Exceptions\InsufficientCreditsException;
 use App\Models\CreditReservation;
+use App\Services\Notifications\CreditAlerts;
 use App\Services\Notifications\MemberNotifier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -120,6 +121,7 @@ final class BundleWallet
                 throw InsufficientCreditsException::units(max(0, $available), $units);
             }
             $this->save($wallet, ['reserved_units' => (int) $wallet->reserved_units + $units]);
+            CreditAlerts::track((int) $wallet->id);
 
             return CreditReservation::create(['public_id' => (string) Str::ulid(), 'business_id' => $businessId, 'wallet_id' => $wallet->id, 'credits' => intdiv($units + 99, 100), 'units' => $units,
                 'purpose' => $purpose, 'reference_type' => $referenceType, 'reference_id' => $referenceId, 'idempotency_key' => $key, 'status' => 'reserved', 'reserved_at' => now(), 'expires_at' => now()->addDays(370)]);
@@ -173,6 +175,7 @@ final class BundleWallet
             if ($wallet) {
                 $held = (int) ($reservation->units ?? ((int) $reservation->credits * 100));
                 $this->save($wallet, ['reserved_units' => max(0, (int) $wallet->reserved_units - $held)]);
+                CreditAlerts::track((int) $wallet->id);
             }
             DB::table('credit_reservations')->where('id', $reservation->id)->update(['status' => 'released', 'released_at' => now(), 'updated_at' => now()]);
         });
@@ -304,6 +307,8 @@ final class BundleWallet
             'included_after' => $included, 'purchased_after' => $purchased, 'cycle_key' => $event['cycle_key'] ?? $account?->cycleKey(),
             'quantity' => $event['quantity'] ?? null, 'rate_units' => $event['rate_units'] ?? null,
         ]);
+        // Low credit / top-up needed alerts: sent once when the balance falls past a level, reset by new credits.
+        CreditAlerts::track((int) $wallet->id);
 
         return $returnEvent ? DB::table('credit_transactions')->where('id', $id)->first() : DB::table('credit_wallets')->where('id', $wallet->id)->first();
     }

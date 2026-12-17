@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Web\BusinessAdmin;
 use App\Http\Controllers\Controller;
 use App\Rules\MobileNumber;
 use App\Services\WebParity\WorkspaceReportService;
+use App\Support\CustomerHistory;
+use App\Support\CustomerSearch;
+use App\Support\CustomerStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,20 +20,29 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CustomersController extends Controller
 {
+    /** Plain messages for the special dates form. */
+    private const SPECIAL_DATE_MESSAGES = [
+        'event_name.required' => 'Please enter a name for this date, like Birthday.',
+        'event_name.max' => 'The name can have up to 120 characters.',
+        'event_type.required' => 'Please choose the type of date.',
+        'event_date.required' => 'Please pick the date.',
+        'event_date.date' => 'Please pick a real date, like 17 Dec 2026.',
+        'notes.max' => 'Notes can have up to 1000 characters.',
+    ];
+
     public function index(Request $request): View
     {
         $businessId = $this->businessId();
-        $term = trim($request->string('search')->toString());
+        $term = trim((string) preg_replace('/\s+/u', ' ', $request->string('search')->toString()));
         $customers = DB::table('customers')->where('business_id', $businessId)->whereNull('deleted_at')
-            ->when($term !== '', function ($query) use ($term): void {
-                $like = "%{$term}%";
-                $query->where(fn ($scope) => $scope->where('first_name', 'like', $like)->orWhere('last_name', 'like', $like)
-                    ->orWhere('email', 'like', $like)->orWhere('mobile', 'like', $like)->orWhere('public_id', 'like', $like));
-            })
+            ->when($term !== '', fn ($query) => CustomerSearch::apply($query, $term))
             ->when($request->filled('status'), fn ($query) => $query->where('lifecycle_status', $request->string('status')->toString()))
             ->orderByDesc('last_interaction_at')->orderByDesc('id')->paginate(15)->withQueryString();
+        $filtered = $term !== '' || $request->filled('status');
+        // With no search or filter, an empty page means the business has no customers yet.
+        $hasCustomers = $filtered ? DB::table('customers')->where('business_id', $businessId)->whereNull('deleted_at')->exists() : $customers->total() > 0;
 
-        return view('admin.customers.customer-list', compact('customers'));
+        return view('admin.customers.customer-list', compact('customers', 'filtered', 'hasCustomers', 'term'));
     }
 
     public function show(int|string $id): View
@@ -46,7 +58,14 @@ class CustomersController extends Controller
         $statusHistory = DB::table('audit_logs')->leftJoin('users', 'users.id', '=', 'audit_logs.user_id')
             ->where('audit_logs.business_id', $customer->business_id)->where('audit_logs.auditable_type', 'customer')
             ->where('audit_logs.auditable_id', (string) $customer->id)->orderByDesc('audit_logs.id')
-            ->get(['audit_logs.event', 'audit_logs.old_values', 'audit_logs.new_values', 'audit_logs.created_at', 'users.name as actor_name']);
+            ->get(['audit_logs.event', 'audit_logs.old_values', 'audit_logs.new_values', 'audit_logs.created_at', 'users.name as actor_name'])
+            // Plain words for each entry, for example "Status: Active to At risk".
+            ->map(function (object $event): object {
+                $event->title = CustomerHistory::title((string) $event->event);
+                $event->changes = CustomerHistory::changes((string) $event->event, $event->old_values, $event->new_values);
+
+                return $event;
+            });
 
         return view('admin.customers.customer-details', compact('customer', 'summary', 'statusHistory'));
     }
@@ -79,9 +98,16 @@ class CustomersController extends Controller
     {
         $customer = $this->customer($id);
         $data = $this->validated($request, $customer->id);
-        DB::table('customers')->where('id', $customer->id)->update($this->values($data) + ['updated_at' => now()]);
-        $event = $customer->lifecycle_status === $data['lifecycle_status'] ? 'customer.updated' : 'customer.status_changed';
-        $this->audit($customer->business_id, $customer->id, $event, ['lifecycle_status' => $customer->lifecycle_status], ['lifecycle_status' => $data['lifecycle_status']]);
+        $values = $this->values($data);
+        DB::table('customers')->where('id', $customer->id)->update($values + ['updated_at' => now()]);
+        // History keeps the old and new value of every key field that changed (name, mobile, address and so on).
+        $before = $this->historyFields((array) $customer);
+        $after = $this->historyFields($values);
+        $changed = array_keys(array_diff_assoc($after, $before));
+        if ($changed !== []) {
+            $event = in_array('lifecycle_status', $changed, true) ? 'customer.status_changed' : 'customer.updated';
+            $this->audit($customer->business_id, $customer->id, $event, array_intersect_key($before, array_flip($changed)), array_intersect_key($after, array_flip($changed)));
+        }
 
         return redirect()->route('admin.customers.customer-details', $customer->id)->with('success', 'Customer updated successfully.');
     }
@@ -92,7 +118,7 @@ class CustomersController extends Controller
         DB::table('customers')->where('id', $customer->id)->update(['deleted_at' => now(), 'updated_at' => now()]);
         $this->audit($customer->business_id, $customer->id, 'customer.deleted', ['lifecycle_status' => $customer->lifecycle_status], []);
 
-        return redirect()->route('admin.customers.customer-list')->with('success', 'Customer moved out of the active directory.');
+        return redirect()->route('admin.customers.customer-list')->with('success', 'Customer removed.');
     }
 
     public function preferences(int|string $id): View
@@ -195,7 +221,7 @@ class CustomersController extends Controller
             'recurs_yearly' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:1000'],
-        ]);
+        ], self::SPECIAL_DATE_MESSAGES);
 
         DB::table('customer_special_dates')->insert([
             'customer_id' => $customer->id,
@@ -225,7 +251,7 @@ class CustomersController extends Controller
             'recurs_yearly' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:1000'],
-        ]);
+        ], self::SPECIAL_DATE_MESSAGES);
 
         DB::table('customer_special_dates')
             ->where('id', $dateId)
@@ -462,11 +488,44 @@ class CustomersController extends Controller
             'email' => ['nullable', 'email', 'max:190', Rule::unique('customers', 'email')->where('business_id', $businessId)->ignore($ignoreId)],
             'mobile_country_code' => ['nullable', 'regex:/^\+[1-9][0-9]{0,3}$/'],
             'mobile' => ['required', new MobileNumber($request->input('mobile_country_code'), $saved), Rule::unique('customers', 'mobile')->where('business_id', $businessId)->ignore($ignoreId)],
-            'lifecycle_status' => ['required', 'in:active,inactive,at_risk,blocked'],
+            'lifecycle_status' => ['required', Rule::in(array_keys(CustomerStatus::LABELS))],
             'address' => ['nullable', 'string', 'max:2000'],
             'linkedin_profile_url' => ['nullable', 'string', 'max:300', new \App\Rules\LinkedInProfileUrl],
             'whatsapp_opt_in' => ['nullable', 'boolean'],
+        ], [
+            // Plain messages shown under each box of the form.
+            'first_name.required' => 'Please enter the customer\'s first name.',
+            'first_name.max' => 'First name can have up to 100 letters.',
+            'first_name.regex' => 'First name can have only letters, spaces, dots, hyphens and apostrophes.',
+            'last_name.max' => 'Last name can have up to 100 letters.',
+            'last_name.regex' => 'Last name can have only letters, spaces, dots, hyphens and apostrophes.',
+            'email.email' => 'Please enter a valid email address, like name@example.com.',
+            'email.max' => 'Email can have up to 190 characters.',
+            'email.unique' => 'This email is already saved for another customer.',
+            'mobile_country_code.regex' => 'Enter the country code with a plus sign, like +91.',
+            'mobile.required' => 'Please enter the mobile number.',
+            'mobile.unique' => 'This mobile number is already saved for another customer.',
+            'lifecycle_status.required' => 'Please choose a status.',
+            'lifecycle_status.in' => 'Please choose a status from the list.',
+            'address.max' => 'Address can have up to 2000 characters.',
+            'linkedin_profile_url.max' => 'LinkedIn link can have up to 300 characters.',
         ]);
+    }
+
+    /** Key fields shown in the customer's history, as plain text so old and new values can be compared. */
+    private function historyFields(array $row): array
+    {
+        $text = fn ($value) => trim(str_replace("\r\n", "\n", (string) $value));
+
+        return [
+            'name' => trim($text($row['first_name'] ?? '').' '.$text($row['last_name'] ?? '')),
+            'lifecycle_status' => $text($row['lifecycle_status'] ?? ''),
+            'mobile' => trim($text($row['mobile_country_code'] ?? '').' '.$text($row['mobile'] ?? '')),
+            'email' => $text($row['email'] ?? ''),
+            'address' => $text($row['address'] ?? ''),
+            'linkedin_profile_url' => $text($row['linkedin_profile_url'] ?? ''),
+            'whatsapp_opt_in' => filter_var($row['whatsapp_opt_in'] ?? false, FILTER_VALIDATE_BOOLEAN) ? 'yes' : 'no',
+        ];
     }
 
     private function values(array $data): array

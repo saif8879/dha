@@ -394,7 +394,7 @@ class ThirdReportGapsTest extends TestCase
         $branch = DB::table('branches')->where('business_id', $this->business->id)->value('id');
         foreach (['/admin/branches/create-branch', '/admin/branches/edit-branch/'.$branch] as $url) {
             $this->web()->from($url)->followingRedirects()->post($url, $bad)->assertOk()->assertSee('novalidate', false)
-                ->assertSee('The name field is required.')->assertSee('Enter a 10-digit phone number.')->assertSee('id="email-error"', false)->assertSee('The PIN code has 6 digits.')
+                ->assertSee('Please enter the branch name.')->assertSee('Enter a 10-digit phone number.')->assertSee('id="email-error"', false)->assertSee('The PIN code has 6 digits.')
                 ->assertSee('Please add address line 1.')->assertSee('Choose an active employee of this business as manager.');
         }
     }

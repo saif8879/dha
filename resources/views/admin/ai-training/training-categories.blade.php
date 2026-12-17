@@ -4,7 +4,7 @@
 <x-page-header
     title="Training Topics"
     subtitle="What the AI needs to know about {{ $business->name }}"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'AI Training' => '/admin/ai-training/training-session', 'Topics' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Teach AI' => '/admin/ai-training/training-session', 'Topics' => '#']"
 >
     <x-slot:actions>
         <a href="{{ route('admin.ai-training.training-session') }}" class="btn btn-navy btn-sm"><i class="bi bi-play-circle me-1"></i> Continue training</a>

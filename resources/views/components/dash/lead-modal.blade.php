@@ -20,10 +20,11 @@
                         @unless ($sources->contains('code', 'manual'))<option value="">Manual</option>@endunless
                         @foreach ($sources as $source)<option value="{{ $source->id }}" @selected($source->code === 'manual')>{{ $source->name }}</option>@endforeach
                     </select></div>
-                    <div class="col-sm-4"><label class="form-label" for="qlBranch">Branch</label><select id="qlBranch" name="branch_id" class="form-select">
+                    {{-- The branch box is only shown to a business that has branches. --}}
+                    @if ($branches->isNotEmpty())<div class="col-sm-4"><label class="form-label" for="qlBranch">Branch</label><select id="qlBranch" name="branch_id" class="form-select">
                         <option value="">All branches</option>
                         @foreach ($branches as $branch)<option value="{{ $branch->id }}" @selected((int) $branchId === (int) $branch->id)>{{ $branch->name }}</option>@endforeach
-                    </select></div>
+                    </select></div>@endif
                     <div class="col-sm-4"><label class="form-label" for="qlPriority">Priority</label><select id="qlPriority" name="priority" class="form-select">
                         @foreach (['LOW' => 'Low', 'NORMAL' => 'Normal', 'HIGH' => 'High', 'CRITICAL' => 'Critical'] as $value => $label)<option value="{{ $value }}" @selected($value === 'NORMAL')>{{ $label }}</option>@endforeach
                     </select></div>

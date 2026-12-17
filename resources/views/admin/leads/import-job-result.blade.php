@@ -30,7 +30,7 @@
         
         <div class="d-flex justify-content-center gap-3">
             <a href="/admin/leads/lead-list" class="btn btn-navy"><i class="bi bi-person-lines-fill me-1"></i> View Leads Directory</a>
-            <a href="/admin/leads/pipeline-kanban" class="btn btn-outline-navy"><i class="bi bi-kanban me-1"></i> Open Pipeline Kanban</a>
+            <a href="/admin/leads/pipeline-kanban" class="btn btn-outline-navy"><i class="bi bi-kanban me-1"></i> Open Sales Board</a>
         </div>
     </div>
 </div>

@@ -1,4 +1,4 @@
-{{-- "Hidden": the pages this person took out of the menu. Always right below System Settings.
+{{-- "Hidden": the pages this person took out of the menu. Always right below Settings.
      The pages still open from here, and the eye button puts one back in its place in the menu. --}}
 @props(['items' => [], 'menu' => 'menu'])
 @php($open = collect($items)->contains('active', true))
@@ -13,7 +13,7 @@
         <div data-nav-hidden-list>
             @foreach ($items as $item)
                 <div class="dn-nav-hidden-row">
-                    <x-workspace.nav-item :href="$item['href']" :icon="$item['icon']" :active="$item['active']" :soon="$item['soon']" :badge="$item['badge']" data-nav-key="{{ $item['key'] }}" data-nav-section="{{ $item['section'] }}">{{ $item['label'] }}</x-workspace.nav-item>
+                    <x-workspace.nav-item :href="$item['href']" :icon="$item['icon']" :active="$item['active']" :soon="$item['soon']" :badge="$item['badge']" data-nav-key="{{ $item['key'] }}" data-nav-section="{{ $item['section'] }}" data-nav-keywords="{{ $item['keywords'] ?? '' }}">{{ $item['label'] }}</x-workspace.nav-item>
                     <button type="button" class="dn-nav-restore" data-nav-restore title="Show in menu" aria-label="Show {{ $item['label'] }} in the menu"><x-lucide name="eye" size="16" /></button>
                 </div>
             @endforeach

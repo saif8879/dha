@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { SIGN_UP_URL } from '../data/content.js';
+import { TRIAL_URL } from '../data/content.js';
 import shot960 from '../assets/shots/dashboard-960.webp';
 import shot1600 from '../assets/shots/dashboard-1600.webp';
 import shot2400 from '../assets/shots/dashboard-2400.webp';
@@ -52,7 +52,7 @@ export default function Hero() {
         </p>
         <div className="ctas fade" style={{ '--d': '.65s' }}>
           <DemoButton className="btn pri lg">Book free demo<Icon name="arrow" /></DemoButton>
-          <a className="btn sec lg" href={SIGN_UP_URL}>Start free trial</a>
+          <a className="btn sec lg" href={TRIAL_URL}>Start free trial</a>
         </div>
         <ul className="ticks fade" style={{ '--d': '.75s' }}>
           <li><Icon name="check" />Trained on your business before it goes live</li>

@@ -49,8 +49,8 @@ class SocialWebTest extends TestCase
         $this->get('/admin/social')->assertOk()->assertSee('data-provider="all"', false)
             ->assertSeeInOrder(['Overview', 'Connected Accounts', 'Create Post', 'Content Calendar', 'Scheduled Posts', 'Drafts', 'Publishing History', 'Media Library', 'Analytics']);
 
-        // The menu links all three pages and marks the apps that are not set up yet.
-        $this->get('/admin/leads/lead-list')->assertOk()->assertSee('/admin/social', false)->assertSee('/admin/instagram', false)->assertSee('/admin/threads', false)->assertSee('Setup required');
+        // Instagram and Threads have no app keys here, so the menu leaves them out until they are added.
+        $this->get('/admin/leads/lead-list')->assertOk()->assertSee('/admin/social', false)->assertDontSee('data-nav-key="instagram"', false)->assertDontSee('data-nav-key="threads"', false)->assertDontSee('Setup required');
         $this->assertFileExists(public_path('admin/assets/js/social-workspace.js'));
     }
 

@@ -3,11 +3,16 @@
     $menu = [
         ['Product', '/#product'],
         ['Solutions', '/#industries'],
-        ['Resources', '/#faq'],
+        ['Resources', '/resources'],
         ['Pricing', '/pricing'],
         ['Contact', '/contact'],
     ];
     $arrow = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+    // A signed-in visitor goes back to their workspace instead of seeing "Log in" (same as Nav.jsx).
+    $user = rescue(fn () => auth()->user(), null, false);
+    [$accountUrl, $accountLabel] = $user
+        ? [route($user->platform_role === 'super_admin' ? 'platform-admin.dashboard' : 'admin.dashboard.owner-dashboard', [], false), 'Go to dashboard']
+        : ['/login', 'Log in'];
 @endphp
 <header class="nav static scrolled">
     <div class="nav-bar">
@@ -20,7 +25,7 @@
             </ul>
         </nav>
         <div class="acts">
-            <a class="btn ghost sm login" href="/login">Log in</a>
+            <a class="btn ghost sm login" href="{{ $accountUrl }}">{{ $accountLabel }}</a>
             <a class="btn pri sm" href="/#demo"><span>Book <span class="nav-free">free </span>demo</span>{!! $arrow !!}</a>
             <details class="mnav-d">
                 <summary class="burger" aria-label="Menu"><span aria-hidden="true"></span></summary>
@@ -32,7 +37,7 @@
                     </ul>
                     <div class="mnav-acts">
                         <a class="btn pri lg" href="/#demo">Book free demo{!! $arrow !!}</a>
-                        <a class="btn sec lg" href="/login">Log in</a>
+                        <a class="btn sec lg" href="{{ $accountUrl }}">{{ $accountLabel }}</a>
                     </div>
                     <div class="mnav-reach">
                         <a href="tel:{{ preg_replace('/\s+/', '', config('company.phone')) }}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>{{ config('company.phone') }}</a>

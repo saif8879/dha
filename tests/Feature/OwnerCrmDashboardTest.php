@@ -49,7 +49,7 @@ class OwnerCrmDashboardTest extends TestCase
         $this->lead(['ai_temperature' => 'hot']);
 
         $page = $this->web()->get('/admin/dashboard/owner-dashboard')->assertOk()->assertSee('CRM Dashboard');
-        foreach (['Total customers', 'Pipeline leads', 'Hot leads', 'Won leads', 'AI replies today', 'Completed service revenue', 'Customer Overview', 'Lead Management', 'Conversion', 'Sales Analytics', 'Conversations', 'Inbox', 'Add Lead', 'Switch Context'] as $text) {
+        foreach (['Total customers', 'Open leads', 'Hot leads', 'Won leads', 'AI replies today', 'Completed service revenue', 'Customer Overview', 'Lead Management', 'Conversion', 'Sales Analytics', 'Conversations', 'Inbox', 'Add Lead', 'Switch Business'] as $text) {
             $page->assertSee($text);
         }
         $this->assertSame(1, $page->viewData('metrics')['kpis']['hot']['value']);

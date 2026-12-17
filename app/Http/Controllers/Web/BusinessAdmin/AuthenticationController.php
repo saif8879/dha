@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Auth\GoogleSignIn;
 use App\Services\Auth\WebAuthenticationService;
 use App\Services\Notifications\MemberNotifier;
+use App\Support\TwoFactorReminder;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
@@ -276,7 +277,8 @@ class AuthenticationController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login');
+        // The browser drops its saved copies of the private pages, so Back cannot show them after logout.
+        return redirect()->route('login')->withHeaders(['Clear-Site-Data' => '"cache"']);
     }
 
     public function showForgotForm(): View
@@ -313,33 +315,134 @@ class AuthenticationController extends Controller
         return back()->with('success', 'Session revoked immediately.');
     }
 
-    public function showProfile(): View
+    /** One button: every other browser session and every mobile app sign-in of this person ends. */
+    public function revokeOtherSessions(Request $request): RedirectResponse
     {
-        return view('admin.authentication.profile-security', ['user' => auth()->user()]);
+        $count = $this->auth->revokeOthers($request->user(), $request->session()->get('web_session_token'));
+
+        return redirect()->route('admin.authentication.session-device-management')->with('success', $count > 0
+            ? 'Signed out of every other device. Only this device is still signed in.'
+            : 'No other device was signed in. Only this device is signed in.');
     }
 
+    /** Session key: a new email or mobile waiting for its code (channel, value, OTP request id). */
+    private const CONTACT_CHANGE = 'profile_contact_change';
+
+    public function showProfile(Request $request): View
+    {
+        $user = $request->user();
+        $pending = $request->session()->get(self::CONTACT_CHANGE);
+
+        return view('admin.authentication.profile-security', [
+            'user' => $user,
+            'pendingContact' => is_array($pending) ? ['channel' => $pending['channel'], 'shown' => $this->maskContact((string) $pending['value'])] : null,
+        ]);
+    }
+
+    /**
+     * The name is saved at once. A new email or mobile (the login keys) is saved only after the code sent to
+     * that new email or mobile is entered: the code goes through the same OTP service as the login.
+     */
     public function updateProfile(Request $request): RedirectResponse
     {
         $data = $request->validate(['name' => ['required', 'string', 'max:100', 'regex:/^[\pL\pM .\'-]+$/u'], 'email' => ['nullable', 'email', 'max:190', 'unique:users,email,'.auth()->id()], 'mobile' => ['nullable', 'regex:/^[0-9]{10}$/', 'unique:users,mobile,'.auth()->id()], 'two_factor_code' => ['nullable', 'string', 'max:20']], self::CONTACT_MESSAGES);
         $user = $request->user();
-        $emailChanged = array_key_exists('email', $data) && Str::lower((string) $data['email']) !== Str::lower((string) $user->email);
-        $mobileChanged = array_key_exists('mobile', $data) && (string) $data['mobile'] !== (string) $user->mobile;
-        // SECURITY: email/mobile are the login keys. With two-factor on, changing them needs the
-        // authenticator code, and a changed contact is marked unverified again.
+        $email = Str::lower(trim((string) ($data['email'] ?? '')));
+        $mobile = (string) ($data['mobile'] ?? '');
+        $emailChanged = $request->has('email') && $email !== Str::lower((string) $user->email);
+        $mobileChanged = $request->has('mobile') && $mobile !== (string) $user->mobile;
+        if ($emailChanged && $mobileChanged) {
+            return back()->withInput()->withErrors(['email' => 'Change your email or your mobile number, one at a time. Each needs its own code.']);
+        }
+        // SECURITY: email/mobile are the login keys. With two-factor on, changing them needs the authenticator code.
         if (($emailChanged || $mobileChanged) && $user->two_factor_confirmed_at
             && ! $this->auth->verifySecondFactor($user, (string) ($data['two_factor_code'] ?? ''))) {
             return back()->withInput()->withErrors(['two_factor_code' => 'Enter your authenticator code to change email or mobile.']);
         }
-        unset($data['two_factor_code']);
-        if ($emailChanged) {
-            $data['email_verified_at'] = null;
+        $user->forceFill(['name' => $data['name']])->save();
+        if (! $emailChanged && ! $mobileChanged) {
+            return back()->with('success', 'Profile updated successfully.');
         }
-        if ($mobileChanged) {
-            $data['mobile_verified_at'] = null;
-        }
-        $user->forceFill($data)->save();
 
-        return back()->with('success', 'Profile updated successfully.');
+        $channel = $emailChanged ? 'email' : 'mobile';
+        $value = $emailChanged ? $email : $mobile;
+        $label = $channel === 'email' ? 'email' : 'mobile number';
+        if ($value === '') {
+            // Removing a contact needs no code, but one way to sign in must stay.
+            if (blank($channel === 'email' ? $user->mobile : $user->email)) {
+                return back()->withInput()->withErrors([$channel => 'Keep at least one of your email or mobile number: you sign in with it.']);
+            }
+            $user->forceFill([$channel => null, $channel.'_verified_at' => null])->save();
+
+            return back()->with('success', 'Your '.$label.' was removed.');
+        }
+        try {
+            $sent = $this->auth->requestOtp($user, $channel, $value, 'contact_change', $request);
+        } catch (\RuntimeException $e) {
+            $reason = str_contains($e->getMessage(), 'wait') || str_contains($e->getMessage(), 'Too many')
+                ? $e->getMessage()
+                : 'We could not send a code to this '.$label.' right now, so it was not changed. Please try again later or contact support.';
+
+            return back()->withInput()->withErrors([$channel => $reason]);
+        }
+        $request->session()->put(self::CONTACT_CHANGE, ['channel' => $channel, 'value' => $value, 'request_id' => (int) $sent['id']]);
+
+        return back()->with('success', 'We sent a 6-digit code to '.$this->maskContact($value).'. Enter it below to finish changing your '.$label.'.')
+            ->with('debug_otp', $sent['debug_otp']);
+    }
+
+    /** Step 2: the code from the new email or mobile. Only then is the new contact saved, already verified. */
+    public function verifyContactChange(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['otp' => ['required', 'digits:6']], ['otp.digits' => 'Enter the 6-digit code.', 'otp.required' => 'Enter the 6-digit code.']);
+        $user = $request->user();
+        $pending = $request->session()->get(self::CONTACT_CHANGE);
+        if (! is_array($pending) || ! in_array($pending['channel'] ?? null, ['email', 'mobile'], true)) {
+            return back()->withErrors(['otp' => 'Please enter the new email or mobile number again to get a code.']);
+        }
+        $channel = $pending['channel'];
+        $value = (string) $pending['value'];
+        // The code must be the latest one sent for this change, to this exact new contact.
+        $latest = DB::table('otp_requests')->where('user_id', $user->id)->where('purpose', 'contact_change')->where('channel', $channel)->latest('id')->first(['id', 'destination']);
+        if (! $latest || (int) $latest->id !== (int) $pending['request_id'] || $latest->destination !== $value) {
+            return back()->withErrors(['otp' => 'This code is no longer valid. Please ask for a new code.']);
+        }
+        if (! $this->auth->verifyOtp($user, 'contact_change', $data['otp'], $channel)) {
+            return back()->withErrors(['otp' => 'Wrong or expired code. Please check it, or ask for a new code.']);
+        }
+        $taken = User::query()->whereKeyNot($user->id)->when($channel === 'email',
+            fn ($q) => $q->whereRaw('LOWER(email) = ?', [$value]), fn ($q) => $q->where('mobile', $value))->exists();
+        if ($taken) {
+            $request->session()->forget(self::CONTACT_CHANGE);
+
+            return back()->withErrors([$channel => 'This '.($channel === 'email' ? 'email' : 'mobile number').' is already used by another account.']);
+        }
+        $user->forceFill([$channel => $value, $channel.'_verified_at' => now()])->save();
+        $request->session()->forget(self::CONTACT_CHANGE);
+
+        return back()->with('success', $channel === 'email' ? 'Your email was changed and verified.' : 'Your mobile number was changed and verified.');
+    }
+
+    public function cancelContactChange(Request $request): RedirectResponse
+    {
+        $request->session()->forget(self::CONTACT_CHANGE);
+
+        return back()->with('success', 'The change was cancelled. Your email and mobile number stay as they were.');
+    }
+
+    /** Hides the "turn on two-factor" reminder for 30 days. */
+    public function dismissTwoFactorReminder(Request $request): RedirectResponse
+    {
+        TwoFactorReminder::dismiss($request->user());
+
+        return back()->with('success', 'Reminder hidden for '.TwoFactorReminder::HIDE_DAYS.' days. You can turn on two-factor any time on My Profile.');
+    }
+
+    private function maskContact(string $value): string
+    {
+        $at = strpos($value, '@');
+
+        return $at !== false ? substr($value, 0, 1).'***'.substr($value, $at) : str_repeat('*', max(0, strlen($value) - 4)).substr($value, -4);
     }
 
     public function setupTwoFactor(Request $request): View

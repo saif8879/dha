@@ -2,9 +2,9 @@
 
 @section('content')
 <x-page-header
-    title="AI Prompt Studio"
-    subtitle="Try instructions for your AI assistant and see a real answer before you use them"
-    :breadcrumbs="['Dashboard' => route('admin.dashboard.owner-dashboard'), 'AI Studio' => '#']"
+    title="Test Your AI"
+    subtitle="Type a customer message and see how your AI would reply, before your customers do"
+    :breadcrumbs="['Dashboard' => route('admin.dashboard.owner-dashboard'), 'Test Your AI' => '#']"
 />
 
 <div class="row g-4">

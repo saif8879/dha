@@ -277,8 +277,39 @@ class WebAuthenticationService
 
     public function revoke(User $user, int $sessionId): bool
     {
-        return DB::table('user_sessions')->where('id', $sessionId)->where('user_id', $user->id)->whereNull('revoked_at')
-            ->update(['revoked_at' => now(), 'updated_at' => now()]) === 1;
+        $session = DB::table('user_sessions')->where('id', $sessionId)->where('user_id', $user->id)->whereNull('revoked_at')->first();
+        if (! $session || DB::table('user_sessions')->where('id', $session->id)->whereNull('revoked_at')
+            ->update(['revoked_at' => now(), 'updated_at' => now()]) !== 1) {
+            return false;
+        }
+        // A mobile app session is a sign-in token: it is deleted too, so the app is really signed out.
+        if (ctype_digit((string) $session->token_id)) {
+            DB::table('personal_access_tokens')->where('id', (int) $session->token_id)
+                ->where('tokenable_type', User::class)->where('tokenable_id', $user->id)->delete();
+        }
+
+        return true;
+    }
+
+    /**
+     * "Sign out all other devices": every other website session and every mobile app sign-in of this person ends.
+     * Only the website session in use now ($currentToken) stays. Returns how many devices were signed out.
+     */
+    public function revokeOthers(User $user, ?string $currentToken): int
+    {
+        return DB::transaction(function () use ($user, $currentToken): int {
+            $others = DB::table('user_sessions')->where('user_id', $user->id)->whereNull('revoked_at')
+                ->when(filled($currentToken), fn ($q) => $q->where('token_id', '!=', (string) $currentToken))
+                ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))->count();
+            DB::table('user_sessions')->where('user_id', $user->id)->whereNull('revoked_at')
+                ->when(filled($currentToken), fn ($q) => $q->where('token_id', '!=', (string) $currentToken))
+                ->update(['revoked_at' => now(), 'updated_at' => now()]);
+            // The website never signs in with these, so all of them go: app tokens and the codes that renew them.
+            $tokens = DB::table('personal_access_tokens')->where('tokenable_type', User::class)->where('tokenable_id', $user->id)->delete();
+            DB::table('api_refresh_tokens')->where('user_id', $user->id)->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
+
+            return max($others, $tokens);
+        });
     }
 
     private function browserName(string $ua): string

@@ -22,23 +22,41 @@ class PublicWebsiteController extends Controller
 
     private const VERIFIED_MINUTES = 10;
 
-    public function home(FeatureReadiness $ready): Response
+    public function home(Request $request, FeatureReadiness $ready): Response
     {
         return Inertia::render('Website/Home', [
             'ready' => ['voice' => $ready->voice(), 'video' => $ready->video()],
-        ]);
+        ] + $this->site($request));
     }
 
-    public function pricing(PlanCatalogService $catalog): Response
+    public function pricing(Request $request, PlanCatalogService $catalog): Response
     {
-        return Inertia::render('Website/Pricing', ['bundle' => $catalog->forWebsite()]);
+        return Inertia::render('Website/Pricing', ['bundle' => $catalog->forWebsite()] + $this->site($request));
     }
 
-    public function contact(): Response
+    public function contact(Request $request): Response
     {
         return Inertia::render('Website/Contact', [
             'topics' => collect(ContactMessageService::TOPICS)->map(fn ($label, $code) => ['code' => $code, 'label' => $label])->values()->all(),
-        ]);
+        ] + $this->site($request));
+    }
+
+    /**
+     * What every website page needs from the server: our contact details (config/company.php, the same ones the
+     * policy pages show) and, for a signed-in visitor, where "Go to dashboard" leads instead of "Log in".
+     *
+     * @return array{company: array<string, string>, dashboard: string|null}
+     */
+    private function site(Request $request): array
+    {
+        $user = $request->user();
+
+        return [
+            'company' => ['company' => (string) config('company.name'), 'address' => (string) config('company.address'),
+                'phone' => (string) config('company.phone'), 'email' => (string) config('company.email')],
+            'dashboard' => $user === null ? null : ($user->platform_role === 'super_admin'
+                ? route('platform-admin.dashboard', [], false) : route('admin.dashboard.owner-dashboard', [], false)),
+        ];
     }
 
     public function sendContactMessage(Request $request, ContactMessageService $messages): JsonResponse

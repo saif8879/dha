@@ -2,9 +2,9 @@
 
 @section('content')
 <x-page-header 
-    title="Meta Ads Directory" 
+    title="Ads" 
     subtitle="Individual active ad creatives, headline copy, Call-to-Action buttons, and Instant Lead Forms"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'Meta Ads' => '/admin/meta-ads/campaign-list', 'Ads' => '#']"
+    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'FB & Insta Ads' => '/admin/meta-ads/campaign-list', 'Ads' => '#']"
 >
     <x-slot:actions>
         <a href="/admin/meta-ads/create-edit-ad" class="btn btn-navy btn-sm"><i class="bi bi-plus-lg me-1"></i> Create Campaign</a>
@@ -13,7 +13,7 @@
 
 <div class="card border-0 shadow-sm rounded-3">
     <div class="card-header bg-white py-3">
-        <h6 class="mb-0 fw-bold text-navy"><i class="bi bi-file-earmark-image me-2"></i>Meta Ads</h6>
+        <h6 class="mb-0 fw-bold text-navy"><i class="bi bi-file-earmark-image me-2"></i>Your ads</h6>
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">

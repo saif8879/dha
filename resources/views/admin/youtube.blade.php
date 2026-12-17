@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 @section('content')
-<x-page-header title="YouTube Publishing" subtitle="Connect your channel and publish videos from Dhanode."
+<x-page-header title="YouTube" subtitle="Connect your channel and publish your videos to YouTube."
     :breadcrumbs="['Dashboard' => route('admin.dashboard.owner-dashboard'), 'YouTube' => '#']">
     <x-slot:actions>
         <a class="btn btn-outline-primary btn-sm" href="{{ route('admin.ai-content.generated-assets', ['tab' => 'video']) }}">
