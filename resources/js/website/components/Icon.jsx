@@ -38,6 +38,7 @@ const P = {
   food: <path d="M7 2v8a2 2 0 0 0 4 0V2M9 10v12M17 2c-2 2-3 5-3 8h3v12" />,
   chevl: <path d="M15 6l-6 6 6 6" />,
   chevr: <path d="M9 6l6 6-6 6" />,
+  up: <path d="M12 19V5M6 11l6-6 6 6" />,
   plus: <path d="M12 5v14M5 12h14" />,
   replay: <path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" />,
   mail: (<><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M3.5 6.5l8.5 6.5 8.5-6.5" /></>),

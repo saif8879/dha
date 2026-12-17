@@ -140,6 +140,8 @@ export default function DemoModal({ open, onClose }) {
       const result = await submitDemo({ name: form.name.trim(), business: form.business.trim(), cc: form.cc, phone: digits, industry: form.industry });
       setCalendar(result.calendar);
       setBooking(result.booking);
+      // Counted for our ads only if the visitor allowed ads measurement (public/assets/website/consent.js).
+      window.dhanodeTrack?.('Schedule');
       await sleep(1500);
       if (openRef.current) setStep(3);
     } catch (x) {
@@ -217,6 +219,7 @@ export default function DemoModal({ open, onClose }) {
 
         {step === 1 && (
           <div className="step">
+            <p className="stepno">Step 1 of 2</p>
             <h3 id="demo-title">Book your free demo</h3>
             <p className="sub">We&apos;ll verify your number with a one-time code.</p>
             <form onSubmit={submit} noValidate>
@@ -261,6 +264,7 @@ export default function DemoModal({ open, onClose }) {
                 <path className="ck" d="M28 38l8 8 16-16" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </Burst>
+            {!verified && <p className="stepno">Step 2 of 2</p>}
             <h3 id="demo-title">{verified ? 'Number verified' : 'Verification code'}</h3>
             <p className="sub">Enter the 6-digit code sent to {maskPhone(form.cc, digits)}.</p>
             <div ref={otpRef} className={`otp${verified ? ' ok' : ''}${vstate === 'wrong' ? ' no' : ''}`} role="group" aria-label="6-digit code">

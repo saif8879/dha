@@ -548,6 +548,8 @@
                 <a
                 class="{{ request()->routeIs('platform-admin.training-demo.*') ? 'active' : '' }}"
                 href="{{ route('platform-admin.training-demo.index') }}"><x-lucide name="calendar-check" size="18" />Product Training Slots</a><a
+                class="{{ request()->routeIs('platform-admin.content-takedowns.*') ? 'active' : '' }}"
+                href="{{ route('platform-admin.content-takedowns.index') }}"><x-lucide name="circle-alert" size="18" />Content Takedowns</a><a
                 href="{{ route('super-admin.operations-support.support-ticket-queue') }}"><x-lucide name="circle-help" size="18" />Support Tickets</a>
                 {{-- <a
                 class="{{ request()->routeIs('platform-admin.authentication-security.*') ? 'active' : '' }}"

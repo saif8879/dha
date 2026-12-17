@@ -9,7 +9,6 @@ use App\Services\AI\MarketingImageService;
 use App\Services\AI\MarketingVideoService;
 use App\Services\AI\MediaTrainingGateService;
 use App\Services\Api\ApiEndpointService;
-use App\Services\Billing\CreditReservationService;
 use App\Support\ApiResponse;
 use App\Support\ImageGenerationFailure;
 use Illuminate\Http\Request;
@@ -323,14 +322,9 @@ class ContentController extends Controller
     {
         $tenant = $request->attributes->get('business');
         $row = DB::table('scheduled_jobs')->where('id', $job)->where('business_id', $tenant->id)->where('status', 'pending')->first();
-        abort_unless($row && (int) data_get(json_decode((string) $row->payload, true), 'requested_by') === (int) $request->user()->id, 404, 'Pending scheduled generation not found.');
-        $payload = json_decode((string) $row->payload, true) ?: [];
-        DB::transaction(function () use ($row, $payload) {
-            $cancelled = DB::table('scheduled_jobs')->where('id', $row->id)->where('status', 'pending')
-                ->update(['status' => 'cancelled', 'completed_at' => now(), 'updated_at' => now()]);
-            abort_unless($cancelled, 409, 'This generation has already started. Refresh schedule history.');
-            app(CreditReservationService::class)->release(isset($payload['credit_reservation_id']) ? (int) $payload['credit_reservation_id'] : null);
-        });
+        $cancellation = app(\App\Services\AI\ScheduledGenerationCancellation::class);
+        abort_unless($row && $cancellation->allowed($row, (int) $request->user()->id), 404, 'Pending scheduled generation not found.');
+        abort_unless($cancellation->cancel($row), 409, 'This generation has already started. Refresh schedule history.');
 
         return ApiResponse::success(['id' => (string) $row->id, 'status' => 'cancelled'], 'Scheduled generation cancelled');
     }

@@ -221,6 +221,8 @@ final class ExportMap
                 ],
             ]),
             'whatsapp/contacts.csv' => $of('whatsapp_contacts', 'WhatsApp contacts (numbers and profile names).'),
+            'whatsapp/opt_outs.csv' => $of('whatsapp_opt_outs', 'Numbers that asked to stop receiving WhatsApp messages from the business.'),
+            'moderation/content_takedowns.csv' => $of('content_takedowns', 'Files of the business that were blocked after a copyright notice or court order.', ['except' => ['blocked_by', 'restored_by', 'asset_status_before']]),
             'whatsapp/conversations.csv' => $of('whatsapp_conversations', 'Chats.'),
             'whatsapp/messages.csv' => $of('whatsapp_messages', 'Chat messages (text only; photos, audio and documents are not included).', [
                 'except' => ['provider_payload', 'media_id', 'media_url'],

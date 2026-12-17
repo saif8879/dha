@@ -60,6 +60,16 @@ class IntegrationsSystemController extends Controller
         return app(BusinessRecordsService::class)->scheduledJobs($this->bid());
     }
 
+    /** A planned image or video cancelled before it runs gives its credits back at once. */
+    public function cancelScheduledJob(Request $r, int $job, \App\Services\AI\ScheduledGenerationCancellation $cancellation)
+    {
+        $row = DB::table('scheduled_jobs')->where('id', $job)->where('business_id', $this->bid())->first();
+        abort_unless($row && $cancellation->allowed($row, (int) $r->user()->id), 404);
+
+        return back()->with('success', $cancellation->cancel($row)
+            ? 'Cancelled. Its credits are back in your wallet.' : 'This work has already started, so it can no longer be cancelled.');
+    }
+
     /**
      * The signed-in person's own data exports. Never another member's, whatever the business:
      * every query here is tied to the user, not to the selected business.

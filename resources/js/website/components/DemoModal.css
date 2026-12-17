@@ -1,10 +1,10 @@
 .ov { position: fixed; inset: 0; z-index: 80; background: rgba(7, 22, 48, 0.6); display: flex; align-items: flex-end; justify-content: center; opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0.3s; }
 .ov.open { opacity: 1; visibility: visible; }
-.sheet { position: relative; width: 100%; max-width: 460px; max-height: 92vh; overflow: auto; background: #fff; border-radius: 26px 26px 0 0; padding: 34px 24px calc(28px + env(safe-area-inset-bottom, 0px)); transform: translateY(100%); transition: transform 0.45s var(--ease); }
+.sheet { position: relative; width: 100%; max-width: 460px; max-height: 92vh; overflow: auto; background: #fff; border-radius: var(--r-lg) 26px 0 0; padding: 34px 24px calc(28px + env(safe-area-inset-bottom, 0px)); transform: translateY(100%); transition: transform 0.45s var(--ease); }
 .ov.open .sheet { transform: none; }
 @media (min-width: 640px) {
   .ov { align-items: center; padding: 24px; }
-  .sheet { border-radius: 26px; transform: translateY(24px) scale(0.97); }
+  .sheet { border-radius: var(--r-lg); transform: translateY(24px) scale(0.97); }
 }
 .mx { position: absolute; z-index: 2; top: 14px; right: 14px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: #f1f5f9; display: grid; place-items: center; cursor: pointer; color: var(--ink); }
 .step { display: grid; gap: 14px; text-align: center; animation: pop 0.45s var(--ease) both; }
@@ -47,3 +47,4 @@
 @keyframes popc { from { transform: scale(0.4); opacity: 0; } }
 .acc { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; border: 1.5px solid #bbf7d0; background: #f0fdf4; border-radius: 14px; color: var(--green); font-weight: 600; font-size: 14.5px; }
 .acc .i { width: 18px; height: 18px; stroke-width: 2.6; }
+.stepno { margin: 0 0 6px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--blue-d); }

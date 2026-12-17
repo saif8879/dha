@@ -25,7 +25,7 @@ class User extends Authenticatable
     protected $fillable = [
         'public_id', 'name', 'email', 'mobile_country_code', 'mobile', 'password',
         'avatar_path', 'preferred_language_id', 'timezone', 'platform_role', 'status',
-        'email_verified_at', 'mobile_verified_at', 'onboarding_completed_at',
+        'email_verified_at', 'mobile_verified_at', 'onboarding_completed_at', 'terms_accepted_at', 'terms_version',
         'last_login_at', 'last_login_ip', 'two_factor_secret',
         'two_factor_recovery_codes', 'two_factor_confirmed_at',
     ];
@@ -42,6 +42,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'mobile_verified_at' => 'datetime',
             'onboarding_completed_at' => 'datetime',
+            'terms_accepted_at' => 'datetime',
             'last_login_at' => 'datetime',
             'two_factor_secret' => 'encrypted',
             'two_factor_recovery_codes' => 'encrypted:array',

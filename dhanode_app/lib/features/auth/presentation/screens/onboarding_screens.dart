@@ -881,7 +881,7 @@ class AiToolsScreen extends ConsumerStatefulWidget {
 }
 
 class _AiToolsScreenState extends ConsumerState<AiToolsScreen> {
-  bool _agreedToTerms = true;
+  bool _agreedToTerms = false; // The person must tick it: 18 or older, and the Terms and Privacy Policy.
 
   Future<void> _submit() async {
     if (ref.read(authProvider).isAuthenticated) {
@@ -1043,7 +1043,7 @@ class _AiToolsScreenState extends ConsumerState<AiToolsScreen> {
                   Expanded(
                     child: Text.rich(
                       TextSpan(
-                        text: 'I agree to the ',
+                        text: 'I am 18 or older and I agree to the ',
                         style: const TextStyle(
                             fontSize: 13, color: Color(0xFF475569)),
                         children: const [

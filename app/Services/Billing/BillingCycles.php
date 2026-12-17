@@ -33,11 +33,20 @@ final class BillingCycles
         return $count;
     }
 
-    /** Saves a paid renewal that starts when the current cycle ends. */
+    /**
+     * Saves a paid renewal or downgrade that starts when the current cycle ends. A second payment never replaces a
+     * cycle already paid for: it waits in line after it.
+     */
     public function queue(object $subscription, int $planId, string $currency, array $addOns, int $userId, string $order): void
     {
         $meta = json_decode((string) $subscription->metadata, true) ?: [];
-        $meta['next_cycle'] = ['plan_id' => $planId, 'currency' => $currency, 'add_ons' => $addOns, 'order' => $order, 'paid_by' => $userId, 'queued_at' => now()->toIso8601String()];
+        $cycle = ['plan_id' => $planId, 'currency' => $currency, 'add_ons' => $addOns, 'order' => $order, 'paid_by' => $userId, 'queued_at' => now()->toIso8601String()];
+        if (isset($meta['next_cycle'])) {
+            $meta['later_cycles'][] = $cycle;
+        } else {
+            $meta['next_cycle'] = $cycle;
+        }
+        unset($meta['add_ons_next']); // The add-ons were chosen again with this payment.
         DB::table('subscriptions')->where('id', $subscription->id)->update(['metadata' => json_encode($meta), 'updated_at' => now()]);
     }
 
@@ -57,13 +66,19 @@ final class BillingCycles
         $next = $meta['next_cycle'] ?? null;
         if ($next) {
             unset($meta['next_cycle']);
+            if (! empty($meta['later_cycles'])) {
+                $meta['next_cycle'] = array_shift($meta['later_cycles']);
+            }
+            if (empty($meta['later_cycles'])) {
+                unset($meta['later_cycles']);
+            }
             $start = Carbon::parse($subscription->current_period_end);
             DB::table('subscription_changes')->insert(['subscription_id' => $subscription->id, 'old_plan_id' => $subscription->plan_id, 'new_plan_id' => $next['plan_id'],
                 'change_type' => 'renewal', 'effective_at' => $start, 'proration_amount_minor' => 0, 'requested_by' => (int) ($next['paid_by'] ?? 0),
                 'metadata' => json_encode(['order' => $next['order'] ?? null]), 'created_at' => now(), 'updated_at' => now()]);
             DB::table('subscriptions')->where('id', $subscription->id)->update([
                 'plan_id' => $next['plan_id'], 'currency' => $next['currency'], 'add_ons' => json_encode($next['add_ons'] ?? []), 'status' => 'active',
-                'current_period_start' => $start, 'current_period_end' => $start->copy()->addMonth(), 'metadata' => json_encode($meta), 'updated_at' => now(),
+                'current_period_start' => $start, 'current_period_end' => $start->copy()->addMonth(), 'metadata' => $meta ? json_encode($meta) : null, 'updated_at' => now(),
             ]);
 
             return true;

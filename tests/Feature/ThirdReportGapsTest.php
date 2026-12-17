@@ -435,7 +435,7 @@ class ThirdReportGapsTest extends TestCase
         $this->withoutVite(); // The contact page is a website page. Its details are also in a <noscript> block.
         $this->get('/privacy')->assertRedirect('/privacy-policy');
         $footer = file_get_contents(resource_path('js/website/data/content.js'));
-        foreach (['/privacy-policy' => 'Privacy policy', '/terms' => 'Terms of service', '/contact' => 'Contact us'] as $url => $title) {
+        foreach (['/privacy-policy' => 'Privacy Policy', '/terms' => 'Terms of Service', '/contact' => 'Contact us'] as $url => $title) {
             $this->get($url)->assertOk()->assertSee('<h1>'.$title.'</h1>', false)->assertSee(config('company.email'))->assertSee(config('company.name'))->assertSee('href="'.route('website.privacy').'"', false);
             $this->assertStringContainsString("href: '".$url."'", $footer);
         }
@@ -444,7 +444,7 @@ class ThirdReportGapsTest extends TestCase
         }
         // The stated periods are the ones the product uses.
         config(['privacy.deletion_grace_days' => 45, 'privacy.export_link_days' => 9]);
-        $this->get('/privacy-policy')->assertSee('erased for 45 days')->assertSee('downloaded for 9 days')->assertSee('Meta Pixel')->assertSee('Razorpay or Instamojo');
+        $this->get('/privacy-policy')->assertSee('Nothing is changed for 45 days')->assertSee('After 45 days we delete')->assertSee('download it for 9 days')->assertSee('Meta Pixel')->assertSee('currently Razorpay');
     }
 
     public function test_google_features_and_revocation_are_disclosed_on_public_pages(): void

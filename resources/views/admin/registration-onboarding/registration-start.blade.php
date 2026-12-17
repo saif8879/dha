@@ -24,6 +24,10 @@
         <div class="entry-phone"><input class="form-control" name="mobile_country_code" aria-label="Country code" value="{{ old('mobile_country_code',$pendingUser?->mobile_country_code ?? '+91') }}" pattern="\+[1-9][0-9]{0,3}" maxlength="5" autocomplete="tel-country-code"><input id="mobile" class="form-control" name="mobile" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" value="{{ old('mobile',$pendingUser?->mobile) }}" placeholder="Mobile number" autocomplete="tel-national" aria-describedby="contact-hint"></div>
         <p class="entry-field-note" id="contact-hint">Enter at least one: email address or mobile number.</p>
     </div>
+    <div class="entry-check">
+        <input id="accept_terms" type="checkbox" name="accept_terms" value="1" required @checked(old('accept_terms'))>
+        <label for="accept_terms">I am 18 or older and I agree to the <a href="{{ route('website.terms') }}" target="_blank" rel="noopener">Terms of Service</a>, <a href="{{ route('website.privacy') }}" target="_blank" rel="noopener">Privacy Policy</a> and <a href="{{ route('website.acceptable-use') }}" target="_blank" rel="noopener">Acceptable Use Policy</a>.</label>
+    </div>
     <button type="submit" class="entry-submit"><span data-button-label>Send OTP</span><i class="bi bi-arrow-right" aria-hidden="true"></i></button>
     <p class="entry-security"><i class="bi bi-lock" aria-hidden="true"></i><span>Verify your contact securely with a one-time password.</span></p>
 </form>

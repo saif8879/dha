@@ -5,12 +5,13 @@ import { DemoButton } from './DemoContext.jsx';
 import Icon from './Icon.jsx';
 import './Cta.css';
 
-/* "Click. Connect. Continue." lights up one word at a time. */
+/* The closing call to action: a blue card that sits half on the page and half on the footer. "Click. Connect. Continue." lights up one word at a time. */
 export default function Cta() {
   const [ref, inView] = useInView({ threshold: 0.3, once: true });
   return (
     <section className={`cta${inView ? ' on' : ''}`} id="contact" ref={ref}>
       <div className="wrap">
+        <div className="cta-card">
         <h2 className="cw">
           {['Click.', 'Connect.', 'Continue.'].map((w, i) => (
             <Fragment key={w}>
@@ -21,8 +22,9 @@ export default function Cta() {
         </h2>
         <p>Book a free demo. We&apos;ll show you Dhanode working on leads like yours.</p>
         <div className="ctas">
-          <DemoButton className="btn wht">Book free demo<Icon name="arrow" /></DemoButton>
-          <a className="btn ghb" href={CONTACT.phoneHref}><Icon name="phone" />{CONTACT.phone}</a>
+          <DemoButton className="btn wht lg">Book free demo<Icon name="arrow" /></DemoButton>
+          <a className="btn ghb lg" href={CONTACT.phoneHref}><Icon name="phone" />{CONTACT.phone}</a>
+        </div>
         </div>
       </div>
     </section>

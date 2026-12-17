@@ -71,6 +71,7 @@ final class ErasureMap
             'whatsapp_messages' => $delete('Chat messages.', ['before' => 'queueOutboundMediaFolders']),
             'whatsapp_conversations' => $delete('Chats.'),
             'whatsapp_contacts' => $delete('Customer WhatsApp numbers and profile names.'),
+            'whatsapp_opt_outs' => $delete('Numbers that asked this business to stop WhatsApp messages. Once the business is gone, nothing is sent to them.'),
             'whatsapp_templates' => $delete('Message templates of the business.'),
             'whatsapp_automation_rules' => $delete('Auto-reply rules of the business.'),
             'whatsapp_webhook_events' => $delete('Raw incoming WhatsApp events (full chat history). Linked to the business by the instance name inside the payload, or by phone_number_id.', ['handler' => 'whatsappWebhookEvents']),
@@ -246,6 +247,7 @@ final class ErasureMap
                 'json' => ['old_values', 'new_values'], 'paths' => ['url'],
             ]),
             'account_deletion_requests' => $keep('The deletion request itself: proof of what was asked and when it was done.'),
+            'content_takedowns' => $keep('Legal record of content blocked after a copyright notice or court order: what was blocked, when and why. The blocked file stays in private storage as proof.'),
 
             // ---- The business row comes last ------------------------------------------------
             'businesses' => $anonymize('Row stays so kept tax records still have a business to point at; every detail is blanked and it is marked deleted.', [
@@ -354,7 +356,7 @@ final class ErasureMap
         'businesses.owner_user_id', 'businesses.created_by',
         'account_limit_reviews.owner_user_id', 'account_limit_reviews.resolved_by',
         'orders.user_id', 'credit_transactions.created_by', 'subscription_changes.requested_by', 'referral_uses.referred_user_id',
-        'support_ticket_messages.sender_user_id',
+        'support_ticket_messages.sender_user_id', 'content_takedowns.blocked_by', 'content_takedowns.restored_by',
         'ad_campaigns.created_by', 'ai_generation_audits.user_id', 'ai_generations.user_id', 'ai_provider_credentials.created_by',
         'branch_user.created_by', 'branches.created_by', 'business_qa_entries.created_by', 'business_qa_entries.updated_by',
         'business_role_permission_overrides.updated_by', 'business_training_answer_audits.edited_by',

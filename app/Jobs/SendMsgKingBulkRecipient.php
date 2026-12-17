@@ -30,6 +30,13 @@ class SendMsgKingBulkRecipient implements ShouldQueue
         if (! $recipient || ! $recipient->campaign || $recipient->status === 'sent') {
             return;
         }
+        // Acceptable Use Policy: a number that asked to stop (replied STOP, or marked opted out) gets no campaign message.
+        if (app(\App\Services\WhatsApp\WhatsAppOptOuts::class)->isOptedOut((int) $recipient->campaign->business_id, $recipient->phone_number)) {
+            $recipient->update(['status' => 'skipped', 'error' => 'Not sent: this number asked to stop receiving messages.']);
+            $this->refreshCampaign($recipient->campaign_id);
+
+            return;
+        }
 
         $recipient->update(['status' => 'sending', 'attempts' => DB::raw('attempts + 1'), 'error' => null]);
         try {

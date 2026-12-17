@@ -139,7 +139,10 @@ class EvolutionMessageImporter
                 if ($allowAutoReply && ! $fromMe) {
                     rescue(fn () => MemberNotifier::customerReplied((int) $conversation->id, $text));
                 }
-                if ($allowAutoReply && ! $fromMe && in_array($type, ['text', 'image', 'document'], true)) {
+                // STOP / START replies change the person's choice. They get no AI reply (Acceptable Use Policy).
+                $optChoice = $allowAutoReply && ! $fromMe && $type === 'text'
+                    ? app(WhatsAppOptOuts::class)->handleIncoming((int) $account->business_id, $phone ?: $waId, $text) : null;
+                if ($allowAutoReply && ! $fromMe && ! $optChoice && in_array($type, ['text', 'image', 'document'], true)) {
                     DB::afterCommit(fn () => $this->conversations->autoReply($conversation->fresh()));
                 }
                 if (! $fromMe && in_array($type, ['text', 'image', 'document'], true)) {

@@ -105,7 +105,10 @@ class PublishLinkedInPost implements ShouldBeUnique, ShouldQueue
 
             return;
         }
-        @set_time_limit(180);
+        // Not in tests: there the limit would cover the rest of the whole test run, not just this post.
+        if (! app()->runningUnitTests()) {
+            @set_time_limit(180);
+        }
         $job = new static($postId);
         try {
             $delay = app()->call([$job, 'process']);

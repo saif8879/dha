@@ -1,5 +1,5 @@
 .plans-band { padding-block: clamp(64px, 8vw, 104px) 0; }
-.pb-card { display: grid; gap: 28px; align-items: center; padding: clamp(28px, 5vw, 52px); border-radius: 28px; border: 1px solid #d3e2ff; background: radial-gradient(70% 120% at 100% 0%, rgba(11, 108, 255, 0.14), transparent 60%), linear-gradient(135deg, #f3f7ff, #fff); box-shadow: var(--sh); }
+.pb-card { display: grid; gap: 28px; align-items: center; padding: clamp(28px, 5vw, 52px); border-radius: var(--r-xl); border: 1px solid #d3e2ff; background: radial-gradient(70% 120% at 100% 0%, rgba(11, 108, 255, 0.14), transparent 60%), linear-gradient(135deg, #f3f7ff, #fff); box-shadow: var(--sh); }
 .pb-copy { display: grid; gap: 14px; }
 .pb-copy h2 { font-size: clamp(28px, 3.6vw, 42px); }
 .pb-ticks { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 22px; color: #33415c; font-weight: 500; font-size: 15px; }

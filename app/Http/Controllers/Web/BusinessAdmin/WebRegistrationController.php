@@ -32,7 +32,9 @@ class WebRegistrationController extends Controller
             'email' => ['nullable', 'email', 'max:190'],
             'mobile_country_code' => ['nullable', 'regex:/^\+[1-9][0-9]{0,3}$/'],
             'mobile' => ['nullable', 'regex:/^[0-9]{10}$/'],
-        ], AuthenticationController::CONTACT_MESSAGES);
+            // Terms of Service section 2: 18 or older, and the policies accepted.
+            'accept_terms' => ['accepted'],
+        ], AuthenticationController::CONTACT_MESSAGES + ['accept_terms.accepted' => 'Please confirm that you are 18 or older and accept the Terms of Service and Privacy Policy.']);
         $request->session()->forget(['registration_user_id', 'registration_taken']);
         if (blank($data['email'] ?? null) && blank($data['mobile'] ?? null)) {
             return back()->withInput()->withErrors(['contact' => 'Enter an email address or mobile number.']);
@@ -57,7 +59,8 @@ class WebRegistrationController extends Controller
             }
         }
         $user = $existing ?: User::create(['public_id' => (string) Str::ulid(), 'name' => $data['name'], 'email' => $email, 'mobile_country_code' => $countryCode, 'mobile' => $mobile, 'timezone' => 'Asia/Kolkata', 'platform_role' => 'user', 'status' => 'pending']);
-        $user->update(['name' => $data['name'], 'email' => $email, 'mobile_country_code' => $countryCode, 'mobile' => $mobile]);
+        $user->update(['name' => $data['name'], 'email' => $email, 'mobile_country_code' => $countryCode, 'mobile' => $mobile,
+            'terms_accepted_at' => now(), 'terms_version' => (string) config('legal.version')]);
         DB::table('registration_profiles')->updateOrInsert(['user_id' => $user->id], ['onboarding_step' => 1, 'completed_steps' => json_encode([]), 'created_at' => now(), 'updated_at' => now()]);
         $request->session()->put('registration_user_id', $user->id);
         $debug = [];

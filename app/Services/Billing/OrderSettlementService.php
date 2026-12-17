@@ -98,8 +98,9 @@ final class OrderSettlementService
 
     /**
      * Puts the account on a package for one billing cycle, in one currency, with its add-ons. Paying the same
-     * package again while its cycle runs queues the next cycle, so no paid day is lost. The free trial is once
-     * per account.
+     * package again, or a smaller one (a downgrade), while a paid cycle runs queues the next cycle, so no paid day is
+     * lost. A bigger package (an upgrade) starts at once; checkout already took the unused value off its price.
+     * Paying for a package also undoes a cancellation. The free trial is once per account.
      *
      * @param array<string, int> $addOns
      */
@@ -119,8 +120,15 @@ final class OrderSettlementService
             }
             $currency = MonthlyBundle::currency($currency);
             $addOns = array_filter(array_map('intval', array_intersect_key($addOns, MonthlyBundle::addOns())), fn ($quantity) => $quantity > 0);
-            if ($current && ! $isTrial && BillingAccount::isLive($current) && (int) $current->plan_id === (int) $plan->id) {
+            $change = PlanChanges::NEW;
+            if ($current && ! $isTrial && BillingAccount::isLive($current)) {
+                $change = (int) $current->plan_id === (int) $plan->id ? PlanChanges::RENEW
+                    : (MonthlyBundle::has((string) $plan->code) ? app(PlanChanges::class)->kind($account, (string) $plan->code) : PlanChanges::NEW);
+            }
+            // A downgrade the customer paid for waits for the next billing date. A plan set by Dhanode staff applies at once.
+            if ($change === PlanChanges::RENEW || ($change === PlanChanges::DOWNGRADE && $provider === 'paid_order')) {
                 app(BillingCycles::class)->queue($current, (int) $plan->id, $currency, $addOns, $userId, (string) $order);
+                DB::table('subscriptions')->where('id', $current->id)->update(['cancelled_at' => null, 'ends_at' => null, 'updated_at' => now()]);
 
                 return DB::table('subscriptions')->where('id', $current->id)->first();
             }
@@ -130,8 +138,11 @@ final class OrderSettlementService
                 'cancelled_at' => null, 'ends_at' => null, 'auto_renew' => false, 'updated_at' => now(),
             ];
             if ($current) {
-                DB::table('subscription_changes')->insert(['subscription_id' => $current->id, 'old_plan_id' => $current->plan_id, 'new_plan_id' => $plan->id, 'change_type' => $provider, 'effective_at' => now(), 'proration_amount_minor' => 0, 'requested_by' => $userId, 'metadata' => $order ? json_encode(['order' => $order]) : null, 'created_at' => now(), 'updated_at' => now()]);
-                DB::table('subscriptions')->where('id', $current->id)->update($values + ['starts_at' => $current->starts_at ?: now()]);
+                $credit = $order ? -array_sum(array_column(array_filter($this->items((object) ['line_items' => DB::table('orders')->where('order_number', $order)->value('line_items')]), fn ($line) => ($line['type'] ?? '') === 'credit'), 'amount_minor')) : 0;
+                DB::table('subscription_changes')->insert(['subscription_id' => $current->id, 'old_plan_id' => $current->plan_id, 'new_plan_id' => $plan->id, 'change_type' => $change === PlanChanges::UPGRADE ? 'upgrade' : $provider, 'effective_at' => now(), 'proration_amount_minor' => $credit, 'requested_by' => $userId, 'metadata' => $order ? json_encode(['order' => $order]) : null, 'created_at' => now(), 'updated_at' => now()]);
+                $meta = json_decode((string) $current->metadata, true) ?: [];
+                unset($meta['add_ons_next']); // The add-ons were chosen again with this payment.
+                DB::table('subscriptions')->where('id', $current->id)->update($values + ['starts_at' => $current->starts_at ?: now(), 'metadata' => $meta ? json_encode($meta) : null]);
 
                 return DB::table('subscriptions')->where('id', $current->id)->first();
             }

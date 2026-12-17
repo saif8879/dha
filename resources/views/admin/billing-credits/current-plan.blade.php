@@ -15,6 +15,13 @@
     <div class="alert alert-warning d-flex gap-2"><i class="bi bi-hourglass-split"></i><div><b>Account review:</b> this account has {{ $B::count((int) $review->usage_value) }} {{ str_replace('_', ' ', $review->resource) }}, above the {{ $B::count((int) $review->limit_value) }} in your package. Nothing is blocked and no fee is added. Our team will contact you about the right package.</div></div>
 @endforeach
 
+@if($live && $cancelled)
+    <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2" role="status">
+        <div><i class="bi bi-calendar-x me-1" aria-hidden="true"></i><b>Package cancelled.</b> You keep {{ $account->packageName() }} until {{ \App\Support\IndiaTime::show($subscription->ends_at, '—', 'd M Y') }}. You will not be charged again.</div>
+        @if($isOwner)<form method="post" action="{{ route('admin.billing-credits.resume') }}">@csrf<button class="btn btn-navy btn-sm">Keep my package</button></form>@endif
+    </div>
+@endif
+
 @if(! $live)
     <div class="alert alert-info">This account has no active package. AI replies and images use bought credits only. <a href="{{ route('admin.billing-credits.plan-comparison') }}">Choose Launch, Grow or Scale</a>{{ $account->subscription ? '' : ', or start the free '.$B::trialDays().'-day trial' }}.</div>
 @endif
@@ -28,6 +35,7 @@
             @if($live)
                 <p class="bundle-note mb-0 mt-2">Cycle {{ \App\Support\IndiaTime::show($subscription->current_period_start, '—', 'd M Y') }} – {{ \App\Support\IndiaTime::show($subscription->current_period_end, '—', 'd M Y') }} · Billed in {{ $account->currency() }}@if($code && $code !== 'trial' && $code !== 'empire') · {{ $B::money($B::price($code, $account->currency()), $account->currency()) }} a month before taxes @endif</p>
             @endif
+            @if($live && $changes->paidCycle($account) && ! $cancelled && ! $nextPlan)<p class="bundle-note mb-0">Paid month by month: nothing is charged automatically. Renew before {{ \App\Support\IndiaTime::show($subscription->current_period_end, '—', 'd M Y') }} to keep the package.</p>@endif
             @if($nextPlan)<p class="bundle-note mb-0 text-success"><i class="bi bi-check2-circle"></i> Next cycle already paid: {{ $nextPlan }} in {{ $nextCurrency }}, starting {{ \App\Support\IndiaTime::show($subscription->current_period_end, '—', 'd M Y') }}.</p>@endif
         </div>
     </div>
@@ -93,6 +101,29 @@
     </script>
 @endif
 
+@if($isOwner && $changes->paidCycle($account) && array_sum($account->addOns()) > 0)
+    <div class="bundle-card mb-4">
+        <div class="card-header">Remove add-ons from your next billing date</div>
+        <form method="post" action="{{ route('admin.billing-credits.add-ons.remove') }}" class="p-3">
+            @csrf
+            <div class="row g-3">
+                @foreach($B::addOns() as $resource => $addOn)
+                    @php($held = $account->addOns()[$resource] ?? 0)
+                    @if($held > 0)
+                        <div class="col-md-4"><label class="form-label fw-semibold" for="keep-{{ $resource }}">{{ \Illuminate\Support\Str::plural($addOn['name']) }} to keep</label>
+                            <div class="d-flex align-items-center gap-2"><input id="keep-{{ $resource }}" class="form-control" type="number" min="0" max="{{ $held }}" name="keep[{{ $resource }}]" value="{{ $addOnsNext[$resource] ?? $held }}">
+                            <span class="bundle-note text-nowrap">of {{ $held }} now</span></div></div>
+                    @endif
+                @endforeach
+            </div>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+                <span class="bundle-note">This cycle keeps what you paid for. From {{ \App\Support\IndiaTime::show($subscription->current_period_end, '—', 'd M Y') }}, the renewal includes only the add-ons you keep.</span>
+                <button class="btn btn-outline-navy">Save add-ons</button>
+            </div>
+        </form>
+    </div>
+@endif
+
 <div class="row g-3">
     <div class="col-lg-7"><div class="bundle-card h-100">
         <div class="card-header">{{ $account->teamAccess() === 'owner_overview' ? 'Owner overview' : 'Businesses in this account' }}</div>
@@ -106,4 +137,16 @@
             <li class="col-12 bundle-note mt-2">AI replies (0.25 credit) and AI images (8 credits) use the wallet. Manual replies are free.</li></ul>
     </div></div>
 </div>
+@if($isOwner && $live && ! $cancelled && $account->planCode !== 'empire')
+    <div class="bundle-card mt-4">
+        <div class="card-header">Cancel package</div>
+        <form method="post" action="{{ route('admin.billing-credits.cancel') }}" class="p-3" onsubmit="return confirm('Cancel your package? You keep it until the paid period ends.');">
+            @csrf
+            <p class="mb-2">You keep {{ $account->packageName() }} until {{ \App\Support\IndiaTime::show($changes->lastPaidDay($account), '—', 'd M Y') }}. After that it stops, and you are not charged again. Unused days are not refunded. Bought credits stay in your wallet. <a href="{{ route('website.refunds') }}" target="_blank" rel="noopener">Refund and Cancellation Policy</a></p>
+            <label class="form-label small" for="cancel-reason">Why are you leaving? (optional)</label>
+            <textarea id="cancel-reason" name="reason" class="form-control mb-2" rows="2" maxlength="500"></textarea>
+            <button class="btn btn-outline-danger">Cancel package</button>
+        </form>
+    </div>
+@endif
 @endsection

@@ -10,9 +10,9 @@ use Illuminate\Support\Str;
 /** Helpers for the plain list pages of the business panel. */
 trait ListsSavedRecords
 {
-    private function page(string $title, string $subtitle, $rows, array $columns, array $links, ?string $note = null, ?array $rowRoute = null): View
+    private function page(string $title, string $subtitle, $rows, array $columns, array $links, ?string $note = null, ?array $rowRoute = null, ?array $rowForm = null): View
     {
-        return view('admin.live-records', ['reportTitle' => $title, 'reportSubtitle' => $subtitle, 'reportRows' => $rows, 'reportColumns' => $columns, 'reportLinks' => $links, 'reportNote' => $note, 'reportRowRoute' => $rowRoute]);
+        return view('admin.live-records', ['reportTitle' => $title, 'reportSubtitle' => $subtitle, 'reportRows' => $rows, 'reportColumns' => $columns, 'reportLinks' => $links, 'reportNote' => $note, 'reportRowRoute' => $rowRoute, 'reportRowForm' => $rowForm]);
     }
 
     /** Records of the selected branch, and those that belong to the whole business. */

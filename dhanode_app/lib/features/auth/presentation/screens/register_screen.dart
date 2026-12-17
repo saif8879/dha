@@ -19,7 +19,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _emailController = TextEditingController();
   final _mobileController = TextEditingController();
   final _referralController = TextEditingController();
-  bool _agreedToTerms = true;
+  bool _agreedToTerms = false; // The person must tick it: 18 or older, and the Terms and Privacy Policy.
   final String _selectedCountryCode = '+91';
 
   @override
@@ -281,7 +281,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   Expanded(
                     child: Text.rich(
                       TextSpan(
-                        text: 'I agree to the ',
+                        text: 'I am 18 or older and I agree to the ',
                         style: const TextStyle(
                           fontSize: 13,
                           color: Color(0xFF475569),

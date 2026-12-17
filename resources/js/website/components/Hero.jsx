@@ -51,8 +51,8 @@ export default function Hero() {
           Dhanode catches every enquiry from WhatsApp, Instagram and Meta ads, replies with human-like AI in seconds, and alerts your sales team before the buyer goes cold.
         </p>
         <div className="ctas fade" style={{ '--d': '.65s' }}>
-          <DemoButton className="btn pri">Book free demo<Icon name="arrow" /></DemoButton>
-          <a className="btn sec" href={SIGN_UP_URL}>Start free trial</a>
+          <DemoButton className="btn pri lg">Book free demo<Icon name="arrow" /></DemoButton>
+          <a className="btn sec lg" href={SIGN_UP_URL}>Start free trial</a>
         </div>
         <ul className="ticks fade" style={{ '--d': '.75s' }}>
           <li><Icon name="check" />Trained on your business before it goes live</li>

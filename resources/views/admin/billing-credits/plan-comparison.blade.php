@@ -57,14 +57,17 @@
                 <input type="hidden" name="idempotency_key" value="{{ (string) Illuminate\Support\Str::ulid() }}">
                 <details class="mb-2"><summary class="small fw-semibold">Add extra users, numbers or branches</summary>
                     @foreach($addOns as $resource => $addOn)
-                        @php($held = $isCurrent ? ($account->addOns()[$resource] ?? 0) : 0)
+                        @php($held = $isCurrent ? ($renewalAddOns[$resource] ?? 0) : 0)
                         <div class="d-flex align-items-center justify-content-between gap-2 mt-2"><label class="small" for="{{ $p['code'] }}-{{ $resource }}">{{ $addOn['name'] }} <span class="text-muted">{{ $B::money($B::addOnPrice($resource, $currency), $currency) }}</span></label>
                             <input id="{{ $p['code'] }}-{{ $resource }}" class="form-control form-control-sm" type="number" min="0" max="500" value="{{ $held }}" name="add_ons[{{ $resource }}]"></div>
                     @endforeach
                 </details>
+                @php($change = $changes->kind($account, $p['code']))
                 <button class="btn {{ ($p['featured'] ?? false) ? 'btn-navy' : 'btn-outline-navy' }} w-100">
-                    {{ $isCurrent ? 'Renew '.$p['name'] : 'Choose '.$p['name'] }}{{ $checkoutAvailable ? '' : ' (request)' }}</button>
-                @if($isCurrent)<p class="bundle-note mt-2 mb-0">Paying now queues the next cycle. It starts when this one ends, so no paid day is lost.</p>@endif
+                    {{ match($change) { 'renew' => 'Renew '.$p['name'], 'upgrade' => 'Upgrade to '.$p['name'], 'downgrade' => 'Switch to '.$p['name'], default => 'Choose '.$p['name'] } }}{{ $checkoutAvailable ? '' : ' (request)' }}</button>
+                @if($change === 'renew')<p class="bundle-note mt-2 mb-0">Paying now queues the next cycle. It starts when this one ends, so no paid day is lost.</p>
+                @elseif($change === 'upgrade')<p class="bundle-note mt-2 mb-0">Starts at once. The unused value of your current month, about {{ $B::money($changes->unusedValue($account, $currency), $currency) }}, is taken off the price.</p>
+                @elseif($change === 'downgrade')<p class="bundle-note mt-2 mb-0">Starts on your next billing date, {{ \App\Support\IndiaTime::show($account->subscription->current_period_end, '—', 'd M Y') }}. Your current package stays until then.</p>@endif
             </form>
             @endif
         @endif
