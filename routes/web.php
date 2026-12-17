@@ -44,6 +44,7 @@ use App\Http\Controllers\Web\BusinessAdmin\MetaCampaignWizardController;
 use App\Http\Controllers\Web\BusinessAdmin\MsgKingController;
 use App\Http\Controllers\Web\BusinessAdmin\ReportsController as BusinessReportsController;
 use App\Http\Controllers\Web\BusinessAdmin\RegistrationOnboardingController;
+use App\Http\Controllers\Web\BusinessAdmin\SidebarPreferenceController;
 use App\Http\Controllers\Web\BusinessAdmin\TeamAccessController;
 use App\Http\Controllers\Web\BusinessAdmin\VideoGenerationController;
 use App\Http\Controllers\Web\BusinessAdmin\WebRegistrationController;
@@ -355,6 +356,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('authentication/notification-preferences', [AuthenticationController::class, 'updateNotifications']);
         Route::get('authentication/display-preferences', [AuthenticationController::class, 'showDisplayPreferences'])->name('authentication.display-preferences');
         Route::post('authentication/display-preferences', [AuthenticationController::class, 'updateDisplayPreferences']);
+        Route::put('authentication/sidebar-preferences', [SidebarPreferenceController::class, 'update'])->middleware('throttle:120,1')->name('authentication.sidebar-preferences');
 
         // Business Setup (014 - 020)
         Route::get('business-setup/create-business', [BusinessSetupController::class, 'createBusiness'])->name('business-setup.create-business');

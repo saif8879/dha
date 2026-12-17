@@ -250,9 +250,11 @@
     <link rel="stylesheet" href="{{ asset('admin/assets/css/dhanode-crm.css') }}?v={{ filemtime(public_path('admin/assets/css/dhanode-crm.css')) }}">
     @stack('page-styles')
     <script defer src="{{ asset('admin/assets/js/dhanode-workspace.js') }}?v={{ filemtime(public_path('admin/assets/js/dhanode-workspace.js')) }}"></script>
+    <script defer src="{{ asset('admin/assets/js/dhanode-sidebar.js') }}?v={{ filemtime(public_path('admin/assets/js/dhanode-sidebar.js')) }}"></script>
 </head>
 
 @php($sidebarMode = $uiPreferences->sidebar_mode ?? 'expanded')
+@php($businessSidebar = app(\App\Services\Workspace\BusinessSidebar::class)->build($webPermissionCodes ?? [], $uiPreferences->sidebar_layout ?? null))
 @php($canTrainAi = app(\App\Services\Auth\RbacService::class)->allows($webPermissionCodes ?? [], 'ai_training.view'))
 <body class="dn-workspace dn-crm layout-{{ $uiPreferences->layout_density ?? 'comfortable' }} layout-{{ $sidebarMode }}" data-sidebar-preference="{{ $sidebarMode }}">
     <script>
@@ -268,7 +270,7 @@
             <x-workspace.brand href="/admin/dashboard/owner-dashboard" label="Dhanode dashboard" />
         </div>
         <div class="sidebar-menu">
-            @include('layouts.partials.business-menu')
+            @include('layouts.partials.business-menu', ['navMenu' => 'desktop'])
         </div>
         @if ($canTrainAi)<x-workspace.ai-promo />@endif
     </aside>
@@ -354,7 +356,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close menu"></button>
             </div>
             <div class="offcanvas-body sidebar-menu">
-                @include('layouts.partials.business-menu')
+                @include('layouts.partials.business-menu', ['navMenu' => 'mobile'])
             </div>
             @if ($canTrainAi)<x-workspace.ai-promo />@endif
         </div>
