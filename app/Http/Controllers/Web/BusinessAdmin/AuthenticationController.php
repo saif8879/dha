@@ -433,7 +433,9 @@ class AuthenticationController extends Controller
     /** Hides the "turn on two-factor" reminder for 30 days. */
     public function dismissTwoFactorReminder(Request $request): RedirectResponse
     {
-        TwoFactorReminder::dismiss($request->user());
+        if (! TwoFactorReminder::dismiss($request->user())) {
+            return back()->with('error', 'The reminder setting is temporarily unavailable. Please try again later.');
+        }
 
         return back()->with('success', 'Reminder hidden for '.TwoFactorReminder::HIDE_DAYS.' days. You can turn on two-factor any time on My Profile.');
     }

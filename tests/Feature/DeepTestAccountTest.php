@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -373,6 +374,21 @@ class DeepTestAccountTest extends TestCase
         $this->web()->get(route('admin.authentication.profile-security'))->assertOk()->assertSee('data-two-factor-reminder', false);
         // Not owners: no reminder.
         $this->web($this->user('employee'))->get(route('admin.authentication.profile-security'))->assertOk()->assertDontSee('data-two-factor-reminder', false);
+    }
+
+    public function test_owner_dashboard_and_profile_open_before_reminder_migration_is_applied(): void
+    {
+        DB::table('user_ui_preferences')->updateOrInsert(['user_id' => $this->owner->id], ['updated_at' => now()]);
+        Schema::dropColumns('user_ui_preferences', ['two_factor_reminder_dismissed_at']);
+
+        $this->web()->get(route('admin.dashboard.owner-dashboard'))->assertOk()
+            ->assertSee('CRM Dashboard')->assertDontSee('data-two-factor-reminder', false);
+        $this->web()->get(route('admin.authentication.profile-security'))->assertOk()
+            ->assertSee('My Profile')->assertDontSee('data-two-factor-reminder', false);
+
+        $this->web()->from(route('admin.authentication.profile-security'))
+            ->post(route('admin.authentication.2fa.reminder.dismiss'))
+            ->assertRedirect(route('admin.authentication.profile-security'))->assertSessionHas('error');
     }
 
     // DN-51
