@@ -228,6 +228,49 @@ class WebAuthenticationPhaseOneTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
+    public function test_super_admin_without_a_business_lands_on_the_control_center_not_a_403(): void
+    {
+        $admin = $this->user(['platform_role' => 'super_admin']);
+        $delivery = Mockery::mock(OtpDeliveryService::class);
+        $delivery->shouldReceive('send')->once();
+        $this->app->instance(OtpDeliveryService::class, $delivery);
+
+        // A business page saved as the "intended" address must not send them back to the 403.
+        $this->get('/admin/dashboard/owner-dashboard')->assertRedirect();
+        $this->post('/login', ['login' => $admin->email]);
+        DB::table('otp_requests')->where('user_id', $admin->id)->update(['otp_hash' => Hash::make('123456')]);
+        $this->post('/admin/authentication/otp-verification', ['otp' => '123456'])
+            ->assertRedirect('/admin/dashboard');
+        $this->assertAuthenticatedAs($admin);
+
+        // Already signed in: the sign-in page and business pages open the control center too.
+        $this->get('/login')->assertRedirect('/admin/dashboard');
+        $this->get('/admin/dashboard/owner-dashboard')->assertRedirect('/admin/dashboard');
+        $this->get('/admin/leads/lead-list')->assertRedirect('/admin/dashboard');
+        // Data calls and forms keep the plain 403.
+        $this->getJson('/admin/dashboard/owner-dashboard/metrics')->assertForbidden();
+        $this->post('/admin/business-setup/business-profile', [])->assertForbidden();
+    }
+
+    public function test_super_admin_who_is_a_business_member_still_opens_the_business_panel(): void
+    {
+        $admin = $this->user(['platform_role' => 'super_admin']);
+        $business = DB::table('businesses')->insertGetId([
+            'public_id' => (string) Str::ulid(), 'owner_user_id' => $admin->id, 'name' => 'Admin Own Business', 'slug' => 'admin-own-business',
+            'category_id' => DB::table('business_categories')->value('id'), 'status' => 'active',
+            'default_language_id' => DB::table('languages')->value('id'),
+            'timezone' => 'Asia/Kolkata', 'currency_code' => 'INR', 'date_format' => 'd-m-Y',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $admin->memberships()->create([
+            'business_id' => $business, 'employment_status' => 'active', 'joined_at' => now(),
+            'role_id' => DB::table('roles')->where('code', 'business_owner')->value('id'),
+        ]);
+
+        $this->actingAs($admin)->get('/login')->assertRedirect('/admin/dashboard/owner-dashboard');
+        $this->actingAs($admin)->get('/admin/dashboard/owner-dashboard')->assertOk();
+    }
+
     public function test_web_login_resend_is_blocked_for_sixty_seconds_then_sends_a_new_code(): void
     {
         $user = $this->user();

@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Services\Auth\WebTenantAccessService;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -55,6 +56,11 @@ class EnsureWebPermission
 
     public function handle(Request $request, Closure $next, ?string $permission = null): Response
     {
+        if ($this->superAdminWithoutBusiness($request)) {
+            // Nothing to show in the business panel: open the platform control center instead of the
+            // "Active business membership required." page. Forms and data calls still get the 403.
+            return redirect()->route('platform-admin.dashboard');
+        }
         $context = $this->access->context($request->user());
         View::share('webPermissionCodes', $context->permissions);
         View::share('webIsBusinessOwner', $context->is_owner);
@@ -64,6 +70,20 @@ class EnsureWebPermission
         }
 
         return $next($request);
+    }
+
+    /** A super admin opening a business page with no active membership in the active business (the same test WebTenantAccessService makes). */
+    private function superAdminWithoutBusiness(Request $request): bool
+    {
+        $user = $request->user();
+        if ($user?->platform_role !== 'super_admin' || $user->status !== 'active'
+            || ! in_array($request->method(), ['GET', 'HEAD'], true) || $request->expectsJson()) {
+            return false;
+        }
+        $businessId = (int) session('active_business_id');
+
+        return ! $businessId || ! DB::table('business_user')->where('user_id', $user->id)
+            ->where('business_id', $businessId)->where('employment_status', 'active')->exists();
     }
 
     private function permissionFromPath(Request $request): ?string
