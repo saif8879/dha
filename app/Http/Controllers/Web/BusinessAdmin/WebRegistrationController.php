@@ -87,7 +87,9 @@ class WebRegistrationController extends Controller
             }
         }
 
-        return redirect()->route('admin.registration-onboarding.verify-email-and-mobile')->with('status', $mobile ? 'Verification code sent to your mobile number.' : 'Verification code sent to your email address.')->with('debug_registration_otps', array_filter($debug));
+        return redirect()->away(route('admin.registration-onboarding.verify-email-and-mobile', absolute: false))
+            ->with('status', $mobile ? 'Verification code sent to your mobile number.' : 'Verification code sent to your email address.')
+            ->with('debug_registration_otps', array_filter($debug));
     }
 
     /**
@@ -104,7 +106,7 @@ class WebRegistrationController extends Controller
         }
         $request->session()->put('registration_taken', ['user_id' => $existing->id, 'channel' => $channel, 'destination' => $destination]);
 
-        return redirect()->route('admin.registration-onboarding.verify-email-and-mobile')
+        return redirect()->away(route('admin.registration-onboarding.verify-email-and-mobile', absolute: false))
             ->with('status', $channel === 'mobile' ? 'Verification code sent to your mobile number.' : 'Verification code sent to your email address.')
             ->with('debug_registration_otps', array_filter([$channel => $debug]));
     }
@@ -126,7 +128,7 @@ class WebRegistrationController extends Controller
     {
         $user = $this->pendingUser($request);
         if (! $user) {
-            return redirect()->route('admin.registration-onboarding.registration-start');
+            return redirect()->away(route('admin.registration-onboarding.registration-start', absolute: false));
         }
 
         $otpRequest = DB::table('otp_requests')->where('user_id', $user->id)->where('purpose', 'registration')
@@ -144,7 +146,8 @@ class WebRegistrationController extends Controller
     {
         $user = $this->pendingUser($request);
         if (! $user) {
-            return redirect()->route('admin.registration-onboarding.registration-start')->withErrors(['contact' => 'Registration session expired.']);
+            return redirect()->away(route('admin.registration-onboarding.registration-start', absolute: false))
+                ->withErrors(['contact' => 'Registration session expired.']);
         }
 
         $data = $request->validate(['channel' => ['required', 'in:email,mobile']]);
@@ -166,7 +169,8 @@ class WebRegistrationController extends Controller
     {
         $user = $this->pendingUser($request);
         if (! $user) {
-            return redirect()->route('admin.registration-onboarding.registration-start')->withErrors(['contact' => 'Registration session expired.']);
+            return redirect()->away(route('admin.registration-onboarding.registration-start', absolute: false))
+                ->withErrors(['contact' => 'Registration session expired.']);
         }
         $data = $request->validate(['channel' => ['required', 'in:email,mobile'], 'otp' => ['required', 'digits:6']]);
         if (($data['channel'] === 'email' && ! $user->email) || ($data['channel'] === 'mobile' && ! $user->mobile)) {
@@ -178,12 +182,13 @@ class WebRegistrationController extends Controller
             return back()->withErrors(['otp' => 'Invalid or expired OTP code.']);
         }
         if ($request->session()->pull('registration_taken')) {
-            return redirect()->route('login')->with('status', 'You already have a Dhanode account with these details. Please sign in.');
+            return redirect()->away(route('login', absolute: false))
+                ->with('status', 'You already have a Dhanode account with these details. Please sign in.');
         }
         $user->forceFill([$data['channel'].'_verified_at' => now()])->save();
         DB::table('registration_profiles')->where('user_id', $user->id)->update(['onboarding_step' => 3, 'completed_steps' => json_encode(['contact_verification']), 'updated_at' => now()]);
 
-        return redirect()->route('admin.registration-onboarding.organization-setup');
+        return redirect()->away(route('admin.registration-onboarding.organization-setup', absolute: false));
     }
 
     private function staticOtp(): ?string

@@ -131,15 +131,17 @@ Route::prefix('website')->name('website.')->group(function (): void {
     Route::post('demo/request', [PublicWebsiteController::class, 'requestDemo'])->middleware('throttle:10,10,website-demo-request')->name('demo.request');
 });
 
-Route::get('/login', [AuthenticationController::class, 'showLoginForm'])->name('login');
+// These forms contain session-bound CSRF tokens and can also show private form data.
+Route::get('/login', [AuthenticationController::class, 'showLoginForm'])
+    ->middleware('cache.headers:private;no_store')->name('login');
 Route::post('/login', [AuthenticationController::class, 'login'])
     ->middleware('throttle:30,1,web-login')->name('admin.authentication.login-email-or-mobile');
 
 // Redirect bookmarks, but accept OTP requests from forms opened before the change.
 foreach (['/authentication/login-email-or-mobile', '/admin/authentication/login-email-or-mobile'] as $oldLogin) {
-    Route::get($oldLogin, fn (Request $request) => redirect()->route('login', $request->query(), 301));
+    Route::get($oldLogin, fn (Request $request) => redirect()->away(route('login', $request->query(), false), 301));
+    Route::post($oldLogin, [AuthenticationController::class, 'login'])->middleware('throttle:30,1,web-login');
 }
-Route::post('/authentication/login-email-or-mobile', [AuthenticationController::class, 'login'])->middleware('throttle:30,1,web-login');
 
 Route::view('/privacy-policy', 'website.privacy-policy')->name('website.privacy');
 Route::view('/terms', 'website.terms')->name('website.terms');
@@ -316,18 +318,22 @@ Route::view('/employee-invitations-accepted', 'employee-invitations.success')->n
 Route::prefix('admin')->name('admin.')->group(function () {
 
     // Authentication (001 - 003)
-    Route::get('authentication/otp-verification', [AuthenticationController::class, 'showOtpForm'])->name('authentication.otp-verification');
+    Route::get('authentication/otp-verification', [AuthenticationController::class, 'showOtpForm'])
+        ->middleware('cache.headers:private;no_store')->name('authentication.otp-verification');
     Route::post('authentication/otp-verification', [AuthenticationController::class, 'verifyOtp'])->middleware('throttle:30,1,web-login');
     Route::post('authentication/otp-verification/resend', [AuthenticationController::class, 'resendOtp'])->middleware('throttle:10,1,web-otp-resend')->name('authentication.otp-verification.resend');
 
-    Route::get('authentication/forgot-recover-access', [AuthenticationController::class, 'showForgotForm'])->name('authentication.forgot-recover-access');
+    Route::get('authentication/forgot-recover-access', [AuthenticationController::class, 'showForgotForm'])
+        ->middleware('cache.headers:private;no_store')->name('authentication.forgot-recover-access');
     Route::post('authentication/forgot-recover-access', [AuthenticationController::class, 'sendRecoveryOtp'])->middleware('throttle:30,1,web-login');
 
     // Registration & Onboarding (007 - 013)
-    Route::get('registration-onboarding/registration-start', [WebRegistrationController::class, 'show'])->name('registration-onboarding.registration-start');
+    Route::get('registration-onboarding/registration-start', [WebRegistrationController::class, 'show'])
+        ->middleware('cache.headers:private;no_store')->name('registration-onboarding.registration-start');
     Route::post('registration-onboarding/registration-start', [WebRegistrationController::class, 'store'])->middleware('throttle:30,1,web-register');
 
-    Route::get('registration-onboarding/verify-email-and-mobile', [WebRegistrationController::class, 'verifyForm'])->name('registration-onboarding.verify-email-and-mobile');
+    Route::get('registration-onboarding/verify-email-and-mobile', [WebRegistrationController::class, 'verifyForm'])
+        ->middleware('cache.headers:private;no_store')->name('registration-onboarding.verify-email-and-mobile');
     Route::post('registration-onboarding/verify-email-and-mobile', [WebRegistrationController::class, 'verify'])->middleware('throttle:30,1,web-register');
     Route::post('registration-onboarding/verify-email-and-mobile/resend', [WebRegistrationController::class, 'resendOtp'])->middleware('throttle:10,1,web-otp-resend')->name('registration-onboarding.verify-email-and-mobile.resend');
 

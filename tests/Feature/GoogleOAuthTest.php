@@ -74,6 +74,20 @@ class GoogleOAuthTest extends TestCase
             && $r['code'] === 'test-code' && strlen($r['code_verifier']) === 64);
     }
 
+    public function test_google_sign_in_moves_to_the_callback_host_before_creating_state(): void
+    {
+        $this->google('login');
+        $callback = 'https://example.test/auth/google/callback';
+        config(['google.login.redirect_uri' => $callback]);
+
+        $this->get('https://www.example.test/auth/google/login')->assertRedirect('https://example.test/auth/google/login')
+            ->assertSessionMissing('google_oauth.login');
+        $url = $this->authorize('https://example.test/auth/google/login', 'login', '/auth/google/callback');
+        $this->get('https://example.test'.$url)->assertRedirect('/admin/dashboard/owner-dashboard');
+        $this->assertAuthenticatedAs($this->owner);
+        Http::assertSent(fn (Request $r) => $r->url() === 'https://oauth2.googleapis.com/token' && $r['redirect_uri'] === $callback);
+    }
+
     public function test_wrong_state_expiry_cancellation_and_replay_do_not_exchange_a_code(): void
     {
         $this->google('login');
