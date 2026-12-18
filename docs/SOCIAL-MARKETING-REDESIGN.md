@@ -126,8 +126,12 @@ routes and the IST release behaviour are unchanged. A note appears once the 30-r
 - The Analytics, AI Automation and Lead Ads tabs of the social workspace keep their layout; they pick up the new
   tokens.
 
-## 5. Merge note
+## 5. Facebook Pages
 
-The main checkout has uncommitted Facebook Pages publishing work (not on `origin/main`) that also edits
-`public/admin/assets/js/social-workspace.js`, `resources/views/admin/social.blade.php` and the social services.
-Whichever branch merges second will need to resolve conflicts in `social-workspace.js`.
+Facebook Page publishing (commit 572f38b) was added on top of this redesign. The workspace keeps the redesigned layout and adds Facebook Pages where they belong:
+
+- **Accounts:** a "Facebook Pages" section. A Page shows its name instead of an @username, has no follower count,
+  and its access has no end date.
+- **Create Post:** Text, Photo, Multi-photo (Carousel) and Video formats; captions up to 5,000 characters; the link card shows for Threads and Facebook text posts.
+- **Analytics and the setup alert:** Facebook is left out, because Dhanode reads no Facebook Page insights.
+- **Marketing overview:** Facebook Pages is listed as a channel and links to Schedule Posts → Connected Accounts.
