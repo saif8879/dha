@@ -39,7 +39,6 @@ const P = {
   chevl: <path d="M15 6l-6 6 6 6" />,
   chevr: <path d="M9 6l6 6-6 6" />,
   chevd: <path d="m6 9 6 6 6-6" />,
-  'arrow-up-right': <path d="M7 17 17 7M7 7h10v10" />,
   up: <path d="M12 19V5M6 11l6-6 6 6" />,
   plus: <path d="M12 5v14M5 12h14" />,
   replay: <path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" />,
