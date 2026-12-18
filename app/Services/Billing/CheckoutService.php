@@ -33,11 +33,6 @@ final class CheckoutService
         return $this->provider() !== null;
     }
 
-    public function qrAvailable(string $currency): bool
-    {
-        return $currency === 'INR' && config('services.razorpay.direct_qr', true) && $this->provider() === 'razorpay';
-    }
-
     /** @param array<string, mixed> $order @param array<string, mixed> $meta @return array{0: object, 1: object} */
     public function open(int $businessId, int $userId, string $key, array $order, array $meta): array
     {
@@ -104,11 +99,7 @@ final class CheckoutService
     {
         abort_unless($order->status === 'pending' && $payment->status === 'initiated', 409, 'This checkout is closed.');
         if ($payment->provider === 'razorpay') {
-            return $this->razorpayCheckout($payment, 'checkout_url', function ($current) use ($purpose) {
-                $link = $this->razorpay->createLink($current, $purpose);
-
-                return [$link['id'], $link['short_url']];
-            });
+            return $this->razorpayUrl($payment, $purpose);
         }
         abort_unless($payment->provider === 'instamojo', 409, 'Unsupported checkout provider.');
         $meta = json_decode((string) $payment->provider_payload, true) ?: [];
@@ -121,39 +112,25 @@ final class CheckoutService
         return $meta['checkout_url'];
     }
 
-    public function qr(object $order, object $payment, string $purpose): array
+    private function razorpayUrl(object $payment, string $purpose): string
     {
-        abort_unless($payment->provider === 'razorpay' && $this->qrAvailable($payment->currency), 422, 'UPI QR is unavailable for this payment.');
-        abort_unless($order->status === 'pending', 409, 'This checkout is closed.');
-
-        $qr = $this->razorpayCheckout($payment, 'upi_qr', function ($current) use ($purpose) {
-            $qr = $this->razorpay->createQr($current, $purpose);
-
-            return [$qr['id'], $qr];
-        });
-        abort_if($qr['expires_at'] <= now()->timestamp, 409, 'This QR code has expired. Start a new checkout.');
-
-        return $qr;
-    }
-
-    private function razorpayCheckout(object $payment, string $field, callable $create): mixed
-    {
-        return Cache::lock('razorpay:link:'.$payment->public_id, 30)->block(5, function () use ($payment, $field, $create) {
+        return Cache::lock('razorpay:link:'.$payment->public_id, 30)->block(5, function () use ($payment, $purpose) {
             $current = DB::table('payments')->find($payment->id);
             abort_unless($current?->status === 'initiated', 409, 'This checkout is closed.');
             $meta = json_decode($current->provider_payload, true);
-            if (isset($meta[$field])) {
-                return $meta[$field];
+            if (isset($meta['checkout_url'])) {
+                return $meta['checkout_url'];
             }
             abort_if($current->provider_order_id, 409, 'This order already has another payment method. Check your orders before retrying.');
 
-            [$id, $meta[$field]] = $create($current);
+            $link = $this->razorpay->createLink($current, $purpose);
+            $meta['checkout_url'] = $link['short_url'];
             $updated = DB::table('payments')->where('id', $current->id)->where('status', 'initiated')
-                ->whereNull('provider_order_id')->update(['provider_order_id' => $id,
+                ->whereNull('provider_order_id')->update(['provider_order_id' => $link['id'],
                     'provider_payload' => json_encode($meta), 'updated_at' => now()]);
             abort_unless($updated, 409, 'This checkout is closed.');
 
-            return $meta[$field];
+            return $meta['checkout_url'];
         });
     }
 }

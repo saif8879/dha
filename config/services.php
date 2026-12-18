@@ -64,7 +64,6 @@ return [
         'key_secret' => env('RAZORPAY_KEY_SECRET'),
         'webhook_secret' => env('RAZORPAY_WEBHOOK_SECRET'),
         'base_url' => env('RAZORPAY_BASE_URL', 'https://api.razorpay.com'),
-        'direct_qr' => (bool) env('RAZORPAY_DIRECT_QR', true),
     ],
     'instamojo' => [
         'enabled' => (bool) ((env('INSTAMOJO_CLIENT_ID') && env('INSTAMOJO_CLIENT_SECRET')) || (env('INSTAMOJO_API_KEY') && env('INSTAMOJO_AUTH_TOKEN'))),

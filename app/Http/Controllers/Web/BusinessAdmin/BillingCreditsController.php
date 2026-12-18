@@ -156,40 +156,28 @@ class BillingCreditsController
 
         $selection = ['plan_id' => $plan->id, 'add_ons' => $addOns];
         $checkoutAvailable = $checkout->available();
-        $qrAvailable = $checkout->qrAvailable($currency);
 
-        return view('admin.billing-credits.package-checkout', compact('selection', 'summary', 'coupon', 'couponError', 'checkoutAvailable', 'qrAvailable'));
+        return view('admin.billing-credits.package-checkout', compact('selection', 'summary', 'coupon', 'couponError', 'checkoutAvailable'));
     }
 
-    public function requestPlanChange(Request $r, CheckoutService $checkout, OrderSettlementService $settlement, BundleCheckout $bundle): Response
+    public function requestPlanChange(Request $r, CheckoutService $checkout, OrderSettlementService $settlement, BundleCheckout $bundle): RedirectResponse
     {
         $d = $r->validate($this->packageRules() + ['idempotency_key' => ['required', 'string', 'max:100'],
-            'quote' => ['nullable', 'string', 'max:2048'], 'payment_method' => ['nullable', Rule::in(['upi_qr'])]]);
+            'quote' => ['nullable', 'string', 'max:2048'], 'payment_method' => ['missing']]);
         $bid = $this->businessId();
         $p = DB::table('plans')->where('id', $d['plan_id'])->where('is_active', true)->firstOrFail();
-        $currency = $this->visitor->for($r);
-        $useQr = ($d['payment_method'] ?? null) === 'upi_qr';
-        abort_if($useQr && ($p->code === 'trial' || ! $checkout->qrAvailable($currency)), 422, 'UPI QR is unavailable for this payment.');
         if ($p->code === 'trial') {
             $settlement->activatePlan($bid, $p, (int) $r->user()->id, 'direct');
 
             return redirect()->route('admin.billing-credits.current-plan')->with('success', 'Your '.MonthlyBundle::trialDays().'-day free trial has started with '.MonthlyBundle::credits(MonthlyBundle::trialUnits()).' credits.');
         }
-        $built = $bundle->packageOrder($bid, (string) $p->code, $currency, (array) ($d['add_ons'] ?? []), $d['idempotency_key'], $d['coupon_code'] ?? null,
-            $useQr ? ($d['quote'] ?? '') : ($d['quote'] ?? null));
-
-        if ($useQr) {
-            [$order, $payment] = $checkout->open($bid, (int) $r->user()->id, $d['idempotency_key'], $built['order'], $built['meta']);
-            $qr = $checkout->qr($order, $payment, $built['purpose']);
-            $url = route('admin.billing-credits.upi-qr', ['order' => $order->public_id], false);
-
-            return response()->json(['image_url' => $url.'?image=1', 'status_url' => $url, 'expires_at' => $qr['expires_at']])
-                ->header('Cache-Control', 'private, no-store');
-        }
+        $built = $bundle->packageOrder($bid, (string) $p->code, $this->visitor->for($r), (array) ($d['add_ons'] ?? []),
+            $d['idempotency_key'], $d['coupon_code'] ?? null, $d['quote'] ?? null);
 
         return $this->checkout($r, $checkout, $bid, $d['idempotency_key'], $built, 'Your package changes after the payment is confirmed.');
     }
 
+    /** Serves previously issued QR codes for checkout pages that are still open. */
     public function upiQr(Request $r, string $order, RazorpayGateway $razorpay): Response
     {
         $row = DB::table('orders')->where('business_id', $this->businessId())->where('user_id', $r->user()->id)

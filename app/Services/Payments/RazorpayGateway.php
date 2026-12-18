@@ -98,32 +98,6 @@ final class RazorpayGateway
         return ['id' => $link['id'], 'short_url' => $link['short_url']];
     }
 
-    public function createQr(object $payment, string $purpose): array
-    {
-        abort_unless($this->configured() && $payment->currency === 'INR', 422, 'UPI QR requires an INR payment.');
-        $expires = now()->addMinutes(15)->timestamp;
-        $qr = $this->post(self::QR_CODES, [
-            'type' => 'upi_qr', 'usage' => 'single_use', 'fixed_amount' => true,
-            'payment_amount' => (int) $payment->amount_minor, 'close_by' => $expires,
-            'name' => 'Dhanode', 'description' => Str::limit($purpose, 180, ''),
-            'notes' => ['payment_reference' => $payment->public_id],
-        ]);
-        $imageUrl = $qr['image_url'] ?? null;
-        if (is_string($imageUrl) && str_starts_with($imageUrl, 'http://rzp.io/')) {
-            $imageUrl = 'https://'.substr($imageUrl, strlen('http://'));
-        }
-        $closeBy = $qr['close_by'] ?? null;
-        abort_unless(is_string($qr['id'] ?? null) && preg_match('/^qr_[a-zA-Z0-9]+$/D', $qr['id'])
-            && ($qr['status'] ?? null) === 'active' && ($qr['type'] ?? null) === 'upi_qr'
-            && ($qr['usage'] ?? null) === 'single_use' && ($qr['fixed_amount'] ?? null) === true
-            && ($qr['payment_amount'] ?? null) === (int) $payment->amount_minor
-            && is_int($closeBy) && $closeBy > now()->timestamp && $closeBy <= now()->addHours(2)->timestamp
-            && is_string($imageUrl) && $this->validImageUrl($imageUrl),
-            502, 'Invalid Razorpay QR response.');
-
-        return ['id' => $qr['id'], 'image_url' => $imageUrl, 'expires_at' => $closeBy];
-    }
-
     public function qrImage(string $url): array
     {
         abort_unless($this->validImageUrl($url), 502, 'Invalid Razorpay QR image address.');

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\Billing\BundleCheckout;
 use App\Services\Billing\CheckoutService;
 use App\Services\Billing\ExchangeRate;
 use Database\Seeders\DatabaseSeeder;
@@ -143,35 +144,48 @@ class RazorpayCheckoutTest extends TestCase
         $this->assertDatabaseHas('orders', ['order_number' => 'CR-WEB-1', 'status' => 'expired']);
     }
 
-    public function test_indian_package_checkout_displays_and_downloads_an_in_place_qr_and_settles_once(): void
+    public function test_indian_package_checkout_only_offers_hosted_payment(): void
     {
-        $image = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxYQAAAAASUVORK5CYII=');
-        $qrEndpoint = 'https://api.razorpay.com/v1/payments/qr_codes';
-        Http::fake([
-            $qrEndpoint => fn ($request) => Http::response([
-                'id' => 'qr_123', 'status' => 'active', 'type' => 'upi_qr', 'usage' => 'single_use', 'fixed_amount' => true,
-                'image_url' => self::LINK, 'payment_amount' => $request['payment_amount'], 'close_by' => $request['close_by'],
-            ]),
-            self::LINK => Http::response($image, 200, ['Content-Type' => 'image/png']),
-        ]);
+        $this->fakeGateway();
         DB::table('subscriptions')->where('business_id', $this->business->id)->delete();
         $planId = DB::table('plans')->where('code', 'launch')->value('id');
         $this->webInCountry('IN')->get('/pricing')->assertInertia(fn ($page) => $page->where('bundle.currency', 'INR'));
         $review = $this->get(route('admin.billing-credits.package-checkout', ['plan_id' => $planId, 'currency' => 'USD']))
-            ->assertOk()->assertSee('Show UPI QR code')->assertSee('₹999')->viewData('summary');
+            ->assertOk()->assertSee('Continue to payment')->assertSee('₹999')
+            ->assertDontSee('Show UPI QR code')->assertDontSee('upi-qr-status', false)->viewData('summary');
         $this->assertSame(117882, $review['total_minor']);
-        $input = ['plan_id' => $planId, 'quote' => $review['quote'], 'idempotency_key' => 'qr-checkout'];
+        $input = ['plan_id' => $planId, 'quote' => $review['quote'], 'idempotency_key' => 'hosted-checkout'];
         $change = route('admin.billing-credits.subscription-change');
-        $qr = $this->postJson($change, $input + ['payment_method' => 'upi_qr'])->assertOk()->json();
-        $this->postJson($change, $input + ['payment_method' => 'upi_qr'])->assertOk()->assertExactJson($qr);
+
+        $this->postJson($change, $input + ['payment_method' => 'upi_qr'])
+            ->assertUnprocessable()->assertJsonValidationErrors('payment_method');
+        Http::assertNothingSent();
+        $this->post($change, $input)->assertRedirect(self::LINK);
+        $this->post($change, $input)->assertRedirect(self::LINK);
         Http::assertSentCount(1);
-        Http::assertSent(fn ($request) => $request->url() === $qrEndpoint && $request['payment_amount'] === 117882
-            && $request['fixed_amount'] === true && $request['usage'] === 'single_use' && $request['type'] === 'upi_qr');
-        $this->getJson($qr['status_url'])->assertOk()->assertJsonPath('status', 'pending');
-        $this->get($qr['image_url'])->assertOk()->assertHeader('Content-Type', 'image/png')
+        Http::assertSent(fn ($request) => $request->url() === self::URL && $request['amount'] === 117882 && $request['currency'] === 'INR');
+    }
+
+    public function test_a_previously_issued_qr_remains_readable_and_settles_once(): void
+    {
+        $image = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxYQAAAAASUVORK5CYII=');
+        Http::fake([self::LINK => Http::response($image, 200, ['Content-Type' => 'image/png'])]);
+        DB::table('subscriptions')->where('business_id', $this->business->id)->delete();
+        $planId = DB::table('plans')->where('code', 'launch')->value('id');
+        $key = 'previous-qr-checkout';
+        $built = app(BundleCheckout::class)->packageOrder((int) $this->business->id, 'launch', 'INR', [], $key);
+        [$order, $payment] = app(CheckoutService::class)->open((int) $this->business->id, $this->owner->id, $key, $built['order'], $built['meta']);
+        $meta = json_decode($payment->provider_payload, true, flags: JSON_THROW_ON_ERROR);
+        $meta['upi_qr'] = ['id' => 'qr_123', 'image_url' => self::LINK, 'expires_at' => now()->addMinutes(10)->timestamp];
+        DB::table('payments')->where('id', $payment->id)->update(['provider_order_id' => 'qr_123', 'provider_payload' => json_encode($meta)]);
+
+        $statusUrl = route('admin.billing-credits.upi-qr', ['order' => $order->public_id]);
+        $this->webInCountry('IN')->getJson($statusUrl)->assertOk()->assertJsonPath('status', 'pending');
+        $this->get($statusUrl.'?image=1')->assertOk()->assertHeader('Content-Type', 'image/png')
             ->assertHeader('Content-Disposition', 'inline; filename="dhanode-upi-qr.png"')->assertContent($image);
-        $this->post($change, $input)->assertRedirect(route('admin.billing-credits.orders'));
-        Http::assertSentCount(2);
+        $this->post(route('admin.billing-credits.subscription-change'), ['plan_id' => $planId, 'idempotency_key' => $key])
+            ->assertRedirect(route('admin.billing-credits.orders'));
+        Http::assertSentCount(1);
         $this->assertDatabaseMissing('subscriptions', ['business_id' => $this->business->id]);
 
         $event = ['event' => 'qr_code.credited', 'payload' => [
@@ -185,8 +199,8 @@ class RazorpayCheckoutTest extends TestCase
         $this->sendEvent($wrongAmount)->assertUnprocessable();
         $this->sendEvent($event)->assertOk();
         $this->sendEvent($event)->assertOk();
-        $this->getJson($qr['status_url'])->assertOk()->assertJsonPath('status', 'paid');
-        $this->get($qr['image_url'])->assertGone();
+        $this->getJson($statusUrl)->assertOk()->assertJsonPath('status', 'paid');
+        $this->get($statusUrl.'?image=1')->assertGone();
         $this->assertDatabaseHas('subscriptions', ['business_id' => $this->business->id, 'plan_id' => $planId, 'currency' => 'INR']);
         $this->assertSame(1, DB::table('invoices')->where('currency', 'INR')->where('total_minor', 117882)->count());
     }
