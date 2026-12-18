@@ -63,7 +63,11 @@
             <p class="msg">@yield('message')</p>
             @hasSection('hint')<p class="hint">@yield('hint')</p>@endif
             <div class="acts">
-                <a class="btn pri" href="{{ $homeUrl }}">{{ $homeLabel }}</a>
+                @hasSection('primary-action')
+                    @yield('primary-action')
+                @else
+                    <a class="btn pri" href="{{ $homeUrl }}">{{ $homeLabel }}</a>
+                @endif
                 <a class="btn sec" href="{{ $helpUrl }}">{{ $helpLabel }}</a>
             </div>
         </div>

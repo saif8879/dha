@@ -52,7 +52,7 @@
         </form>
 
         <div class="text-center pt-2 border-top small">
-            <a href="{{ route('login') }}" class="text-decoration-none fw-semibold text-muted"><i class="bi bi-arrow-left me-1"></i> Back to Login</a>
+            <a href="{{ route('login', absolute: false) }}" class="text-decoration-none fw-semibold text-muted"><i class="bi bi-arrow-left me-1"></i> Back to Login</a>
         </div>
     </div>
 </body>

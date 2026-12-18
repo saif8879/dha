@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\Auth\OtpDeliveryService;
 use App\Services\Auth\WebAuthenticationService;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -44,6 +45,61 @@ class WebAuthenticationPhaseOneTest extends TestCase
             ->assertRedirect('/admin/registration-onboarding/organization-setup');
         $this->assertNotNull($user->fresh()->email_verified_at);
         $this->assertNull($user->fresh()->mobile_verified_at);
+    }
+
+    public function test_signup_posts_to_the_browser_origin_and_rejects_a_stale_form(): void
+    {
+        $this->app->instance(PreventRequestForgery::class, new class($this->app, $this->app['encrypter']) extends PreventRequestForgery
+        {
+            protected function runningUnitTests(): bool
+            {
+                return false;
+            }
+        });
+        $delivery = Mockery::mock(OtpDeliveryService::class);
+        $delivery->shouldReceive('send')->once()->with('email', 'signup@example.test', Mockery::pattern('/^\d{6}$/'), 'registration');
+        $this->app->instance(OtpDeliveryService::class, $delivery);
+
+        $start = '/admin/registration-onboarding/registration-start';
+        $verify = '/admin/registration-onboarding/verify-email-and-mobile';
+        // The origin server sees HTTP even if the browser is using HTTPS through a proxy.
+        $origin = 'http://www.example.test';
+        $form = $this->get($origin.$start)->assertOk()->assertSee('action="'.$start.'"', false);
+        $this->assertTrue($form->headers->hasCacheControlDirective('no-store'));
+        $cookie = $form->getCookie(config('session.cookie'), false);
+        $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+        $details = ['name' => 'Signup User', 'email' => 'signup@example.test', 'accept_terms' => '1'];
+
+        $this->post($origin.$start, $details + ['_token' => 'stale-token'])->assertStatus(419)
+            ->assertSee('href="'.$start.'">Open signup form', false);
+        $this->assertDatabaseMissing('users', ['email' => $details['email']]);
+
+        $fresh = $this->get($origin.$start)->assertOk();
+        $cookie = $fresh->getCookie(config('session.cookie'), false);
+        $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+        $token = $this->app['session.store']->token();
+        $this->post($origin.$start, $details + ['_token' => $token])->assertRedirect()
+            ->assertHeader('Location', $verify);
+
+        $verification = $this->get($origin.$verify)->assertOk()
+            ->assertSee('action="'.$verify.'"', false)->assertSee('action="'.$verify.'/resend"', false);
+        $this->assertTrue($verification->headers->hasCacheControlDirective('no-store'));
+    }
+
+    public function test_login_and_legacy_submissions_use_the_same_origin_otp_flow(): void
+    {
+        $form = $this->get('/login')->assertOk()->assertSee('action="/login"', false);
+        $this->assertTrue($form->headers->hasCacheControlDirective('no-store'));
+        $verify = '/admin/authentication/otp-verification';
+
+        foreach (['/login', '/authentication/login-email-or-mobile', '/admin/authentication/login-email-or-mobile'] as $path) {
+            $this->post($path, ['login' => Str::random(12).'@example.test'])
+                ->assertRedirect()->assertHeader('Location', $verify);
+        }
+
+        $verification = $this->get($verify)->assertOk()
+            ->assertSee('action="'.$verify.'"', false)->assertSee('action="'.$verify.'/resend"', false);
+        $this->assertTrue($verification->headers->hasCacheControlDirective('no-store'));
     }
 
     public function test_registration_can_continue_after_verifying_only_mobile(): void

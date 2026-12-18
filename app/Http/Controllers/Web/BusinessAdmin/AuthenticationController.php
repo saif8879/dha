@@ -71,7 +71,7 @@ class AuthenticationController extends Controller
             $request->session()->forget(['login_user_id', 'login_channel', 'login_otp_request_id']);
             $request->session()->put('login_unknown', ['login' => $login, 'at' => now()->getTimestamp()]);
 
-            return redirect()->route('admin.authentication.otp-verification')->with('status', self::OTP_SENT);
+            return redirect()->away(route('admin.authentication.otp-verification', absolute: false))->with('status', self::OTP_SENT);
         }
         $request->session()->forget('login_unknown');
         $channel = filter_var($login, FILTER_VALIDATE_EMAIL) ? 'email' : 'mobile';
@@ -87,7 +87,7 @@ class AuthenticationController extends Controller
             'login_otp_request_id' => $result['id'],
         ]);
 
-        return redirect()->route('admin.authentication.otp-verification')->with('status', self::OTP_SENT)
+        return redirect()->away(route('admin.authentication.otp-verification', absolute: false))->with('status', self::OTP_SENT)
             ->with('debug_otp', $result['debug_otp']);
     }
 
@@ -103,7 +103,7 @@ class AuthenticationController extends Controller
             ]);
         }
         if (! $request->session()->has(['login_user_id', 'login_channel', 'login_otp_request_id'])) {
-            return redirect()->route('login');
+            return redirect()->away(route('login', absolute: false));
         }
 
         $userId = (int) $request->session()->get('login_user_id');
@@ -138,7 +138,7 @@ class AuthenticationController extends Controller
         $user = User::find($request->session()->get('login_user_id'));
         $channel = (string) $request->session()->get('login_channel');
         if (! $user || $user->status !== 'active' || ! in_array($channel, ['email', 'mobile'], true)) {
-            return redirect()->route('login')->withErrors(['login' => 'Login session expired.']);
+            return redirect()->away(route('login', absolute: false))->withErrors(['login' => 'Login session expired.']);
         }
 
         $destination = $channel === 'email' ? $user->email : $user->mobile;
@@ -210,7 +210,7 @@ class AuthenticationController extends Controller
         ! in_array($channel, ['email', 'mobile'], true)
     ) {
         return redirect()
-            ->route('login')
+            ->away(route('login', absolute: false))
             ->withErrors([
                 'login' => 'Login session expired.'
             ]);

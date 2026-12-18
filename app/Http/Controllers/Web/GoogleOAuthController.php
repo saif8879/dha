@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Illuminate\Support\Uri;
 use RuntimeException;
 
 final class GoogleOAuthController extends Controller
@@ -32,6 +33,15 @@ final class GoogleOAuthController extends Controller
     {
         if (! GoogleOAuth::configured($flow)) {
             return $this->failure($flow, 'Google connection is not configured yet.');
+        }
+        if ($flow === self::SIGN_IN) {
+            $callback = Uri::of(config('google.login.redirect_uri'));
+            // Start on the callback hostname so its host-only cookie can carry the OAuth state back.
+            if ($request->getHost() !== $callback->host()) {
+                $start = $callback->withPath(route('google.redirect', absolute: false))->replaceQuery([])->withoutFragment();
+
+                return redirect()->away((string) $start);
+            }
         }
         if (in_array($flow, ['visitor', 'booking'], true) && ($request->session()->get('demo_calendar.until', 0) <= now()->timestamp
             || $request->query('request') !== $request->session()->get('demo_calendar.id'))) {

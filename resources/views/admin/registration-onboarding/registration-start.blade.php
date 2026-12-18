@@ -8,7 +8,7 @@
     <p>Get started with your email or mobile number.</p>
 </header>
 @if($errors->any())<div class="alert alert-danger" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ $errors->first() }}</div>@endif
-<form method="POST" action="{{ route('admin.registration-onboarding.registration-start') }}" data-otp-form>
+<form method="POST" action="{{ route('admin.registration-onboarding.registration-start', absolute: false) }}" data-otp-form>
     @csrf
     <div class="entry-field">
         <label for="name">Full name</label>
@@ -33,8 +33,8 @@
 </form>
 @include('admin.authentication._google-sign-in')
 <footer class="entry-footer">
-    <p>Already have an account? <a class="entry-link" href="{{ route('login') }}">Sign in</a></p>
-    <a href="{{ route('admin.authentication.forgot-recover-access') }}" class="entry-link entry-help">Need help?</a>
+    <p>Already have an account? <a class="entry-link" href="{{ route('login', absolute: false) }}">Sign in</a></p>
+    <a href="{{ route('admin.authentication.forgot-recover-access', absolute: false) }}" class="entry-link entry-help">Need help?</a>
 </footer>
 @endsection
 @push('scripts')

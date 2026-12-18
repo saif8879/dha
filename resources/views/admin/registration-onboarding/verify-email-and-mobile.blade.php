@@ -11,14 +11,14 @@
 <p class="auth-subtitle">{{ $user->mobile ? 'Enter the six-digit SMS code sent to your mobile number.' : 'Enter the six-digit code sent to your email address.' }}</p>
 @if(session('status'))<div id="otp-status" class="alert alert-success"><i class="bi bi-check-circle me-2"></i>{{ session('status') }}@if(session('debug_registration_otps'))<div class="mt-1"><strong>Test: {{ json_encode(session('debug_registration_otps')) }}</strong></div>@endif</div>@endif
 @if($errors->any())<div class="alert alert-danger"><i class="bi bi-exclamation-circle me-2"></i>{{ $errors->first() }}</div>@endif
-<form method="POST" action="{{ route('admin.registration-onboarding.verify-email-and-mobile') }}">
+<form method="POST" action="{{ route('admin.registration-onboarding.verify-email-and-mobile', absolute: false) }}">
     @csrf
     <div class="mb-3"><label for="channel" class="form-label">Verification channel</label><select id="channel" name="channel" class="form-select">@if($user->mobile)<option value="mobile">Mobile SMS — ******{{ substr($user->mobile,-4) }}</option>@elseif($user->email)<option value="email">Email — {{ substr($user->email,0,1) }}***{{ strstr($user->email,'@') }}</option>@endif</select></div>
     <div class="mb-4"><label for="otp" class="form-label">Six-digit verification code</label><input id="otp" class="form-control otp-input" name="otp" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="{{ $staticOtp ?? '••••••' }}" value="{{ old('otp', $staticOtp ?? '') }}" required autofocus autocomplete="one-time-code"></div>
     <div class="form-hint mb-3" id="otp-countdown" aria-live="polite"></div>
     <button id="verify-otp" class="btn btn-auth w-100">Verify and continue <i class="bi bi-arrow-right ms-2"></i></button>
 </form>
-<form class="text-center mt-3" method="POST" action="{{ route('admin.registration-onboarding.verify-email-and-mobile.resend') }}">
+<form class="text-center mt-3" method="POST" action="{{ route('admin.registration-onboarding.verify-email-and-mobile.resend', absolute: false) }}">
     @csrf
     <input id="resend-channel" type="hidden" name="channel" value="{{ $user->mobile ? 'mobile' : 'email' }}">
     <button id="resend-otp" class="btn btn-link auth-link p-0" type="submit" disabled>Resend code</button>

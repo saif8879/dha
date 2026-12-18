@@ -8,7 +8,7 @@
 @if(session('status'))<div class="alert alert-info" role="status"><i class="bi bi-info-circle" aria-hidden="true"></i>{{ session('status') }}</div>@endif
 @if(session('google_error'))<div class="alert alert-danger" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ session('google_error') }}</div>@endif
 @if($errors->any())<div class="alert alert-danger" role="alert" id="login-error"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ $errors->first() }}</div>@endif
-<form action="{{ route('admin.authentication.login-email-or-mobile') }}" method="POST" data-otp-form>
+<form action="{{ route('admin.authentication.login-email-or-mobile', absolute: false) }}" method="POST" data-otp-form>
     @csrf
     <div class="entry-field">
         <label for="login" class="visually-hidden">Email or mobile number</label>
@@ -22,7 +22,7 @@
 </form>
 @include('admin.authentication._google-sign-in')
 <footer class="entry-footer">
-    <p>Don’t have an account? <a href="{{ route('admin.registration-onboarding.registration-start') }}" class="entry-link">Create account</a></p>
-    <a href="{{ route('admin.authentication.forgot-recover-access') }}" class="entry-link entry-help">Need help?</a>
+    <p>Don’t have an account? <a href="{{ route('admin.registration-onboarding.registration-start', absolute: false) }}" class="entry-link">Create account</a></p>
+    <a href="{{ route('admin.authentication.forgot-recover-access', absolute: false) }}" class="entry-link entry-help">Need help?</a>
 </footer>
 @endsection

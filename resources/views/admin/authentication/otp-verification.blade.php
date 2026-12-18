@@ -8,7 +8,7 @@
 <p class="auth-subtitle">Enter the six-digit code sent to your selected email address or mobile number.</p>
 @if(session('status'))<div id="otp-status" class="alert alert-success"><i class="bi bi-check-circle me-2"></i>{{ session('status') }}@if(session('debug_otp'))<div class="mt-1"><strong>Test OTP: {{ session('debug_otp') }}</strong></div>@endif</div>@endif
 @if($errors->any())<div class="alert alert-danger"><i class="bi bi-exclamation-circle me-2"></i>{{ $errors->first() }}</div>@endif
-<form action="{{ route('admin.authentication.otp-verification') }}" method="POST">
+<form action="{{ route('admin.authentication.otp-verification', absolute: false) }}" method="POST">
     @csrf
     <div class="mb-4">
         <label for="otp" class="form-label">Six-digit verification code</label>
@@ -24,12 +24,12 @@
     <div class="form-hint mb-3" id="otp-countdown" aria-live="polite"></div>
     <button id="verify-otp" class="btn btn-auth w-100">Verify and continue <i class="bi bi-arrow-right ms-2"></i></button>
 </form>
-<form class="text-center mt-4" method="POST" action="{{ route('admin.authentication.otp-verification.resend') }}">
+<form class="text-center mt-4" method="POST" action="{{ route('admin.authentication.otp-verification.resend', absolute: false) }}">
     @csrf
     <button id="resend-otp" class="btn btn-link auth-link p-0" type="submit" disabled>Resend code</button>
     <span id="resend-countdown" class="small text-muted ms-1" aria-live="polite"></span>
 </form>
-<div class="text-center mt-2 small text-muted">OTP remains valid for 5 minutes. Need a different contact? <a class="auth-link" href="{{ route('login') }}">Go back</a></div>
+<div class="text-center mt-2 small text-muted">OTP remains valid for 5 minutes. Need a different contact? <a class="auth-link" href="{{ route('login', absolute: false) }}">Go back</a></div>
 <script>
 (() => {
     const input = document.getElementById('otp');
