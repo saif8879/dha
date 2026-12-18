@@ -33,7 +33,7 @@ final class SocialPresenter
                 default => 'healthy',
             },
             'scopes' => array_values((array) $c->scopes), 'expires_at' => $c->expires_at?->toIso8601String(), 'expires_in_days' => $days,
-            'webhooks' => $c->provider === 'instagram' ? ($c->webhook_subscribed_at ? 'subscribed' : ($c->webhook_error ? 'error' : 'not_subscribed')) : null,
+            'webhooks' => $c->provider === 'instagram' ? ($c->webhook_error ? 'error' : ($c->webhook_subscribed_at ? 'subscribed' : 'not_subscribed')) : null,
             'webhook_error' => $c->webhook_error, 'last_checked_at' => $c->last_checked_at?->toIso8601String(), 'last_synced_at' => $c->last_synced_at?->toIso8601String(),
             'last_error' => $c->last_error, 'connected_at' => $c->created_at?->toIso8601String(),
         ];

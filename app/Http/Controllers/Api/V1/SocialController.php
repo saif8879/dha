@@ -231,8 +231,8 @@ class SocialController extends Controller
         abort_if($connection->status === 'disconnected', 422, 'This account is disconnected. Connect it again.');
         abort_if($connection->provider === 'facebook' && ! SocialOAuthService::configured('facebook'), 422, SocialOAuthService::notReadyMessage('facebook'));
         $result = $this->oauth->healthCheck($connection);
-        if ($result['active'] && $connection->provider === 'instagram' && ! $connection->webhook_subscribed_at) {
-            $this->oauth->subscribeWebhooks($connection->fresh());
+        if ($result['active'] && $connection->provider === 'instagram') {
+            $this->oauth->subscribeWebhooks($connection);
         }
 
         return ApiResponse::success(['result' => $result, 'account' => SocialPresenter::connection($connection->fresh())]);

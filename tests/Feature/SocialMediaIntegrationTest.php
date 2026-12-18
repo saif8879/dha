@@ -218,7 +218,7 @@ class SocialMediaIntegrationTest extends TestCase
             'POST api.instagram.com/oauth/access_token' => ['data' => [['access_token' => 'short-ig', 'user_id' => '17841400000000001', 'permissions' => 'instagram_business_basic,instagram_business_content_publish']]],
             'GET graph.instagram.com/access_token' => ['access_token' => 'long-lived-secret-ig', 'token_type' => 'bearer', 'expires_in' => 5183944],
             'GET graph.instagram.com/v27.0/me' => ['id' => '2600000000000001', 'username' => 'dhanode.shop', 'name' => 'Dhanode Shop', 'followers_count' => 1200, 'media_count' => 40],
-            'POST graph.instagram.com/v27.0/me/subscribed_apps' => ['success' => true],
+            'POST graph.instagram.com/v27.0/17841400000000001/subscribed_apps' => ['success' => true],
         ];
         $url = $this->postJson($base.'/connect/instagram', ['client' => 'mobile'])->assertOk()->json('data.url');
         $this->assertStringStartsWith('https://www.instagram.com/oauth/authorize?', $url);
@@ -237,6 +237,7 @@ class SocialMediaIntegrationTest extends TestCase
         $this->assertSame('long-lived-secret-ig', $connection->access_token);
         $this->assertNotSame('long-lived-secret-ig', DB::table('social_connections')->value('access_token'), 'token must be encrypted at rest');
         $this->assertNotNull($connection->webhook_subscribed_at);
+        $this->assertSame('messages,comments', $this->calls('POST', 'graph.instagram.com/v27.0/17841400000000001/subscribed_apps')[0]['data']['subscribed_fields']);
         $this->assertSame('abc123', $this->calls('POST', 'api.instagram.com/oauth/access_token')[0]['data']['code']);
 
         // Replay of the same callback finds no state.
@@ -245,6 +246,27 @@ class SocialMediaIntegrationTest extends TestCase
         $json = $this->getJson($base)->assertOk()->getContent();
         $this->assertStringNotContainsString('long-lived-secret-ig', $json);
         $this->assertStringNotContainsString('secret', strtolower((string) json_encode($this->getJson($base.'/accounts')->json('data'))));
+    }
+
+    public function test_instagram_account_check_can_restore_a_stale_webhook_subscription(): void
+    {
+        [, $business, $base] = $this->tenant();
+        $connection = $this->account($business, 'instagram', ['webhook_subscribed_at' => now()->subDay()]);
+        $check = $base.'/accounts/'.$connection->public_id.'/check';
+        $subscribe = 'POST graph.instagram.com/v27.0/'.$connection->provider_user_id.'/subscribed_apps';
+        $this->routes = [
+            'GET graph.instagram.com/v27.0/me' => ['username' => $connection->username],
+            $subscribe => ['success' => false],
+        ];
+
+        $this->postJson($check)->assertOk()->assertJsonPath('data.result.active', true)
+            ->assertJsonPath('data.account.webhooks', 'error')
+            ->assertJsonPath('data.account.webhook_error', 'Instagram did not confirm the webhook subscription. Check the account again to retry.');
+
+        $this->routes[$subscribe] = ['success' => true];
+        $this->postJson($check)->assertOk()->assertJsonPath('data.account.webhooks', 'subscribed')
+            ->assertJsonPath('data.account.webhook_error', null);
+        $this->assertTrue($connection->fresh()->webhook_subscribed_at->gt($connection->webhook_subscribed_at));
     }
 
     public function test_invalid_cancelled_and_unconfigured_connections(): void
@@ -760,6 +782,9 @@ class SocialMediaIntegrationTest extends TestCase
 
         $conversation = SocialConversation::firstOrFail();
         $this->assertSame('instagram_dm', $conversation->channel);
+        $this->getJson($base.'/conversations')->assertOk()->assertJsonPath('data.items.0.id', $conversation->public_id);
+        $this->getJson($base.'/conversations/'.$conversation->public_id.'/messages')->assertOk()
+            ->assertJsonPath('data.0.text', 'Is the red kurta available?');
         $this->assertSame(1, SocialMessage::where('direction', 'inbound')->count(), 'a webhook delivered twice is stored once');
         $this->assertSame(1, SocialMessage::where('sender_type', 'ai')->count(), 'and answered once');
         $sent = $this->calls('POST', 'graph.instagram.com/v27.0/me/messages')[0]['data'];

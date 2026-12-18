@@ -235,7 +235,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <dl class="mkt-dl">
             <dt>Followers</dt><dd class="mkt-num">${num(a.followers)}</dd>
             <dt>Access until</dt><dd>${a.expires_at ? `${fmt(a.expires_at)}${a.expires_in_days !== null && a.expires_in_days <= 10 ? ` <span class="${a.expires_in_days <= 3 ? 'text-danger' : 'text-warning-emphasis'} fw-bold">(${esc(a.expires_in_days)} days left)</span>` : ''}` : '—'}</dd>
-            ${a.provider === 'instagram' ? `<dt>Messages & comments</dt><dd>${a.webhooks === 'subscribed' ? 'Receiving' : a.webhooks === 'error' ? '<span class="text-danger fw-bold">Not receiving</span>' : 'Not yet'}</dd>` : ''}
+            ${a.provider === 'instagram' ? `<dt>Message and comment webhooks</dt><dd>${a.webhooks === 'subscribed' ? 'Subscribed' : a.webhooks === 'error' ? '<span class="text-danger fw-bold">Check needed</span>' : 'Not subscribed'}</dd>` : ''}
             <dt>Permissions</dt><dd>${perms.length ? esc(perms.join(', ')) : '—'}</dd>
             <dt>Last check</dt><dd>${fmt(a.last_checked_at)}</dd>
         </dl>
@@ -251,7 +251,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const connect = e.target.closest('[data-so-connect]');
         if (connect) busy(connect, async () => { const d = await api(`/connect/${connect.dataset.soConnect}`, {method: 'POST', body: {client: 'web', another_account: connect.hasAttribute('data-so-another')}}); dirty = false; window.location.href = d.url; });
         const check = e.target.closest('[data-so-check]');
-        if (check) busy(check, async () => { const d = await api(`/accounts/${check.dataset.soCheck}/check`, {method: 'POST'}); toast(d.result.active ? 'The account is connected and working.' : (d.result.message || 'The account needs to be reconnected.'), d.result.active ? 'success' : 'warning'); await loadOverview(); show('accounts', true); });
+        if (check) busy(check, async () => {
+            const {result, account} = await api(`/accounts/${check.dataset.soCheck}/check`, {method: 'POST'});
+            const warning = result.active ? account.webhook_error : result.message;
+            toast(warning || (result.active ? 'The account is connected and working.' : 'The account needs to be reconnected.'), warning || !result.active ? 'warning' : 'success');
+            await loadOverview();
+            show('accounts', true);
+        });
         const disc = e.target.closest('[data-so-disconnect]');
         if (disc) confirmThen('Disconnect account', `Disconnect ${disc.dataset.name}? Scheduled posts to this account are cancelled and nothing more is published or answered through it.`, 'Disconnect', async () => {
             await api(`/accounts/${disc.dataset.soDisconnect}/disconnect`, {method: 'POST'}); toast('Account disconnected.'); await loadOverview(); show('accounts', true);
@@ -974,32 +980,67 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // ---- Instagram messages --------------------------------------------------------------------
-    let convo = null, inboxTimer = null;
+    let convo = null, inboxTimer = null, inboxRefreshing = false, inboxListHtml = '';
     const iFilter = {status: 'open', q: '', mode: '', assigned: '', unread: false};
+    function inboxConversations() {
+        const query = new URLSearchParams({status: iFilter.status});
+        for (const field of ['mode', 'assigned', 'q']) {
+            if (iFilter[field]) query.set(field, iFilter[field]);
+        }
+        if (iFilter.unread) query.set('unread', '1');
+        return api(`/conversations?${query}`);
+    }
+    function renderInboxList(list, data) {
+        setCount('messages', data.unread_total);
+        const html = data.items.length ? data.items.map(c => `<button type="button" data-convo="${esc(c.id)}" ${convo?.id === c.id ? 'aria-current="true"' : ''}>${avatar(c.participant.picture_url, c.participant.name || c.participant.username, 40)}
+            <span class="flex-grow-1 min-w-0"><span class="d-flex justify-content-between"><strong class="text-truncate">${esc(c.participant.name || `@${c.participant.username || 'Instagram user'}`)}</strong><small class="text-muted text-nowrap">${c.last_message_at ? new Date(c.last_message_at).toLocaleDateString('en-IN', {day: 'numeric', month: 'short'}) : ''}</small></span>
+            <span class="d-block small text-muted text-truncate">${esc(c.last_message || '')}</span><span class="small">${c.handling_mode === 'ai' ? '<span class="badge text-bg-info">AI</span>' : '<span class="badge text-bg-secondary">Team</span>'} ${c.unread_count ? `<span class="badge text-bg-primary">${c.unread_count}</span>` : ''} ${c.tags.map(t => `<span class="badge text-bg-light border">${esc(t)}</span>`).join(' ')} ${c.assigned_to ? `<span class="text-muted"><i class="bi bi-person"></i> ${esc(assignedLabel(c.assigned_to))}</span>` : ''}</span></span></button>`).join('')
+            : `<div class="p-4">${(iFilter.assigned || iFilter.q || iFilter.mode || iFilter.unread) ? empty('funnel', 'Nothing matches these filters', 'Change the filters to see more.') : empty('chat-dots', 'No conversations', 'Instagram messages to your connected accounts appear here.')}</div>`;
+        if (html === inboxListHtml && list.firstElementChild) return;
+        const focused = list.contains(document.activeElement) ? document.activeElement.dataset.convo : null;
+        inboxListHtml = html;
+        list.innerHTML = html;
+        if (focused) list.querySelector(`[data-convo="${CSS.escape(focused)}"]`)?.focus({preventScroll: true});
+    }
     RENDER.messages = async el => {
+        clearInterval(inboxTimer);
         if (!ov.providers.instagram?.plan?.messaging) { el.innerHTML = empty('lock', 'The Instagram inbox is not part of your plan', 'Ask the business owner to upgrade the plan to answer Instagram messages in Dhanode.'); return; }
         if (!can('inbox')) { el.innerHTML = empty('lock', 'You cannot open the inbox', 'Your role does not include the social inbox.'); return; }
-        const [data] = await Promise.all([api(`/conversations?status=${iFilter.status}${iFilter.mode ? `&mode=${iFilter.mode}` : ''}${iFilter.assigned ? `&assigned=${encodeURIComponent(iFilter.assigned)}` : ''}${iFilter.unread ? '&unread=1' : ''}${iFilter.q ? `&q=${encodeURIComponent(iFilter.q)}` : ''}`), loadTeam().catch(() => [])]);
-        setCount('messages', data.unread_total);
+        const [data] = await Promise.all([inboxConversations(), loadTeam().catch(() => [])]);
         el.innerHTML = `${ov.providers.instagram.capabilities.messaging ? '' : '<div class="alert alert-warning small">Instagram messages need the messaging permission switched on for this server (INSTAGRAM_MESSAGING_ENABLED) and approved by Meta.</div>'}
             <div class="d-flex flex-wrap gap-2 mb-3"><input type="search" class="form-control w-auto" placeholder="Search people or messages" aria-label="Search conversations" data-i-q value="${esc(iFilter.q)}">
             <select class="form-select w-auto" data-i-status aria-label="Status"><option value="open" ${iFilter.status === 'open' ? 'selected' : ''}>Open</option><option value="closed" ${iFilter.status === 'closed' ? 'selected' : ''}>Closed</option><option value="all" ${iFilter.status === 'all' ? 'selected' : ''}>All</option></select>
             <select class="form-select w-auto" data-i-mode aria-label="Handled by"><option value="">AI and team</option><option value="ai" ${iFilter.mode === 'ai' ? 'selected' : ''}>AI replying</option><option value="human" ${iFilter.mode === 'human' ? 'selected' : ''}>Team replying</option></select>
             <select class="form-select w-auto" data-i-assigned aria-label="Assigned to">${assignedOptions(iFilter.assigned)}</select>
             <div class="form-check align-self-center"><input class="form-check-input" type="checkbox" id="soUnread" data-i-unread ${iFilter.unread ? 'checked' : ''}><label class="form-check-label" for="soUnread">Unread</label></div></div>
-            <div class="so-inbox ${convo ? 'so-open' : ''}"><div class="so-inbox-list" role="group" aria-label="Conversations">${data.items.length ? data.items.map(c => `<button type="button" data-convo="${esc(c.id)}" ${convo?.id === c.id ? 'aria-current="true"' : ''}>${avatar(c.participant.picture_url, c.participant.name || c.participant.username, 40)}
-                <span class="flex-grow-1 min-w-0"><span class="d-flex justify-content-between"><strong class="text-truncate">${esc(c.participant.name || `@${c.participant.username || 'Instagram user'}`)}</strong><small class="text-muted text-nowrap">${c.last_message_at ? new Date(c.last_message_at).toLocaleDateString('en-IN', {day: 'numeric', month: 'short'}) : ''}</small></span>
-                <span class="d-block small text-muted text-truncate">${esc(c.last_message || '')}</span><span class="small">${c.handling_mode === 'ai' ? '<span class="badge text-bg-info">AI</span>' : '<span class="badge text-bg-secondary">Team</span>'} ${c.unread_count ? `<span class="badge text-bg-primary">${c.unread_count}</span>` : ''} ${c.tags.map(t => `<span class="badge text-bg-light border">${esc(t)}</span>`).join(' ')} ${c.assigned_to ? `<span class="text-muted"><i class="bi bi-person"></i> ${esc(assignedLabel(c.assigned_to))}</span>` : ''}</span></span></button>`).join('')
-                : `<div class="p-4">${(iFilter.assigned || iFilter.q || iFilter.mode || iFilter.unread) ? empty('funnel', 'Nothing matches these filters', 'Change the filters to see more.') : empty('chat-dots', 'No conversations', 'Instagram messages to your connected accounts appear here.')}</div>`}</div><div class="so-thread" data-thread>${convo ? '' : '<div class="m-auto text-muted p-4 text-center">Choose a conversation.</div>'}</div></div>`;
+            <div class="so-inbox ${convo ? 'so-open' : ''}"><div class="so-inbox-list" role="group" aria-label="Conversations"></div><div class="so-thread" data-thread>${convo ? '' : '<div class="m-auto text-muted p-4 text-center">Choose a conversation.</div>'}</div></div>`;
         el.querySelector('[data-i-q]').addEventListener('change', e => { iFilter.q = e.target.value; show('messages', true); });
         el.querySelector('[data-i-status]').addEventListener('change', e => { iFilter.status = e.target.value; show('messages', true); });
         el.querySelector('[data-i-mode]').addEventListener('change', e => { iFilter.mode = e.target.value; show('messages', true); });
         el.querySelector('[data-i-assigned]').addEventListener('change', e => { iFilter.assigned = e.target.value; show('messages', true); });
         el.querySelector('[data-i-unread]').addEventListener('change', e => { iFilter.unread = e.target.checked; show('messages', true); });
-        el.querySelectorAll('[data-convo]').forEach(b => b.addEventListener('click', () => openConvo(b.dataset.convo)));
+        const list = el.querySelector('.so-inbox-list');
+        renderInboxList(list, data);
+        list.addEventListener('click', e => {
+            const button = e.target.closest('[data-convo]');
+            if (button) openConvo(button.dataset.convo).catch(fail);
+        });
         if (convo) await openConvo(convo.id, true);
         clearInterval(inboxTimer);
-        inboxTimer = setInterval(() => { if (activeTab() === 'messages' && !document.hidden && convo) loadThread(false); }, 15000);
+        inboxTimer = setInterval(async () => {
+            if (activeTab() !== 'messages' || document.hidden || !list.isConnected || el.hasAttribute('aria-busy') || inboxRefreshing) return;
+            inboxRefreshing = true;
+            try {
+                await Promise.all([
+                    inboxConversations().then(updated => {
+                        if (list.isConnected && !el.hasAttribute('aria-busy')) renderInboxList(list, updated);
+                    }).catch(() => {}),
+                    loadThread(false),
+                ]);
+            } finally {
+                inboxRefreshing = false;
+            }
+        }, 15000);
     };
     async function openConvo(id, quiet = false) {
         convo = await api(`/conversations/${id}`);
@@ -1040,9 +1081,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     async function loadThread(scroll) {
         if (!convo) return;
-        const msgs = await api(`/conversations/${convo.id}/messages`).catch(() => null);
+        const id = convo.id;
         const box = panel('messages').querySelector('[data-msgs]');
-        if (!msgs || !box) return;
+        if (!box) return;
+        const msgs = await api(`/conversations/${id}/messages`).catch(() => null);
+        if (!msgs || !box.isConnected || convo?.id !== id) return;
         box.innerHTML = msgs.length ? msgs.map(m => `<div class="so-bubble ${m.direction === 'inbound' ? 'in' : 'out'}">${esc(m.text || `[${m.type}]`)}${(m.attachments || []).filter(a => /^https:\/\//.test(a.url || '')).map(a => `<div><a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer" class="${m.direction === 'inbound' ? '' : 'text-white'}">${esc(a.type || 'attachment')}</a></div>`).join('')}
             <small>${m.sender_type === 'ai' ? 'AI · ' : m.sender_type === 'human' && m.direction === 'outbound' ? 'Team · ' : ''}${fmt(m.sent_at)}${m.status === 'failed' ? ` · <span class="text-warning">Not sent${m.error ? `: ${esc(m.error)}` : ''}</span>` : ''}</small></div>`).join('') : '<p class="text-muted small m-auto">No messages yet.</p>';
         if (scroll) box.scrollTop = box.scrollHeight;

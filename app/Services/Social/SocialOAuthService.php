@@ -161,8 +161,11 @@ class SocialOAuthService
         }
         $fields = array_values(array_filter([config('instagram.messaging_enabled') ? 'messages' : null, config('instagram.comments_enabled') ? 'comments' : null]));
         try {
-            $this->client->send('instagram', fn () => $this->client->request($connection->access_token)->asForm()
-                ->post($this->client->url('instagram', 'me/subscribed_apps'), ['subscribed_fields' => implode(',', $fields)]), action: 'subscribing to webhooks');
+            $response = $this->client->send('instagram', fn () => $this->client->request($connection->access_token)->asForm()
+                ->post($this->client->url('instagram', $connection->provider_user_id.'/subscribed_apps'), ['subscribed_fields' => implode(',', $fields)]), action: 'subscribing to webhooks');
+            if ($response->json('success') !== true) {
+                throw new SocialApiException('Instagram did not confirm the webhook subscription. Check the account again to retry.', 'META_WEBHOOK_SUBSCRIPTION_FAILED');
+            }
             $connection->forceFill(['webhook_subscribed_at' => now(), 'webhook_error' => null])->save();
 
             return true;
@@ -245,7 +248,7 @@ class SocialOAuthService
     {
         if ($connection->provider === 'instagram' && $connection->status === 'connected' && $connection->webhook_subscribed_at) {
             rescue(fn () => $this->client->send('instagram', fn () => $this->client->request($connection->access_token)
-                ->delete($this->client->url('instagram', 'me/subscribed_apps')), action: 'unsubscribing webhooks'), null, false);
+                ->delete($this->client->url('instagram', $connection->provider_user_id.'/subscribed_apps')), action: 'unsubscribing webhooks'), null, false);
         }
         DB::transaction(function () use ($connection, $reason) {
             $connection->forceFill(['status' => 'disconnected', 'access_token' => '', 'expires_at' => null, 'webhook_subscribed_at' => null, 'last_error' => $reason])->save();
