@@ -22,7 +22,7 @@ class MsgKingWebhookController extends Controller
 
         $raw = $request->getContent();
         $payload = $request->json()->all();
-        $wabaId = (string) (data_get($payload, 'waba_id') ?: data_get($payload, 'data.waba_id') ?: '');
+        $wabaId = (string) (data_get($payload, 'waba.id') ?: data_get($payload, 'waba_id') ?: data_get($payload, 'data.waba_id') ?: '');
         $validSignature = static fn (?string $secret): bool => filled($secret)
             && hash_equals(hash_hmac('sha256', $timestamp.'.'.$raw, $secret), $signature);
         if (filled(config('services.msgking.business_public_id'))) {
@@ -41,7 +41,7 @@ class MsgKingWebhookController extends Controller
         DB::table('msgking_webhook_events')->insertOrIgnore([
             'business_id' => $businessId,
             'event_id' => $eventId,
-            'event_type' => (string) (data_get($payload, 'event') ?: data_get($payload, 'type') ?: 'unknown'),
+            'event_type' => (string) (data_get($payload, 'event_type') ?: data_get($payload, 'event') ?: data_get($payload, 'type') ?: 'unknown'),
             'waba_id' => $wabaId ?: null,
             'provider_timestamp' => $providerTime,
             'payload' => json_encode($payload),
