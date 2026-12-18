@@ -11,7 +11,7 @@ import './Nav.css';
  * The top bar. At the top of the page it sits on the hero with the large logo; once the reader scrolls
  * it becomes a floating glass bar with a smaller logo. Below 1080px the links move into a full-screen menu.
  */
-export default function Nav({ page }) {
+export default function Nav({ page, brandAction }) {
   const [scrolled, setScrolled] = useState(false);
   const [drawer, setDrawer] = useState(false); // phone menu
   const progRef = useRef(null);
@@ -29,6 +29,7 @@ export default function Nav({ page }) {
   });
 
   const close = useCallback(() => setDrawer(false), []);
+  const brand = <HomeLogo className="brand" width={116} height={121} onClick={close} />;
 
   // Escape closes the phone menu and puts the keyboard back on the menu button. A tap outside closes it too.
   useEffect(() => {
@@ -68,7 +69,12 @@ export default function Nav({ page }) {
       <div className="prog" ref={progRef} />
       <header ref={headRef} className={`nav${scrolled ? ' scrolled' : ''}${drawer ? ' open' : ''}`}>
         <div className="nav-bar">
-          <HomeLogo className="brand" width={116} height={121} onClick={close} />
+          {brandAction ? (
+            <div className="nav-identity" onClick={close}>
+              {brand}
+              {brandAction}
+            </div>
+          ) : brand}
           <nav className="links" aria-label="Main">
             <ul>
               {MENU.map((m) => (
