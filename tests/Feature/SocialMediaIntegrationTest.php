@@ -224,6 +224,11 @@ class SocialMediaIntegrationTest extends TestCase
         $this->assertStringStartsWith('https://www.instagram.com/oauth/authorize?', $url);
         parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
         $this->assertSame('instagram_business_basic,instagram_business_content_publish,instagram_business_manage_messages,instagram_business_manage_comments', $query['scope']);
+        // Connecting or reconnecting reuses the Instagram account already signed in. Only adding another account asks Instagram to sign in again.
+        $this->assertArrayNotHasKey('force_reauth', $query);
+        $another = $this->postJson($base.'/connect/instagram', ['client' => 'web', 'another_account' => true])->assertOk()->json('data.url');
+        parse_str((string) parse_url($another, PHP_URL_QUERY), $anotherQuery);
+        $this->assertSame('true', $anotherQuery['force_reauth']);
 
         $this->get('/api/v1/instagram/callback?state='.$query['state'].'&code=abc123%23_')->assertOk()->assertSee('Connected');
         $connection = SocialConnection::where('business_id', $business->id)->firstOrFail();

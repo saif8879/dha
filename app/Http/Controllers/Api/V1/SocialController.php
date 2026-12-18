@@ -108,12 +108,12 @@ class SocialController extends Controller
         if (! SocialOAuthService::configured($provider)) {
             return ApiResponse::error(SocialOAuthService::notReadyMessage($provider), 'SOCIAL_NOT_CONFIGURED', 422);
         }
-        $data = $r->validate(['client' => 'nullable|in:web,mobile']);
+        $data = $r->validate(['client' => 'nullable|in:web,mobile', 'another_account' => 'nullable|boolean']);
         if ($provider !== 'facebook') {
             $this->entitlements->assertCanConnect($bid, $provider);
         }
 
-        return ApiResponse::success(['url' => $this->oauth->authorizationUrl($provider, $bid, $r->user()->id, $data['client'] ?? 'mobile'),
+        return ApiResponse::success(['url' => $this->oauth->authorizationUrl($provider, $bid, $r->user()->id, $data['client'] ?? 'mobile', (bool) ($data['another_account'] ?? false)),
             'expires_in_minutes' => SocialOAuthService::STATE_TTL_MINUTES, 'scopes' => $this->oauth->requestedScopes($provider)]);
     }
 

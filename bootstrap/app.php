@@ -28,7 +28,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->prepend(ResolveClientIp::class);
         $middleware->trustHosts(at: fn (): array => (array) config('launch.trusted_hosts', []), subdomains: false);
         $middleware->statefulApi();
-        $middleware->api(prepend: [AssignRequestId::class], append: [SecurityHeaders::class]);
+        // The website's own API calls also check and extend the website sign-in (mobile app token calls have no session and are skipped).
+        $middleware->api(prepend: [AssignRequestId::class], append: [SecurityHeaders::class, EnsureWebSessionActive::class]);
         $middleware->throttleApi();
         // Signed-in pages are not cached by the browser (Back after logout), and an empty wallet gets a top-up alert.
         $middleware->web(append: [ResolveBusinessContext::class, HandleInertiaRequests::class, SecurityHeaders::class,
