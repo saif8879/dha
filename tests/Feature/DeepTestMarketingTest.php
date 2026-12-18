@@ -97,10 +97,11 @@ class DeepTestMarketingTest extends TestCase
 
     public function test_instagram_and_threads_say_not_available_and_do_not_show_a_limit_without_a_plan(): void
     {
-        config(['instagram.enabled' => false, 'threads.enabled' => false]);
+        // Schedule Posts also covers Facebook Pages, so all three are off here.
+        config(['instagram.enabled' => false, 'threads.enabled' => false, 'facebook.enabled' => false]);
 
         $this->web()->get('/admin/social')->assertOk()->assertSee('Schedule Posts')
-            ->assertSee('Instagram and Threads posting is not available yet')
+            ->assertSee('Posting is not available yet')
             ->assertSee('data-so-create disabled', false)->assertDontSee('platform administrator');
         $this->web()->get('/admin/instagram')->assertOk()->assertSee('data-so-create disabled', false);
 
