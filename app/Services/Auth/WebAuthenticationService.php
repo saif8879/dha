@@ -219,6 +219,7 @@ class WebAuthenticationService
 
     /**
      * Where a person who is already signed in goes instead of the sign-in page.
+     * A super admin with no working business goes to the platform control center.
      * Null when they have no working business to open, so they can still sign in with another account.
      */
     public function signedInHome(?User $user): ?string
@@ -226,11 +227,11 @@ class WebAuthenticationService
         if (! $user || $user->status !== 'active') {
             return null;
         }
-        $hasBusiness = DB::table('business_user')->join('businesses', 'businesses.id', '=', 'business_user.business_id')
-            ->where('business_user.user_id', $user->id)->where('business_user.employment_status', 'active')
-            ->where('businesses.status', '!=', 'suspended')->whereNull('businesses.deleted_at')->exists();
+        if ($this->hasWorkingBusiness($user)) {
+            return route('admin.dashboard.owner-dashboard');
+        }
 
-        return $hasBusiness ? route('admin.dashboard.owner-dashboard') : null;
+        return $user->platform_role === 'super_admin' ? route('platform-admin.dashboard') : null;
     }
 
     /** Shared by OTP and Google after the required identity checks have passed. */
@@ -240,6 +241,14 @@ class WebAuthenticationService
         $request->session()->regenerate();
         $this->recordWebSession($user, $request);
         $request->session()->forget(['login_user_id', 'login_channel', 'login_otp_request_id', 'login_unknown']);
+
+        // A super admin who belongs to no business has no business dashboard: before this they landed on
+        // "Active business membership required." Open the platform control center instead.
+        if ($user->platform_role === 'super_admin' && ! $this->hasWorkingBusiness($user)) {
+            $request->session()->forget('url.intended');
+
+            return redirect()->route('platform-admin.dashboard');
+        }
 
         if (! $user->onboarding_completed_at) {
             $profile = DB::table('registration_profiles')->where('user_id', $user->id)->first();
@@ -257,6 +266,14 @@ class WebAuthenticationService
         }
 
         return redirect()->intended(route('admin.dashboard.owner-dashboard'));
+    }
+
+    /** An active membership in a business that is neither suspended nor deleted. */
+    private function hasWorkingBusiness(User $user): bool
+    {
+        return DB::table('business_user')->join('businesses', 'businesses.id', '=', 'business_user.business_id')
+            ->where('business_user.user_id', $user->id)->where('business_user.employment_status', 'active')
+            ->where('businesses.status', '!=', 'suspended')->whereNull('businesses.deleted_at')->exists();
     }
 
     public function recordWebSession(User $user, Request $request): string
