@@ -26,6 +26,7 @@ class SocialPostService
     public const FORMATS = [
         'instagram' => ['image', 'carousel', 'reel', 'story'],
         'threads' => ['text', 'image', 'video', 'carousel'],
+        'facebook' => ['text', 'image', 'carousel', 'video'],
     ];
 
     /** Destinations that are waiting for or in the middle of publishing. */
@@ -327,21 +328,26 @@ class SocialPostService
         $post->loadMissing(['destinations.connection', 'media']);
         $destinations = $post->destinations->whereNotIn('status', ['published', 'cancelled'])->when($onlyIds, fn ($c) => $c->whereIn('id', $onlyIds));
         if ($destinations->isEmpty()) {
-            throw ValidationException::withMessages(['destinations' => 'Choose at least one Instagram or Threads account to publish to.']);
+            throw ValidationException::withMessages(['destinations' => 'Choose at least one account to publish to.']);
         }
         $problems = [];
         foreach ($destinations as $d) {
             $label = SocialEntitlements::label($d->provider).' @'.($d->connection?->username ?: '?');
+            if ($d->provider === 'facebook' && ! SocialOAuthService::configured('facebook')) {
+                $problems[] = SocialOAuthService::notReadyMessage('facebook');
+
+                continue;
+            }
             if (! $d->connection || ! $d->connection->isUsable()) {
                 $problems[] = $label.': the account must be reconnected first.';
 
                 continue;
             }
-            $scope = $d->provider === 'instagram' ? 'instagram_business_content_publish' : 'threads_content_publish';
+            $scope = SocialConnection::PUBLISHING_SCOPES[$d->provider];
             if (! $d->connection->hasScope($scope)) {
                 $problems[] = $label.': publishing permission was not granted. Reconnect and allow publishing.';
             }
-            foreach ($this->media->problems($post, $d->provider, $d->format, $d->caption ?? $post->caption) as $problem) {
+            foreach ($this->media->problems($post, $d->provider, $d->format, $d->caption ?? $post->caption, (array) $d->options) as $problem) {
                 $problems[] = $label.': '.$problem;
             }
         }

@@ -5,6 +5,7 @@ namespace App\Services\Marketing;
 use App\Models\SocialConnection;
 use App\Services\Auth\RbacService;
 use App\Services\LinkedIn\LinkedInOAuthService;
+use App\Services\Social\SocialEntitlements;
 use App\Services\Social\SocialOAuthService;
 use App\Services\YouTube\YouTubePublishing;
 use Carbon\CarbonImmutable;
@@ -113,7 +114,7 @@ final class MarketingOverview
             $totals['drafts'] += $drafts;
             $totals['scheduled'] += (clone $scheduled)->count();
 
-            foreach (SocialConnection::PROVIDERS as $provider) {
+            foreach (SocialConnection::PUBLISHING_PROVIDERS as $provider) {
                 $mine = $connections->where('provider', $provider);
                 $live = $mine->where('status', 'connected');
                 $needs = $mine->filter(fn ($c) => $c->status !== 'connected' || ($c->expires_at && $c->expires_at->lt($soon)));
@@ -130,8 +131,9 @@ final class MarketingOverview
                     $totals['followers'] = ($totals['followers'] ?? 0) + $followers;
                 }
                 $channels[] = [
-                    'key' => $provider, 'pf' => $provider, 'name' => $provider === 'instagram' ? 'Instagram' : 'Threads',
-                    'href' => route('admin.'.$provider), 'state' => $live->isNotEmpty() ? 'on' : ($configured || $mine->isNotEmpty() ? 'off' : 'setup'),
+                    'key' => $provider, 'pf' => $provider, 'name' => $provider === 'facebook' ? 'Facebook Pages' : SocialEntitlements::label($provider),
+                    'href' => $provider === 'facebook' ? route('admin.social', ['tab' => 'accounts']) : route('admin.'.$provider),
+                    'state' => $live->isNotEmpty() ? 'on' : ($configured || $mine->isNotEmpty() ? 'off' : 'setup'),
                     'sub' => $live->isNotEmpty() ? $this->accountNames($live->map(fn ($c) => $c->username ? '@'.$c->username : $c->name)) : ($configured ? 'No account connected' : 'Not available yet'),
                     'stats' => array_filter([
                         'Published' => $published,
@@ -149,7 +151,7 @@ final class MarketingOverview
             }
             $failed = (int) $failedByProvider->sum();
             if ($failed) {
-                $attention[] = ['tone' => 'bad', 'pf' => 'mixed', 'text' => $failed.' Instagram or Threads '.($failed === 1 ? 'post' : 'posts').' failed or need checking', 'href' => route('admin.social', ['tab' => 'history']), 'action' => 'Review'];
+                $attention[] = ['tone' => 'bad', 'pf' => 'mixed', 'text' => $failed.' social '.($failed === 1 ? 'post failed or needs' : 'posts failed or need').' checking', 'href' => route('admin.social', ['tab' => 'history']), 'action' => 'Review'];
             }
             DB::table('social_posts')->where('business_id', $businessId)->where('status', 'scheduled')->where('scheduled_at', '>=', $now)
                 ->orderBy('scheduled_at')->limit(8)->get(['id', 'title', 'caption', 'scheduled_at'])

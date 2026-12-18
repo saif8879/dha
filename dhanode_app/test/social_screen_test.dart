@@ -24,6 +24,7 @@ class _Tenant extends TenantNotifier {
 class _FakeServer {
   bool configured = true;
   bool insights = false;
+  bool facebook = false;
   bool canReply = true;
   String connectUrl = 'https://www.instagram.com/oauth/authorize?client_id=1&state=abc';
   final requests = <RequestOptions>[];
@@ -33,7 +34,7 @@ class _FakeServer {
         'id': '$provider-1',
         'provider': provider,
         'username': provider == 'threads' ? 'shop.threads' : 'shop.insta',
-        'name': 'Shop',
+        'name': provider == 'facebook' ? 'Shop Facebook Page' : 'Shop',
         'picture_url': null,
         'followers': 1280,
         'status': 'connected',
@@ -83,7 +84,7 @@ class _FakeServer {
 
   Map<String, dynamic> overview() => {
         'providers': {
-          for (final p in ['instagram', 'threads'])
+          for (final p in ['instagram', 'threads', if (facebook) 'facebook'])
             p: {
               'configured': configured,
               'setup_message': configured ? null : '${p == 'threads' ? 'Threads' : 'Instagram'} is not set up on this server yet.',
@@ -312,6 +313,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(opened.length, 1);
     expect(find.text('Instagram sign-in could not be started.'), findsOneWidget);
+  });
+
+  testWidgets('Social Media opens Facebook Page sign-in from Accounts', (tester) async {
+    final opened = <Uri>[];
+    final server = await _pump(tester, provider: null, tab: 'accounts', opened: opened,
+        setup: (s) {
+      s.facebook = true;
+      s.connectUrl = 'https://www.facebook.com/v23.0/dialog/oauth?client_id=1&state=abc';
+    });
+    await tester.scrollUntilVisible(find.text('Facebook Pages'), 260,
+        scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
+    final section = find.ancestor(of: find.text('Facebook Pages'), matching: find.byType(Row));
+    final connect = find.descendant(of: section.first, matching: find.widgetWithText(FilledButton, 'Connect'));
+    await tester.ensureVisible(connect);
+    await tester.tap(connect);
+    await tester.pumpAndSettle();
+    expect(opened.single.host, 'www.facebook.com');
+    expect(_called(server, 'POST', '/connect/facebook'), isTrue);
+
+    server.connectUrl = 'https://www.facebook.com.example.test/v23.0/dialog/oauth?state=abc';
+    await tester.tap(connect);
+    await tester.pumpAndSettle();
+    expect(opened, hasLength(1));
+    expect(find.text('Facebook sign-in could not be started.'), findsOneWidget);
   });
 
   testWidgets('failed post retries only through the server and shows the reason', (tester) async {

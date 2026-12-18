@@ -28,7 +28,7 @@ class MetaGraphClient
     public function url(string $provider, string $path): string
     {
         $base = rtrim((string) config($provider.'.graph_base'), '/');
-        $version = $provider === 'threads' ? config('threads.api_version') : config('instagram.graph_version');
+        $version = $provider === 'threads' ? config('threads.api_version') : config($provider.'.graph_version');
 
         return $base.'/'.trim((string) $version, '/').'/'.ltrim($path, '/');
     }
@@ -45,7 +45,7 @@ class MetaGraphClient
      */
     public function send(string $provider, callable $call, bool $creates = false, string $action = 'the request'): Response
     {
-        $name = $provider === 'threads' ? 'Threads' : 'Instagram';
+        $name = SocialEntitlements::label($provider);
         try {
             $response = $call();
         } catch (ConnectionException $e) {

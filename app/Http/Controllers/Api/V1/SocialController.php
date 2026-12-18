@@ -10,6 +10,7 @@ use App\Models\SocialPost;
 use App\Models\SocialPostDestination;
 use App\Services\Auth\RbacService;
 use App\Services\Platform\SchedulerHeartbeat;
+use App\Services\Social\FacebookPageOAuth;
 use App\Services\Social\MetaGraphClient;
 use App\Services\Social\SocialAnalyticsService;
 use App\Services\Social\SocialApiException;
@@ -37,6 +38,7 @@ class SocialController extends Controller
         private readonly SocialOAuthService $oauth,
         private readonly SocialEntitlements $entitlements,
         private readonly SocialAutomation $automation,
+        private readonly FacebookPageOAuth $facebook,
     ) {}
 
     public static function authorizeSocial(Request $r, string $permission): int
@@ -60,14 +62,16 @@ class SocialController extends Controller
         $rbac = app(RbacService::class);
         $permissions = $r->attributes->get('business_permissions', []);
         $providers = [];
-        foreach (SocialConnection::PROVIDERS as $provider) {
+        foreach (SocialConnection::PUBLISHING_PROVIDERS as $provider) {
             $destinations = SocialPostDestination::where('business_id', $bid)->where('provider', $provider);
             $providers[$provider] = [
                 'configured' => SocialOAuthService::configured($provider),
                 'setup_message' => SocialOAuthService::configured($provider) ? null : SocialOAuthService::notReadyMessage($provider),
-                'capabilities' => $provider === 'instagram'
-                    ? ['publishing' => true, 'messaging' => (bool) config('instagram.messaging_enabled'), 'comments' => (bool) config('instagram.comments_enabled'), 'insights' => (bool) config('instagram.insights_enabled')]
-                    : ['publishing' => true, 'replies' => (bool) config('threads.replies_enabled'), 'mentions' => (bool) config('threads.mentions_enabled'), 'insights' => (bool) config('threads.insights_enabled')],
+                'capabilities' => match ($provider) {
+                    'instagram' => ['publishing' => true, 'messaging' => (bool) config('instagram.messaging_enabled'), 'comments' => (bool) config('instagram.comments_enabled'), 'insights' => (bool) config('instagram.insights_enabled')],
+                    'threads' => ['publishing' => true, 'replies' => (bool) config('threads.replies_enabled'), 'mentions' => (bool) config('threads.mentions_enabled'), 'insights' => (bool) config('threads.insights_enabled')],
+                    'facebook' => ['publishing' => true],
+                },
                 'formats' => SocialPostService::FORMATS[$provider],
                 // Not secrets: the addresses to type into the Meta app settings.
                 'redirect_uri' => config($provider.'.redirect_uri'), 'webhook_url' => config($provider.'.webhook_url'),
@@ -100,12 +104,14 @@ class SocialController extends Controller
     public function connect(Request $r)
     {
         $bid = self::authorizeSocial($r, 'social.manage');
-        $provider = self::provider($r);
+        $provider = (string) $r->route('provider');
         if (! SocialOAuthService::configured($provider)) {
             return ApiResponse::error(SocialOAuthService::notReadyMessage($provider), 'SOCIAL_NOT_CONFIGURED', 422);
         }
         $data = $r->validate(['client' => 'nullable|in:web,mobile']);
-        $this->entitlements->assertCanConnect($bid, $provider);
+        if ($provider !== 'facebook') {
+            $this->entitlements->assertCanConnect($bid, $provider);
+        }
 
         return ApiResponse::success(['url' => $this->oauth->authorizationUrl($provider, $bid, $r->user()->id, $data['client'] ?? 'mobile'),
             'expires_in_minutes' => SocialOAuthService::STATE_TTL_MINUTES, 'scopes' => $this->oauth->requestedScopes($provider)]);
@@ -126,16 +132,18 @@ class SocialController extends Controller
         if ($r->filled('error') || ! $r->filled('code')) {
             return $this->finish($provider, $identity, 'cancelled', $label.' connection was cancelled. Nothing was changed.', 200);
         }
-        $member = DB::table('business_user')->where('business_id', $identity['business_id'])->where('user_id', $identity['user_id'])->where('employment_status', 'active')->first();
-        $rbac = app(RbacService::class);
-        $allowed = $member && ($rbac->isBusinessAdmin($identity['user_id'], $identity['business_id'])
-            || $rbac->allows($rbac->effectivePermissions($identity['user_id'], $identity['business_id'], $member->role_id), 'social.manage'));
-        if (! $allowed || ! SocialOAuthService::configured($provider)) {
+        if (! $this->canCompleteConnection($identity) || ! SocialOAuthService::configured($provider)) {
             return $this->finish($provider, $identity, 'error', 'You can no longer connect '.$label.' for this business.', 403);
         }
         try {
+            if ($provider === 'facebook') {
+                $selection = $this->facebook->discover((string) $r->query('code'), $identity);
+
+                return response()->view('social.callback', $selection + ['provider' => $provider, 'result' => 'select', 'message' => ''])
+                    ->header('Cache-Control', 'no-store')->header('Referrer-Policy', 'no-referrer');
+            }
             $token = $this->oauth->exchangeCode($provider, (string) $r->query('code'));
-            $publish = $provider === 'instagram' ? 'instagram_business_content_publish' : 'threads_content_publish';
+            $publish = SocialConnection::PUBLISHING_SCOPES[$provider];
             if ($token['permissions'] !== [] && ! in_array($publish, $token['permissions'], true)) {
                 return $this->finish($provider, $identity, 'error', 'Publishing permission was not granted. Connect again and allow Dhanode to publish.', 422);
             }
@@ -161,10 +169,47 @@ class SocialController extends Controller
         }
     }
 
+    public function selectFacebookPage(Request $r)
+    {
+        $data = $r->validate(['selection' => 'required|string|alpha_num:ascii|size:64', 'page_id' => 'required|string|regex:/^\d{1,40}$/']);
+        $selection = $this->facebook->takeSelection($data['selection']);
+        if (! $selection) {
+            return $this->finish('facebook', null, 'error', 'This Page selection expired or was already used. Start again from Dhanode.', 410);
+        }
+        $identity = $selection['identity'];
+        if (! $this->canCompleteConnection($identity) || ! SocialOAuthService::configured('facebook')) {
+            return $this->finish('facebook', $identity, 'error', 'You can no longer connect Facebook for this business.', 403);
+        }
+        try {
+            $connection = $this->facebook->connectPage($selection, $data['page_id'], $this->oauth, $this->entitlements);
+            SocialAudit::record($identity['business_id'], $identity['user_id'], 'facebook', 'account.connected', 'social_connection', $connection->id, ['scopes' => $connection->scopes]);
+            SocialNotifier::connection($connection, 'connected', 'Facebook Page connected', $connection->name.' is connected to Dhanode.');
+
+            return $this->finish('facebook', $identity, 'connected', $connection->name.' is connected to Dhanode.', 200);
+        } catch (ValidationException $e) {
+            return $this->finish('facebook', $identity, 'error', (string) collect($e->errors())->flatten()->first(), 422);
+        } catch (SocialApiException $e) {
+            return $this->finish('facebook', $identity, 'error', $e->getMessage(), 502);
+        }
+    }
+
+    private function canCompleteConnection(array $identity): bool
+    {
+        $businessId = $identity['business_id'];
+        $userId = $identity['user_id'];
+        $member = DB::table('business_user')->where('business_id', $businessId)->where('user_id', $userId)->where('employment_status', 'active')->first();
+        $rbac = app(RbacService::class);
+
+        return $member && ($rbac->isBusinessAdmin($userId, $businessId)
+            || $rbac->allows($rbac->effectivePermissions($userId, $businessId, $member->role_id), 'social.manage'));
+    }
+
     private function finish(string $provider, ?array $identity, string $result, string $message, int $status)
     {
         if (($identity['client'] ?? null) === 'web') {
-            return redirect('/admin/'.$provider.'?'.http_build_query(['social' => $result, 'message' => $message]));
+            $page = $provider === 'facebook' ? 'social' : $provider;
+
+            return redirect('/admin/'.$page.'?'.http_build_query(['social' => $result, 'message' => $message]));
         }
 
         return response()->view('social.callback', ['provider' => $provider, 'result' => $result, 'message' => $message], $status)
@@ -184,6 +229,7 @@ class SocialController extends Controller
         $bid = self::authorizeSocial($r, 'social.manage');
         $connection = $this->findConnection($bid, $r);
         abort_if($connection->status === 'disconnected', 422, 'This account is disconnected. Connect it again.');
+        abort_if($connection->provider === 'facebook' && ! SocialOAuthService::configured('facebook'), 422, SocialOAuthService::notReadyMessage('facebook'));
         $result = $this->oauth->healthCheck($connection);
         if ($result['active'] && $connection->provider === 'instagram' && ! $connection->webhook_subscribed_at) {
             $this->oauth->subscribeWebhooks($connection->fresh());

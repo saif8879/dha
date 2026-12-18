@@ -5,24 +5,27 @@ use App\Http\Controllers\Api\V1\SocialInboxController;
 use App\Http\Controllers\Api\V1\SocialLeadFormController;
 use App\Http\Controllers\Api\V1\SocialPostController;
 use App\Http\Controllers\Api\V1\SocialWebhookController;
+use App\Models\SocialConnection;
 use Illuminate\Support\Facades\Route;
 
 // Instagram and Threads. Redirect URLs to save in the Meta app: ${APP_URL}/api/v1/instagram/callback and ${APP_URL}/api/v1/threads/callback.
 Route::get('/instagram/callback', [SocialController::class, 'callback'])->defaults('provider', 'instagram')->middleware('throttle:20,1,social-callback')->name('api.instagram.callback');
 Route::get('/threads/callback', [SocialController::class, 'callback'])->defaults('provider', 'threads')->middleware('throttle:20,1,social-callback')->name('api.threads.callback');
+Route::get('/facebook/callback', [SocialController::class, 'callback'])->defaults('provider', 'facebook')->middleware('throttle:20,1,social-callback')->name('api.facebook.callback');
+Route::post('/facebook/pages/select', [SocialController::class, 'selectFacebookPage'])->middleware('throttle:20,1,social-callback')->name('api.facebook.select-page');
 
 // Webhooks (callback URL ${APP_URL}/api/v1/webhooks/{instagram|threads}); the POST body is checked against X-Hub-Signature-256.
 Route::get('/webhooks/{provider}', [SocialWebhookController::class, 'verify'])->whereIn('provider', ['instagram', 'threads'])->middleware('throttle:30,1,social-webhook-verify');
 Route::post('/webhooks/{provider}', [SocialWebhookController::class, 'receive'])->whereIn('provider', ['instagram', 'threads'])->middleware('throttle:600,1,social-webhook');
-Route::post('/{provider}/deauthorize', [SocialWebhookController::class, 'deauthorize'])->whereIn('provider', ['instagram', 'threads'])->middleware('throttle:60,1,social-deauth');
-Route::post('/{provider}/data-deletion', [SocialWebhookController::class, 'dataDeletion'])->whereIn('provider', ['instagram', 'threads'])->middleware('throttle:60,1,social-deauth');
+Route::post('/{provider}/deauthorize', [SocialWebhookController::class, 'deauthorize'])->whereIn('provider', SocialConnection::PUBLISHING_PROVIDERS)->middleware('throttle:60,1,social-deauth');
+Route::post('/{provider}/data-deletion', [SocialWebhookController::class, 'dataDeletion'])->whereIn('provider', SocialConnection::PUBLISHING_PROVIDERS)->middleware('throttle:60,1,social-deauth');
 Route::get('/social/deletion/{code}', [SocialWebhookController::class, 'deletionStatus'])->where('code', '[a-z0-9]{26}')->middleware('throttle:60,1,social-deauth');
 // Meta downloads post media through this signed, expiring link.
 Route::get('/social/media/{media}', [SocialWebhookController::class, 'media'])->where('media', '[0-9A-Za-z]{26}')->middleware(['signed', 'throttle:120,1,social-media'])->name('social.media.public');
 
 Route::prefix('/businesses/{business}/social')->middleware(['auth:sanctum', 'tenant', 'throttle:180,1,social'])->group(function () {
     Route::get('/', [SocialController::class, 'overview']);
-    Route::post('/connect/{provider}', [SocialController::class, 'connect'])->whereIn('provider', ['instagram', 'threads'])->middleware('throttle:10,1,social-connect');
+    Route::post('/connect/{provider}', [SocialController::class, 'connect'])->whereIn('provider', SocialConnection::PUBLISHING_PROVIDERS)->middleware('throttle:10,1,social-connect');
     Route::get('/accounts', [SocialController::class, 'accounts']);
     Route::post('/accounts/{connection}/check', [SocialController::class, 'check'])->middleware('throttle:10,1,social-check');
     Route::post('/accounts/{connection}/disconnect', [SocialController::class, 'disconnect']);

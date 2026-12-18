@@ -17,7 +17,7 @@ class SocialSync extends Command
 
     public function handle(ThreadsEngagementService $threads, SocialAnalyticsService $analytics): int
     {
-        $connections = SocialConnection::where('status', 'connected')->orderBy('id')->get();
+        $connections = SocialConnection::where('status', 'connected')->whereIn('provider', SocialConnection::PROVIDERS)->orderBy('id')->get();
         foreach ($connections as $c) {
             try {
                 if ($this->option('followers')) {

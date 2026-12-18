@@ -11,6 +11,14 @@ class SocialConnection extends Model
 {
     public const PROVIDERS = ['instagram', 'threads'];
 
+    public const PUBLISHING_PROVIDERS = [...self::PROVIDERS, 'facebook'];
+
+    public const PUBLISHING_SCOPES = [
+        'instagram' => 'instagram_business_content_publish',
+        'threads' => 'threads_content_publish',
+        'facebook' => 'pages_manage_posts',
+    ];
+
     protected $guarded = ['id'];
 
     protected $hidden = ['access_token'];

@@ -32,7 +32,7 @@ class SocialEntitlements
             'accounts' => $limit($provider.'_accounts', (int) config($provider.'.defaults.accounts')),
             'monthly_posts' => $limit($provider.'_publishing', (int) config($provider.'.defaults.monthly_posts')),
             'scheduled_posts' => $limit($provider.'_scheduled_posts', (int) config($provider.'.defaults.scheduled_posts')),
-            'analytics' => $enabled($provider.'_analytics'),
+            'analytics' => $provider !== 'facebook' && $enabled($provider.'_analytics'),
             'ai_content' => $enabled('social_ai_content'),
             'plan_rules' => $rules->isNotEmpty(),
             // Shown only: without an active plan the pages say "Needs a plan" instead of a limit like "0 / 300".
@@ -102,6 +102,10 @@ class SocialEntitlements
 
     public static function label(string $provider): string
     {
-        return $provider === 'threads' ? 'Threads' : 'Instagram';
+        return match ($provider) {
+            'threads' => 'Threads',
+            'facebook' => 'Facebook',
+            default => 'Instagram',
+        };
     }
 }

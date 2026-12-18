@@ -7,11 +7,11 @@
     $ads = $data['ads'];
     $num = fn ($n) => number_format((int) $n);
     $money = fn (?int $minor, ?string $currency) => $minor === null ? null : (strtoupper((string) $currency) === 'INR' ? '₹' : strtoupper((string) $currency).' ').number_format($minor / 100, 2);
-    $colours = ['instagram' => 'var(--mkt-instagram)', 'threads' => 'var(--mkt-threads)', 'linkedin' => 'var(--mkt-linkedin)', 'youtube' => 'var(--mkt-youtube)'];
-    $names = ['instagram' => 'Instagram', 'threads' => 'Threads', 'linkedin' => 'LinkedIn', 'youtube' => 'YouTube'];
+    $colours = ['instagram' => 'var(--mkt-instagram)', 'threads' => 'var(--mkt-threads)', 'facebook' => 'var(--mkt-facebook)', 'linkedin' => 'var(--mkt-linkedin)', 'youtube' => 'var(--mkt-youtube)'];
+    $names = ['instagram' => 'Instagram', 'threads' => 'Threads', 'facebook' => 'Facebook Pages', 'linkedin' => 'LinkedIn', 'youtube' => 'YouTube'];
     $isCustom = $period['key'] === 'custom';
     $create = array_filter([
-        $can['social'] ? ['Instagram or Threads post', route('admin.social', ['tab' => 'compose']), 'instagram'] : null,
+        $can['social'] ? ['Social post', route('admin.social', ['tab' => 'compose']), 'mixed'] : null,
         $can['linkedin'] ? ['LinkedIn post', route('admin.linkedin'), 'linkedin'] : null,
         $can['youtube'] ? ['YouTube video', route('admin.youtube.index'), 'youtube'] : null,
         $can['meta'] ? ['Ad campaign (Facebook & Instagram)', route('admin.meta-ads.create-edit-campaign'), 'meta'] : null,

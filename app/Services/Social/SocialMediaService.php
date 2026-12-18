@@ -149,13 +149,34 @@ class SocialMediaService
      *
      * @return array<int, string> problems in plain words; empty when it can be published
      */
-    public function problems(SocialPost $post, string $provider, string $format, ?string $caption): array
+    public function problems(SocialPost $post, string $provider, string $format, ?string $caption, array $options = []): array
     {
         $items = $post->media->where('role', 'item')->values();
         $images = $items->where('kind', 'image');
         $videos = $items->where('kind', 'video');
         $problems = [];
         $caption = (string) $caption;
+
+        if ($provider === 'facebook') {
+            $link = $options['link_attachment'] ?? data_get($post->metadata, 'link_attachment');
+            if (mb_strlen($caption) > config('facebook.caption_max')) {
+                $problems[] = 'The Facebook caption is longer than '.config('facebook.caption_max').' characters.';
+            }
+            $photoMax = (int) config('facebook.photo_max');
+            match ($format) {
+                'text' => $items->isNotEmpty() ? $problems[] = 'A Facebook text or link post cannot include uploaded media.' : null,
+                'image' => $items->count() !== 1 || $images->count() !== 1 ? $problems[] = 'A Facebook photo post needs exactly one photo.' : null,
+                'carousel' => $images->count() !== $items->count() || $images->count() < 2 || $images->count() > $photoMax
+                    ? $problems[] = 'A Facebook multi-photo post needs 2 to '.$photoMax.' photos.' : null,
+                'video' => $items->count() !== 1 || $videos->count() !== 1 ? $problems[] = 'A Facebook video post needs exactly one video.' : null,
+                default => $problems[] = 'Unknown Facebook format.',
+            };
+            if ($format === 'text' && trim($caption) === '' && blank($link)) {
+                $problems[] = 'Write text or add a link for the Facebook post.';
+            }
+
+            return $problems;
+        }
 
         if ($provider === 'instagram') {
             if (mb_strlen($caption) > (int) config('instagram.caption_max')) {

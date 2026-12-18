@@ -20,7 +20,7 @@ class SocialOAuthService
 
     public static function configured(string $provider): bool
     {
-        return in_array($provider, SocialConnection::PROVIDERS, true) && (bool) config($provider.'.enabled')
+        return in_array($provider, SocialConnection::PUBLISHING_PROVIDERS, true) && (bool) config($provider.'.enabled')
             && filled(config($provider.'.app_id')) && filled(config($provider.'.app_secret')) && filled(config($provider.'.redirect_uri'));
     }
 
@@ -34,9 +34,11 @@ class SocialOAuthService
     public function requestedScopes(string $provider): array
     {
         $scopes = (array) config($provider.'.scopes.basic');
-        $optional = $provider === 'instagram'
-            ? ['messaging' => 'messaging_enabled', 'comments' => 'comments_enabled', 'insights' => 'insights_enabled']
-            : ['replies' => 'replies_enabled', 'insights' => 'insights_enabled', 'mentions' => 'mentions_enabled'];
+        $optional = match ($provider) {
+            'instagram' => ['messaging' => 'messaging_enabled', 'comments' => 'comments_enabled', 'insights' => 'insights_enabled'],
+            'threads' => ['replies' => 'replies_enabled', 'insights' => 'insights_enabled', 'mentions' => 'mentions_enabled'],
+            default => [],
+        };
         foreach ($optional as $group => $flag) {
             if (config($provider.'.'.$flag)) {
                 $scopes = array_merge($scopes, (array) config($provider.'.scopes.'.$group));
@@ -55,6 +57,13 @@ class SocialOAuthService
         if ($provider === 'instagram') {
             // Lets the person pick another Instagram account instead of the one already signed in, so a business can add several.
             $query['force_reauth'] = 'true';
+        }
+        if ($provider === 'facebook') {
+            $query['auth_type'] = 'rerequest';
+            if ($configId = config('facebook.login_config_id')) {
+                unset($query['scope']);
+                $query['config_id'] = $configId;
+            }
         }
 
         return config($provider.'.oauth_authorize_url').'?'.http_build_query($query, '', '&', PHP_QUERY_RFC3986);
@@ -125,8 +134,12 @@ class SocialOAuthService
                 'profile_picture_url' => self::safeImageUrl($profile['profile_picture_url'] ?? $profile['threads_profile_picture_url'] ?? null),
                 'followers_count' => isset($profile['followers_count']) ? (int) $profile['followers_count'] : $connection->followers_count,
                 'media_count' => isset($profile['media_count']) ? (int) $profile['media_count'] : $connection->media_count,
-                'account_type' => $provider === 'instagram' ? 'professional' : 'threads_profile',
-                'access_token' => $token['access_token'], 'expires_at' => now()->addSeconds($token['expires_in']),
+                'account_type' => match ($provider) {
+                    'instagram' => 'professional',
+                    'facebook' => 'page',
+                    default => 'threads_profile',
+                },
+                'access_token' => $token['access_token'], 'expires_at' => $token['expires_in'] === null ? null : now()->addSeconds($token['expires_in']),
                 'scopes' => $token['permissions'] ?: $this->requestedScopes($provider), 'status' => 'connected',
                 'last_checked_at' => now(), 'token_refreshed_at' => now(), 'last_error' => null, 'expiry_warned_at' => null,
             ])->save();
@@ -189,7 +202,9 @@ class SocialOAuthService
     public function healthCheck(SocialConnection $connection): array
     {
         try {
-            $profile = $this->profile($connection->provider, $connection->access_token);
+            $profile = $connection->provider === 'facebook'
+                ? app(FacebookPageOAuth::class)->profile($connection)
+                : $this->profile($connection->provider, $connection->access_token);
             $connection->forceFill([
                 'username' => Str::limit((string) ($profile['username'] ?? $connection->username), 95, '') ?: $connection->username,
                 'profile_picture_url' => self::safeImageUrl($profile['profile_picture_url'] ?? $profile['threads_profile_picture_url'] ?? null) ?? $connection->profile_picture_url,

@@ -42,7 +42,11 @@ class SocialPublisher
         }
         $post = $destination->post;
         try {
-            $delay = $destination->provider === 'instagram' ? $this->instagram($destination, $post) : $this->threads($destination, $post);
+            $delay = match ($destination->provider) {
+                'instagram' => $this->instagram($destination, $post),
+                'threads' => $this->threads($destination, $post),
+                'facebook' => $this->facebook($destination, $post),
+            };
             $destination->forceFill(['next_attempt_at' => $delay ? now()->addSeconds($delay) : null])->save();
         } catch (SocialApiException $e) {
             $delay = $this->handleFailure($destination, $e);
@@ -56,6 +60,112 @@ class SocialPublisher
         }
 
         return $delay;
+    }
+
+    private function facebook(SocialPostDestination $d, SocialPost $post): ?int
+    {
+        if ($d->publish_requested_at && ! $d->container_id) {
+            $this->verification($d, 'Facebook may have published this post. Check the Page before trying again.');
+
+            return null;
+        }
+        $c = $this->usableConnection($d);
+        if ($d->container_id && $d->format === 'video') {
+            return $this->facebookVideoStatus($d, $c);
+        }
+        if (! SocialOAuthService::configured('facebook')) {
+            throw new SocialApiException(SocialOAuthService::notReadyMessage('facebook'), 'SOCIAL_NOT_CONFIGURED');
+        }
+        $this->preflight($d, $post);
+        $url = $this->client->url('facebook', $c->provider_user_id.'/feed');
+        $caption = $d->caption ?? $post->caption ?? '';
+        $items = $post->media->where('role', 'item')->values();
+        $params = ['message' => $caption];
+        if ($d->format === 'text') {
+            $link = data_get($d->options, 'link_attachment') ?? data_get($post->metadata, 'link_attachment');
+            $params = array_filter($params + ['link' => $link], fn ($value) => filled($value));
+        } elseif ($d->format === 'image') {
+            $url = $this->client->url('facebook', $c->provider_user_id.'/photos');
+            $params = ['url' => $this->media->publicUrl($items[0]), 'caption' => $caption];
+        } elseif ($d->format === 'carousel') {
+            $photos = (array) $d->child_container_ids;
+            foreach ($items as $index => $item) {
+                if (! isset($photos[$index])) {
+                    $photos[$index] = $this->createContainer('facebook', $c, $c->provider_user_id.'/photos', [
+                        'url' => $this->media->publicUrl($item), 'published' => 'false',
+                    ], $d, 'photo');
+                    $d->forceFill(['child_container_ids' => $photos])->save();
+                }
+                $params['attached_media['.$index.']'] = json_encode(['media_fbid' => $photos[$index]], JSON_THROW_ON_ERROR);
+            }
+        } elseif ($d->format === 'video') {
+            $url = 'https://graph-video.facebook.com/'.config('facebook.graph_version').'/'.$c->provider_user_id.'/videos';
+            $params = ['file_url' => $this->media->publicUrl($items[0]), 'description' => $caption, 'published' => 'true'];
+        }
+
+        // Claim before sending a non-idempotent request. A crash after this point requires a Page check.
+        if (! SocialPostDestination::whereKey($d->id)->whereIn('status', ['queued', 'processing', 'publishing'])
+            ->whereNull('publish_requested_at')->update(['status' => 'publishing', 'publish_requested_at' => now()])) {
+            return null;
+        }
+        $d->refresh();
+        try {
+            $response = $this->client->send('facebook', fn () => $this->client->request($c->access_token)->asForm()->post($url, $params),
+                creates: true, action: 'publishing the Page post');
+        } catch (SocialApiException $e) {
+            if (! $e->uncertain) {
+                $d->forceFill(['publish_requested_at' => null])->save();
+            }
+            throw $e;
+        }
+        $id = (string) ($response->json('post_id') ?: $response->json('id'));
+        if ($id !== '' && $d->format === 'video') {
+            $d->forceFill(['container_id' => $id, 'container_created_at' => now()])->save();
+
+            return 30;
+        }
+
+        return $this->markPublished($d, $c, $id, $id === '' ? null : $this->facebookPermalink($c, $id));
+    }
+
+    private function facebookVideoStatus(SocialPostDestination $d, SocialConnection $c): ?int
+    {
+        $data = $this->client->send('facebook', fn () => $this->client->request($c->access_token)
+            ->get($this->client->url('facebook', $d->container_id), ['fields' => 'status,permalink_url']),
+            action: 'checking the Page video')->json();
+        $phase = data_get($data, 'status.publishing_phase.publish_status');
+        if ($phase === 'published' ||
+            ($phase === null && data_get($data, 'status.video_status') === 'ready' && filled($data['permalink_url'] ?? null))) {
+            return $this->markPublished($d, $c, $d->container_id, $this->facebookPermalink($c, $d->container_id, $data['permalink_url'] ?? null, true));
+        }
+        if (in_array('error', [
+            data_get($data, 'status.video_status'),
+            data_get($data, 'status.processing_phase.status'),
+            data_get($data, 'status.publishing_phase.status'),
+            $phase,
+        ], true)) {
+            return $this->fail($d, 'META_VIDEO_FAILED', 'Facebook could not process the video. Check the file before retrying.');
+        }
+        if ($d->container_created_at->lt(now()->subMinutes((int) config('facebook.processing_timeout_minutes')))) {
+            $this->verification($d, 'Facebook has not confirmed this video. Check the Page before trying again.');
+
+            return null;
+        }
+
+        return 60;
+    }
+
+    private function facebookPermalink(SocialConnection $c, string $id, ?string $link = null, bool $video = false): string
+    {
+        $link ??= $video ? null : rescue(fn () => $this->client->send('facebook', fn () => $this->client->request($c->access_token)
+            ->get($this->client->url('facebook', $id), ['fields' => 'permalink_url']), action: 'reading the Page post link')->json('permalink_url'), null, false);
+        if (is_string($link) && str_starts_with($link, '/') && ! str_starts_with($link, '//')) {
+            $link = 'https://www.facebook.com'.$link;
+        }
+
+        return is_string($link) && parse_url($link, PHP_URL_SCHEME) === 'https'
+            && in_array(parse_url($link, PHP_URL_HOST), ['facebook.com', 'www.facebook.com', 'm.facebook.com'], true)
+            ? $link : 'https://www.facebook.com/'.rawurlencode($id);
     }
 
     // ---- Instagram ---------------------------------------------------------------------------------------
@@ -287,11 +397,11 @@ class SocialPublisher
         if (! $post->approved_hash || ! hash_equals($post->approved_hash, $this->posts->contentHash($post))) {
             throw ValidationException::withMessages(['post' => 'The content changed after it was approved. Open the post and publish or schedule it again.']);
         }
-        $scope = $d->provider === 'instagram' ? 'instagram_business_content_publish' : 'threads_content_publish';
+        $scope = SocialConnection::PUBLISHING_SCOPES[$d->provider];
         if (! $d->connection->hasScope($scope)) {
             throw new SocialApiException('Publishing permission was revoked. Reconnect the account and allow publishing.', 'META_PERMISSION');
         }
-        if ($problems = $this->media->problems($post, $d->provider, $d->format, $d->caption ?? $post->caption)) {
+        if ($problems = $this->media->problems($post, $d->provider, $d->format, $d->caption ?? $post->caption, (array) $d->options)) {
             throw ValidationException::withMessages(['post' => $problems[0]]);
         }
         $this->entitlements->assertPublishing($post->business_id, $d->provider);

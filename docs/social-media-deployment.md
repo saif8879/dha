@@ -1,7 +1,7 @@
 # Deploying Instagram, Threads and the Social Media workspace
 
-This guide covers the server side. The Meta app setup is in `docs/instagram-integration.md`,
-`docs/threads-integration.md` and `docs/meta-app-review.md`.
+This guide covers the server side. See the app setup guides for [Instagram](instagram-integration.md),
+[Threads](threads-integration.md), [Facebook Page publishing](facebook-publishing.md) and [Meta App Review](meta-app-review.md).
 
 ## 1. Before deploying
 

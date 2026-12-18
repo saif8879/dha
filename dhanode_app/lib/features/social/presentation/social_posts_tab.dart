@@ -209,7 +209,7 @@ class SoPostCard extends StatelessWidget {
                 Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
-                        '@${soMap(d['account'])['username'] ?? ''}: ${d['error']}',
+                        '${soAccountLabel(soMap(d['account']))}: ${d['error']}',
                         style: const TextStyle(
                             fontSize: 12, color: DhanodeColors.error))),
           ]),
@@ -253,10 +253,10 @@ Future<bool> showPostActions(
             _option(c, 'retry', Icons.refresh, 'Retry failed accounts'),
           for (final d in toCheck)
             _option(c, 'check:${d['id']}', Icons.help_outline,
-                'Check @${soMap(d['account'])['username'] ?? ''} on ${soProviderLabel(d['provider']?.toString())}'),
+                'Check ${soAccountLabel(soMap(d['account']))} on ${soProviderLabel(d['provider']?.toString())}'),
           for (final d in links)
             _option(c, 'open:${d['permalink']}', Icons.open_in_new,
-                'Open on ${soProviderLabel(d['provider']?.toString())} (@${soMap(d['account'])['username'] ?? ''})'),
+                'Open on ${soProviderLabel(d['provider']?.toString())} (${soAccountLabel(soMap(d['account']))})'),
           if (ctx.can('create'))
             _option(c, 'duplicate', Icons.copy_outlined, 'Duplicate as new draft'),
           if (ctx.can('delete') && canDelete)
@@ -290,7 +290,7 @@ Future<bool> showPostActions(
   switch (choice) {
     case 'publish':
       final names = destinations
-          .map((d) => '@${soMap(d['account'])['username'] ?? ''} (${soProviderLabel(d['provider']?.toString())})')
+          .map((d) => '${soAccountLabel(soMap(d['account']))} (${soProviderLabel(d['provider']?.toString())})')
           .join(', ');
       if (!await _confirm(context, 'Publish now?',
           'This approves the post and sends it to $names. It is marked published only when ${destinations.length > 1 ? 'they confirm' : 'it confirms'} it.',

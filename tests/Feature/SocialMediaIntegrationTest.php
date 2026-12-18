@@ -284,6 +284,129 @@ class SocialMediaIntegrationTest extends TestCase
 
     // ---- publishing ---------------------------------------------------------------------------------------
 
+    public function test_facebook_page_selection_and_scheduled_post_use_only_the_selected_page_token(): void
+    {
+        Queue::fake();
+        [, $business, $base] = $this->tenant();
+        $this->enableFacebookPublishing();
+        $this->routes = [
+            'GET graph.facebook.com/v23.0/oauth/access_token' => fn (HttpRequest $r) => [
+                'access_token' => str_contains($r->url(), 'fb_exchange_token') ? 'long-user-token' : 'short-user-token',
+            ],
+            'GET graph.facebook.com/v23.0/me' => fn (HttpRequest $r) => $r->hasHeader('Authorization', 'Bearer page-token')
+                ? ['id' => '12345', 'name' => 'Selected Page'] : ['id' => '9000'],
+            'GET graph.facebook.com/v23.0/me/permissions' => ['data' => collect(config('facebook.scopes.basic'))
+                ->map(fn ($permission) => ['permission' => $permission, 'status' => 'granted'])->all()],
+            'GET graph.facebook.com/v23.0/me/accounts' => ['data' => [
+                ['id' => '12345', 'name' => 'Selected Page', 'tasks' => ['PROFILE_PLUS_CREATE_CONTENT'], 'access_token' => 'page-token'],
+                ['id' => '12346', 'name' => 'Read Only Page', 'tasks' => ['ANALYZE'], 'access_token' => 'other-page-token'],
+            ]],
+            'POST graph.facebook.com/v23.0/12345/feed' => function (HttpRequest $r) {
+                $this->assertTrue($r->hasHeader('Authorization', 'Bearer page-token'));
+                $this->assertSame('https://example.test/store', $r['link']);
+
+                return ['id' => '12345_67890'];
+            },
+            'GET graph.facebook.com/v23.0/12345_67890' => ['permalink_url' => 'https://www.facebook.com/12345/posts/67890'],
+        ];
+        $url = $this->postJson($base.'/connect/facebook', ['client' => 'web'])->assertOk()->json('data.url');
+        parse_str(parse_url($url, PHP_URL_QUERY), $query);
+        $this->assertSame('pages_show_list,pages_read_engagement,pages_manage_posts', $query['scope']);
+        $callback = $this->get('/api/v1/facebook/callback?'.http_build_query(['state' => $query['state'], 'code' => 'test-code']));
+        $callback->assertOk()->assertSee('Selected Page')->assertDontSee('Read Only Page')->assertDontSee('page-token');
+        $selection = $callback->viewData('selection');
+        $this->post('/api/v1/facebook/pages/select', ['selection' => $selection, 'page_id' => '12345'])->assertRedirectContains('/admin/social');
+        $this->post('/api/v1/facebook/pages/select', ['selection' => $selection, 'page_id' => '12345'])->assertGone();
+        $page = SocialConnection::where('provider', 'facebook')->sole();
+        $this->assertSame($business->id, $page->business_id);
+        $this->assertSame('9000', $page->alt_user_id);
+        $this->assertNotSame('page-token', $page->getRawOriginal('access_token'));
+        $this->getJson($base)->assertOk()->assertJsonPath('data.providers.facebook.accounts.0.name', 'Selected Page')->assertDontSee('page-token');
+
+        $post = $this->draft($base, [['connection_id' => $page->public_id, 'format' => 'text']], [
+            'caption' => null, 'link_attachment' => 'https://example.test/store',
+        ]);
+        $this->postJson($base.'/posts/'.$post['id'].'/schedule', [
+            'scheduled_at' => now('Asia/Kolkata')->addHour()->format('Y-m-d\TH:i'),
+        ])->assertOk()->assertJsonPath('data.status', 'scheduled');
+        $this->artisan('social:dispatch')->assertSuccessful();
+        Queue::assertNothingPushed();
+        $this->travel(61)->minutes();
+        $this->artisan('social:dispatch')->assertSuccessful();
+        $destination = $this->runPublisher($post['destinations'][0]['id']);
+        $this->assertSame('published', $destination->status);
+        $this->assertSame('https://www.facebook.com/12345/posts/67890', $destination->permalink);
+    }
+
+    public function test_facebook_multi_photo_publish_resumes_without_reposting_after_an_uncertain_response(): void
+    {
+        Queue::fake();
+        [, $business, $base] = $this->tenant();
+        $this->enableFacebookPublishing();
+        $page = $this->account($business, 'facebook', ['provider_user_id' => '12345', 'scopes' => config('facebook.scopes.basic')]);
+        $post = $this->draft($base, [['connection_id' => $page->public_id, 'format' => 'carousel']]);
+        $this->upload($base, $post['id'], $this->imageUpload('first.jpg'));
+        $this->upload($base, $post['id'], $this->imageUpload('second.png'));
+        $this->routes = [
+            'POST graph.facebook.com/v23.0/12345/photos' => fn (HttpRequest $r) => [
+                'id' => (string) (100 + count($this->calls('POST', 'graph.facebook.com/v23.0/12345/photos'))),
+            ],
+            'POST graph.facebook.com/v23.0/12345/feed' => new ConnectionException('Timed out after sending'),
+        ];
+        $this->postJson($base.'/posts/'.$post['id'].'/publish')->assertOk();
+        $destination = $this->runPublisher($post['destinations'][0]['id']);
+        $this->assertSame('verification_required', $destination->status);
+        $uploads = $this->calls('POST', 'graph.facebook.com/v23.0/12345/photos');
+        $this->assertCount(2, $uploads);
+        $this->assertSame('false', $uploads[0]['data']['published']);
+        $this->assertStringContainsString('signature=', $uploads[0]['data']['url']);
+        $publishes = $this->calls('POST', 'graph.facebook.com/v23.0/12345/feed');
+        $this->assertCount(1, $publishes);
+        $media = $publishes[0]['data']['attached_media[0]'] ?? $publishes[0]['data']['attached_media'][0];
+        $this->assertJsonStringEqualsJsonString('{"media_fbid":"101"}', $media);
+        $this->postJson($base.'/destinations/'.$destination->public_id.'/resolve', [
+            'published' => true, 'permalink' => 'https://www.facebook.com/12345/posts/67890',
+        ])->assertOk()->assertJsonPath('data.status', 'published');
+    }
+
+    public function test_facebook_video_waits_for_publishing_confirmation(): void
+    {
+        Queue::fake();
+        [, $business, $base] = $this->tenant();
+        $this->enableFacebookPublishing();
+        $page = $this->account($business, 'facebook', ['provider_user_id' => '12345', 'scopes' => config('facebook.scopes.basic')]);
+        $post = $this->draft($base, [['connection_id' => $page->public_id, 'format' => 'video']]);
+        $video = pack('N', 24).'ftypisom'.pack('N', 0).'isommp42'.pack('N', 8).'mdat';
+        $this->post($base.'/posts/'.$post['id'].'/media/uploads/'.str_repeat('b', 26), [
+            'chunk' => UploadedFile::fake()->createWithContent('video-part', $video),
+            'offset' => 0, 'size' => strlen($video), 'name' => 'clip.mp4',
+        ], ['Accept' => 'application/json'])->assertCreated();
+        $this->routes = [
+            'POST graph-video.facebook.com/v23.0/12345/videos' => function (HttpRequest $r) {
+                $this->assertStringContainsString('signature=', $r['file_url']);
+
+                return ['id' => '98765'];
+            },
+            'GET graph.facebook.com/v23.0/98765' => fn () => [
+                'status' => ['publishing_phase' => ['publish_status' => count($this->calls('GET', 'graph.facebook.com/v23.0/98765')) === 1 ? 'draft' : 'published']],
+                'permalink_url' => '/12345/videos/98765/',
+            ],
+        ];
+        $this->postJson($base.'/posts/'.$post['id'].'/publish')->assertOk();
+        $d = $this->runPublisher($post['destinations'][0]['id'], 2);
+        $this->assertSame('publishing', $d->status);
+        $d = $this->runPublisher($post['destinations'][0]['id']);
+        $this->assertSame('published', $d->status);
+        $this->assertSame('https://www.facebook.com/12345/videos/98765/', $d->permalink);
+        $this->assertCount(1, $this->calls('POST', 'graph-video.facebook.com/v23.0/12345/videos'));
+    }
+
+    private function enableFacebookPublishing(): void
+    {
+        config(['facebook.enabled' => true, 'facebook.app_id' => 'fb-app', 'facebook.app_secret' => 'fb-secret',
+            'facebook.graph_version' => 'v23.0', 'facebook.redirect_uri' => 'https://dhanode.test/api/v1/facebook/callback']);
+    }
+
     public function test_instagram_photo_is_published_once_with_real_post_id(): void
     {
         Queue::fake();

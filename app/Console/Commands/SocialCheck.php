@@ -28,6 +28,9 @@ final class SocialCheck extends Command
             $checks[$label.' webhook verify token is set'] = filled(config($provider.'.webhook_verify_token'));
         }
         $checks['APP_URL uses https ('.config('app.url').')'] = str_starts_with((string) config('app.url'), 'https://');
+        if (config('facebook.enabled')) {
+            $checks['Facebook Page publishing app ID, app secret and redirect URL are set'] = SocialOAuthService::configured('facebook');
+        }
         $checks['Queue driver is database or redis ('.$driver.')'] = in_array($driver, ['database', 'redis'], true);
         $checks['Laravel scheduler (cron) ran in the last 5 minutes'] = SchedulerHeartbeat::running();
         foreach ($checks as $label => $ok) {
@@ -41,6 +44,8 @@ final class SocialCheck extends Command
         }
         $this->line('Instagram features      messages '.$this->onOff('instagram.messaging_enabled').', comments '.$this->onOff('instagram.comments_enabled')
             .', insights '.$this->onOff('instagram.insights_enabled'));
+        $this->line('Facebook Page publishing '.$this->onOff('facebook.enabled'));
+        $this->line('Facebook redirect URL   '.config('facebook.redirect_uri'));
         $this->line('Threads features        replies '.$this->onOff('threads.replies_enabled').', mentions '.$this->onOff('threads.mentions_enabled')
             .', insights '.$this->onOff('threads.insights_enabled'));
 

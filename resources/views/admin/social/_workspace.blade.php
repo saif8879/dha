@@ -2,10 +2,10 @@
      Instagram and Threads tokens stay on the server. Every action is checked again on the server. --}}
 @php
     // Posting needs the app keys on the server. Without them the create button stays off and says why.
-    $socialApps = $provider === 'all' ? \App\Models\SocialConnection::PROVIDERS : [$provider];
+    $socialApps = $provider === 'all' ? \App\Models\SocialConnection::PUBLISHING_PROVIDERS : [$provider];
     $postingReady = collect($socialApps)->contains(fn ($app) => \App\Services\Social\SocialOAuthService::configured($app));
     $notReadyText = $provider === 'all'
-        ? 'Instagram and Threads posting is not available yet. We\'ll switch it on soon.'
+        ? 'Posting is not available yet. We\'ll switch it on soon.'
         : \App\Services\Social\SocialOAuthService::notReadyMessage($provider);
     // Thin dividers group the sections: set-up | publishing | engagement | results | settings.
     $breaks = $breaks ?? match ($provider) {

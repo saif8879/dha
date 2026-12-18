@@ -3,8 +3,7 @@ import 'package:dio/dio.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exceptions.dart';
 
-/// Talks to the Dhanode Instagram and Threads API. The app never sees Meta
-/// tokens or the app secret: Instagram and Threads are only called by the server.
+/// Talks to the Dhanode Social API. Meta tokens and app secrets stay on the server.
 class SocialRepository {
   final _api = ApiClient();
 
@@ -75,11 +74,23 @@ class SocialRepository {
     return r.message;
   }
 
-  /// Starts Instagram or Threads sign-in for the app. The server binds the
-  /// one-time state to this business and member; Meta returns to the server.
+  /// The server binds the one-time sign-in state to this business and member.
   Future<Uri> connectUrl(String business, String provider) async {
     final r = await post(business, '/connect/$provider', {'client': 'mobile'});
     final url = (r.data['url'] ?? '').toString();
+    final uri = Uri.tryParse(url);
+    if (provider == 'facebook') {
+      if (uri != null &&
+          uri.scheme == 'https' &&
+          uri.host == 'www.facebook.com' &&
+          uri.userInfo.isEmpty &&
+          uri.port == 443 &&
+          RegExp(r'^/v\d+\.\d+/dialog/oauth$').hasMatch(uri.path) &&
+          uri.hasQuery) {
+        return uri;
+      }
+      throw ApiException('Facebook sign-in could not be started.');
+    }
     final allowed = authorizePrefixes[provider] ?? const <String>[];
     if (!allowed.any(url.startsWith)) {
       throw ApiException(

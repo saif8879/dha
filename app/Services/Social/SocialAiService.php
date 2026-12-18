@@ -117,7 +117,7 @@ class SocialAiService
         if ($cost > 0) {
             $this->credits->assertAvailable($businessId, $cost);
         }
-        $platform = $options['platform'] === 'threads' ? 'Threads' : 'Instagram';
+        $platform = SocialEntitlements::label($options['platform']);
         $limit = $options['platform'] === 'threads' ? 480 : 2000;
         $business = DB::table('businesses')->where('id', $businessId)->first(['name', 'description', 'website_url']);
         $kit = DB::table('brand_kits')->where('business_id', $businessId)->orderByDesc('is_default')->orderByDesc('id')->first();
@@ -126,7 +126,11 @@ class SocialAiService
             'Business: '.($business?->name ?? 'unknown').'. About: '.Str::limit((string) $business?->description, 800).($kit?->tone_of_voice ? ' Brand tone: '.$kit->tone_of_voice.'.' : ''),
             'Rules: never invent customers, reviews, numbers, prices, offers, awards or results. Use [placeholders] for facts that are not given.',
             'No misleading or engagement-bait text. Language: '.($options['language'] ?? 'English').'. Tone: '.($options['tone'] ?? 'friendly').'.',
-            'Each caption under '.$limit.' characters including hashtags. '.($options['platform'] === 'threads' ? 'Threads: at most one topic hashtag.' : 'Instagram: 5 to 15 relevant hashtags, never more than 30.'),
+            'Each caption under '.$limit.' characters including hashtags. '.match ($options['platform']) {
+                'threads' => 'Threads: at most one topic hashtag.',
+                'facebook' => 'Facebook: use hashtags sparingly and only where relevant.',
+                default => 'Instagram: 5 to 15 relevant hashtags, never more than 30.',
+            },
             match ($options['mode']) {
                 'hashtags' => 'Task: suggest hashtags only for the text given. caption must be an empty string.',
                 'rewrite' => 'Task: rewrite and improve the text given (grammar, clarity, hook), keeping its meaning.',

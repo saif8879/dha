@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\SocialConnection;
 use App\Models\SocialMedia;
 use App\Models\SocialPost;
 use App\Models\SocialPostDestination;
@@ -20,6 +21,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /** Content Studio for Instagram and Threads: drafts, media, approval, publishing, scheduling and the calendar. */
@@ -30,7 +32,7 @@ class SocialPostController extends Controller
     public function index(Request $r)
     {
         $bid = SocialController::authorizeSocial($r, 'social.view');
-        $data = $r->validate(['status' => 'nullable|string|max:120', 'provider' => 'nullable|in:instagram,threads', 'account' => 'nullable|string|max:40',
+        $data = $r->validate(['status' => 'nullable|string|max:120', 'provider' => ['nullable', Rule::in(SocialConnection::PUBLISHING_PROVIDERS)], 'account' => 'nullable|string|max:40',
             'q' => 'nullable|string|max:100', 'from' => 'nullable|date', 'to' => 'nullable|date', 'per_page' => 'nullable|integer|min:5|max:100']);
         $query = SocialPost::with(['destinations.connection', 'media'])->where('business_id', $bid)
             ->when($data['status'] ?? null, fn ($q, $s) => $q->whereIn('status', explode(',', $s)))
@@ -233,8 +235,13 @@ class SocialPostController extends Controller
         $data = $r->validate(['published' => 'required|boolean', 'permalink' => 'nullable|url:https|max:500|required_if:published,true'],
             ['permalink.required_if' => 'Paste the link of the post, or tick that it is not there.', 'permalink.url' => 'Paste the full https link of the post.']);
         $host = parse_url((string) ($data['permalink'] ?? ''), PHP_URL_HOST);
-        if (! empty($data['published']) && ! in_array($host, ['www.instagram.com', 'instagram.com', 'www.threads.net', 'threads.net', 'www.threads.com', 'threads.com'], true)) {
-            throw ValidationException::withMessages(['permalink' => 'Paste the link of the post on Instagram or Threads.']);
+        $hosts = match ($destination->provider) {
+            'instagram' => ['www.instagram.com', 'instagram.com'],
+            'threads' => ['www.threads.net', 'threads.net', 'www.threads.com', 'threads.com'],
+            'facebook' => ['www.facebook.com', 'facebook.com', 'm.facebook.com', 'fb.watch'],
+        };
+        if (! empty($data['published']) && ! in_array($host, $hosts, true)) {
+            throw ValidationException::withMessages(['permalink' => 'Paste the link of the post on '.ucfirst($destination->provider).'.']);
         }
         $this->posts->resolve($destination, $r->user()->id, (bool) $data['published'], $data['permalink'] ?? null);
 
@@ -244,7 +251,7 @@ class SocialPostController extends Controller
     public function calendar(Request $r)
     {
         $bid = SocialController::authorizeSocial($r, 'social.view');
-        $data = $r->validate(['from' => 'required|date', 'to' => 'required|date|after:from', 'provider' => 'nullable|in:instagram,threads']);
+        $data = $r->validate(['from' => 'required|date', 'to' => 'required|date|after:from', 'provider' => ['nullable', Rule::in(SocialConnection::PUBLISHING_PROVIDERS)]]);
         $from = Carbon::parse($data['from'])->startOfDay();
         $to = Carbon::parse($data['to'])->endOfDay();
         abort_if($from->diffInDays($to) > 62, 422, 'Choose at most two months.');
@@ -258,7 +265,7 @@ class SocialPostController extends Controller
     public function captions(Request $r, SocialAiService $ai, SocialEntitlements $entitlements)
     {
         $bid = SocialController::authorizeSocial($r, 'social.create');
-        $data = $r->validate(['mode' => 'required|in:caption,hashtags,rewrite,variations', 'platform' => 'required|in:instagram,threads', 'format' => 'nullable|string|max:20',
+        $data = $r->validate(['mode' => 'required|in:caption,hashtags,rewrite,variations', 'platform' => ['required', Rule::in(SocialConnection::PUBLISHING_PROVIDERS)], 'format' => 'nullable|string|max:20',
             'topic' => 'nullable|string|max:1000', 'text' => 'nullable|string|max:3000', 'tone' => 'nullable|in:friendly,professional,educational,promotional,storytelling,festive,witty',
             'language' => 'nullable|in:English,Hindi,Hinglish', 'count' => 'nullable|integer|min:2|max:5']);
         abort_unless($entitlements->for($bid, $data['platform'])['ai_content'], 403, 'AI captions are not part of your plan.');

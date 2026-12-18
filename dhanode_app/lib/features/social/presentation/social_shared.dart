@@ -6,18 +6,35 @@ import '../data/social_repository.dart';
 
 const instagramPink = Color(0xFFE1306C);
 const threadsBlack = Color(0xFF101010);
+const facebookBlue = Color(0xFF0866FF);
 
 Map<String, dynamic> soMap(dynamic value) => SocialRepository.map(value);
 List<Map<String, dynamic>> soList(dynamic value) => SocialRepository.list(value);
 
-String soProviderLabel(String? provider) =>
-    provider == 'threads' ? 'Threads' : 'Instagram';
+String soProviderLabel(String? provider) => switch (provider) {
+      'threads' => 'Threads',
+      'facebook' => 'Facebook',
+      _ => 'Instagram',
+    };
 
-Color soProviderColor(String? provider) =>
-    provider == 'threads' ? threadsBlack : instagramPink;
+Color soProviderColor(String? provider) => switch (provider) {
+      'threads' => threadsBlack,
+      'facebook' => facebookBlue,
+      _ => instagramPink,
+    };
 
-IconData soProviderIcon(String? provider) =>
-    provider == 'threads' ? Icons.alternate_email : Icons.camera_alt_outlined;
+IconData soProviderIcon(String? provider) => switch (provider) {
+      'threads' => Icons.alternate_email,
+      'facebook' => Icons.facebook,
+      _ => Icons.camera_alt_outlined,
+    };
+
+String soAccountLabel(Map<String, dynamic> account) {
+  final username = (account['username'] ?? '').toString();
+  return account['provider'] != 'facebook' && username.isNotEmpty
+      ? '@$username'
+      : (account['name'] ?? username).toString();
+}
 
 String soFormatLabel(String? format) => switch (format) {
       'image' => 'Photo',

@@ -30,8 +30,9 @@ class SoCtx {
       required this.notice,
       required this.compose});
 
-  List<String> get providers =>
-      provider == null ? const ['instagram', 'threads'] : [provider!];
+  List<String> get providers => provider == null
+      ? ['instagram', 'threads', if (prov('facebook').isNotEmpty) 'facebook']
+      : [provider!];
   Map<String, dynamic> prov(String p) => soMap(soMap(overview['providers'])[p]);
   bool can(String action) => soMap(overview['permissions'])[action] == true;
   String get timezone => (overview['timezone'] ?? 'Asia/Kolkata').toString();
@@ -348,7 +349,7 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
               value: '${summary['unread_messages'] ?? 0}',
               icon: Icons.chat_bubble_outline,
               color: instagramPink),
-        SoStat(
+        if (p != 'facebook') SoStat(
             label: p == 'threads' ? 'New replies' : 'New comments',
             value: '${summary['new_comments'] ?? 0}',
             icon: Icons.mode_comment_outlined,
@@ -400,7 +401,7 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
       why = 'Only owners and admins can connect accounts.';
     } else if (plan['publishing'] == false) {
       why = '${soProviderLabel(p)} is not part of your plan.';
-    } else if (full) {
+    } else if (full && p != 'facebook') {
       why = 'Your plan allows $limit ${soProviderLabel(p)} accounts.';
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -408,7 +409,7 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
         Icon(soProviderIcon(p), color: soProviderColor(p)),
         const SizedBox(width: 8),
         Expanded(
-            child: Text('${soProviderLabel(p)} accounts',
+            child: Text(p == 'facebook' ? 'Facebook Pages' : '${soProviderLabel(p)} accounts',
                 style: Theme.of(context).textTheme.titleMedium)),
         FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: soProviderColor(p)),
@@ -446,18 +447,18 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
           Row(children: [
             SoAvatar(
                 url: a['picture_url']?.toString(),
-                name: (a['username'] ?? '').toString(),
+                name: soAccountLabel(a),
                 provider: p),
             const SizedBox(width: 12),
             Expanded(
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                  Text('@${a['username'] ?? ''}',
+                  Text(soAccountLabel(a),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w800)),
-                  if ((a['name'] ?? '').toString().isNotEmpty)
+                  if (p != 'facebook' && (a['name'] ?? '').toString().isNotEmpty)
                     Text(a['name'].toString(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -469,9 +470,9 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
           ]),
           const SizedBox(height: 10),
           Wrap(spacing: 14, runSpacing: 4, children: [
-            Text('Followers: ${soNumber(a['followers'])}',
+            if (p != 'facebook') Text('Followers: ${soNumber(a['followers'])}',
                 style: const TextStyle(fontSize: 12)),
-            Text('Access until: ${soWhen(a['expires_at']?.toString())}',
+            if (p != 'facebook' || a['expires_at'] != null) Text('Access until: ${soWhen(a['expires_at']?.toString())}',
                 style: const TextStyle(fontSize: 12)),
             if (p == 'instagram')
               Text(
@@ -510,7 +511,7 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
                       ? null
                       : () async {
                           if (!await _confirm(
-                              'Disconnect @${a['username']}?',
+                              'Disconnect ${soAccountLabel(a)}?',
                               'Scheduled posts to this account are cancelled and Dhanode stops publishing and answering through it.',
                               'Disconnect',
                               danger: true)) {

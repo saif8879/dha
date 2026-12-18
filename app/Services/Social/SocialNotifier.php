@@ -38,8 +38,12 @@ final class SocialNotifier
 
     private static function payload(int $businessId, string $provider, string $title, string $message, array $extra = []): array
     {
-        return array_merge(['title' => $title, 'message' => $message, 'category' => $provider, 'route' => '/'.$provider,
-            'action_label' => 'Open '.SocialEntitlements::label($provider), 'web_url' => '/admin/'.$provider,
+        $workspace = $provider === 'facebook' ? 'social' : $provider;
+        $tab = $provider === 'facebook' ? (isset($extra['post_id']) ? '?tab=history' : '?tab=accounts') : '';
+
+        return array_merge(['title' => $title, 'message' => $message, 'category' => $provider, 'route' => '/'.$workspace,
+            'action_label' => $provider === 'facebook' ? 'Open Schedule Posts' : 'Open '.SocialEntitlements::label($provider),
+            'web_url' => '/admin/'.$workspace.$tab,
             'business_id' => DB::table('businesses')->where('id', $businessId)->value('public_id')], $extra);
     }
 }

@@ -4,14 +4,21 @@ document.addEventListener('DOMContentLoaded', () => {
     const root = document.querySelector('#socialWorkspace');
     if (!root) return;
     const PROVIDER = root.dataset.provider; // all | instagram | threads
-    const PROVIDERS = PROVIDER === 'all' ? ['instagram', 'threads'] : [PROVIDER];
+    const PROVIDERS = PROVIDER === 'all' ? ['instagram', 'threads', 'facebook'] : [PROVIDER];
+    const INSIGHT_PROVIDERS = PROVIDERS.filter(p => p !== 'facebook');
     const base = `/api/v1/businesses/${encodeURIComponent(root.dataset.business)}/social`;
     const headers = {Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content, 'X-Business-Id': root.dataset.business, 'X-Requested-With': 'XMLHttpRequest'};
     if (root.dataset.branch) headers['X-Branch-Id'] = root.dataset.branch;
     const $ = id => document.getElementById(id);
     const panel = key => root.querySelector(`[data-so-panel="${key}"]`);
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-    const LABEL = {instagram: 'Instagram', threads: 'Threads'};
+    const LABEL = {instagram: 'Instagram', threads: 'Threads', facebook: 'Facebook'};
+    const ACCOUNT_HELP = {
+        instagram: 'Connect a Business or Creator account.',
+        threads: 'Connect the Threads profile you publish with. Threads asks for its own permission.',
+        facebook: 'Connect a Facebook Page you have permission to publish to.',
+    };
+    const accountLabel = a => a?.provider === 'facebook' ? a.name : (a?.username ? '@' + a.username : a?.name || '');
     const FORMAT_LABEL = {image: 'Photo', carousel: 'Carousel', reel: 'Reel', story: 'Story', text: 'Text', video: 'Video'};
     const STATUS_LABEL = {draft: 'Draft', scheduled: 'Scheduled', queued: 'Queued', processing: 'Processing', publishing: 'Publishing', published: 'Published',
         partially_published: 'Partially published', failed: 'Failed', cancelled: 'Cancelled', pending: 'Not sent', verification_required: 'Check needed'};
@@ -22,8 +29,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // Account permissions in plain words instead of API scope names.
     const SCOPE_LABEL = {instagram_business_basic: 'Profile', instagram_business_content_publish: 'Publishing', instagram_business_manage_messages: 'Messages',
         instagram_business_manage_comments: 'Comments', instagram_business_manage_insights: 'Insights', threads_basic: 'Profile', threads_content_publish: 'Publishing',
-        threads_manage_replies: 'Manage replies', threads_read_replies: 'Read replies', threads_manage_insights: 'Insights', threads_manage_mentions: 'Mentions', threads_keyword_search: 'Search'};
-    const LIMIT = {instagram: 2200, threads: 500};
+        threads_manage_replies: 'Manage replies', threads_read_replies: 'Read replies', threads_manage_insights: 'Insights', threads_manage_mentions: 'Mentions', threads_keyword_search: 'Search',
+        pages_show_list: 'Page selection', pages_read_engagement: 'Page details', pages_manage_posts: 'Publishing'};
+    const LIMIT = {instagram: 2200, threads: 500, facebook: 5000};
     const VIDEO_CHUNK_BYTES = 16 * 1024 * 1024;
     const MIN_VIDEO_CHUNK_BYTES = 512 * 1024;
     const MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
@@ -62,7 +70,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const initials = name => esc(String(name || '?').replace(/^@/, '').split(/\s+/).map(p => p[0]).slice(0, 2).join('').toUpperCase());
     const avatar = (url, name, size = 40) => /^https:\/\//.test(url || '') ? `<img src="${esc(url)}" alt="" class="so-avatar" style="width:${size}px;height:${size}px" referrerpolicy="no-referrer">`
         : `<span class="so-avatar" style="width:${size}px;height:${size}px">${initials(name)}</span>`;
-    const safeLink = url => typeof url === 'string' && /^https:\/\/(www\.)?(instagram\.com|threads\.net|threads\.com)\//.test(url) ? url : null;
+    const safeLink = url => typeof url === 'string' && /^https:\/\/((www\.)?(instagram\.com|threads\.net|threads\.com|fb\.watch)|(www\.|m\.)?facebook\.com)\//.test(url) ? url : null;
     const can = action => !!ov?.permissions?.[action];
     const accounts = (provider = null) => PROVIDERS.flatMap(p => ov?.providers?.[p]?.accounts || []).filter(a => !provider || a.provider === provider);
     const empty = (icon, title, text, action = '') => `<div class="mkt-empty"><span class="mkt-empty-icon"><i class="bi bi-${icon}" aria-hidden="true"></i></span><p class="mkt-empty-title">${esc(title)}</p><p class="mkt-empty-text">${esc(text)}</p>${action}</div>`;
@@ -116,7 +124,7 @@ document.addEventListener('DOMContentLoaded', () => {
         setCount('messages', ov.providers.instagram?.summary?.unread_messages || 0, 'primary', 'unread');
         setCount('comments', sum('new_comments'), 'primary', 'new');
         if (PROVIDER === 'all') { setCount('drafts', ov.posts?.drafts || 0, 'secondary', 'drafts'); setCount('scheduled', ov.posts?.scheduled || 0, 'secondary', 'scheduled'); }
-        const missing = PROVIDERS.filter(p => !ov.providers[p].configured);
+        const missing = INSIGHT_PROVIDERS.filter(p => !ov.providers[p].configured);
         const alerts = [];
         if (missing.length) alerts.push(missing.map(p => esc(ov.providers[p].setup_message)).join(' '));
         if (!ov.scheduler.running) alerts.push('Scheduled posts are paused right now and will go out when this is fixed. If this message stays, please contact support.');
@@ -199,7 +207,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ${upcoming.items.length ? `<ul class="mkt-rows">${upcoming.items.map(p => `<li class="mkt-row"><span class="d-flex gap-1">${providersOf(p).map(x => pf(x)).join('')}</span><span class="mkt-row-main"><span class="mkt-row-title">${esc(p.title || (p.caption || '').split('\n')[0] || 'Untitled')}</span><span class="mkt-row-meta">${fmt(p.scheduled_at)}</span></span><span class="mkt-row-side">${badge(p.status)}<button class="btn btn-sm btn-link p-0" data-post-details="${esc(p.id)}">Details</button></span></li>`).join('')}</ul>`
                 : `<div class="mkt-panel-body">${empty('calendar-plus', 'Nothing scheduled', 'Schedule a post and it appears here with the time it goes out.', can('create') && (panel('compose') || panel('posts')) ? `<button class="btn btn-primary btn-sm" data-so-goto="${panel('compose') ? 'compose' : 'posts'}" data-so-create><i class="bi bi-pencil-square"></i> Create a post</button>` : '')}</div>`}</section></div>
             <div class="col-xl-5"><section class="mkt-panel h-100" aria-labelledby="soHealth"><div class="mkt-panel-head"><h2 id="soHealth">Account health</h2>${pill(ov.scheduler.running ? 'ok' : 'bad', ov.scheduler.running ? 'Scheduler running' : 'Scheduler paused')}</div>
-                ${all.length ? `<ul class="mkt-rows">${all.map(a => `<li class="mkt-row"><span class="position-relative">${avatar(a.picture_url, a.username, 34)}</span><span class="mkt-row-main"><span class="mkt-row-title">${esc(a.name || a.username)}</span><span class="mkt-row-meta">${pf(a.provider)} @${esc(a.username)}${a.expires_in_days !== null && a.expires_in_days <= 10 ? ` · <span class="${a.expires_in_days <= 3 ? 'text-danger fw-bold' : ''}">access ends in ${esc(a.expires_in_days)} days</span>` : ''}</span></span><span class="mkt-row-side">${health(a)}${a.health !== 'healthy' && can('manage') ? `<button class="btn btn-sm btn-outline-secondary" data-so-connect="${esc(a.provider)}">Reconnect</button>` : ''}</span></li>`).join('')}</ul>`
+                ${all.length ? `<ul class="mkt-rows">${all.map(a => `<li class="mkt-row"><span class="position-relative">${avatar(a.picture_url, a.username, 34)}</span><span class="mkt-row-main"><span class="mkt-row-title">${esc(a.name || a.username)}</span><span class="mkt-row-meta">${pf(a.provider)} ${esc(accountLabel(a))}${a.expires_in_days !== null && a.expires_in_days <= 10 ? ` · <span class="${a.expires_in_days <= 3 ? 'text-danger fw-bold' : ''}">access ends in ${esc(a.expires_in_days)} days</span>` : ''}</span></span><span class="mkt-row-side">${health(a)}${a.health !== 'healthy' && can('manage') ? `<button class="btn btn-sm btn-outline-secondary" data-so-connect="${esc(a.provider)}">Reconnect</button>` : ''}</span></li>`).join('')}</ul>`
                     : `<div class="mkt-panel-body">${empty('person-plus', 'No accounts connected', 'Connect an account to publish, schedule and see results here.', '<button class="btn btn-outline-primary btn-sm" data-so-goto="accounts">Connect an account</button>')}</div>`}
             </section></div></div>`;
         el.innerHTML = html;
@@ -207,22 +215,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ---- accounts ------------------------------------------------------------------------------
     RENDER.accounts = async el => {
-        const HELP = {instagram: 'Business and Creator (professional) accounts only. Personal Instagram accounts cannot be connected through the official API.',
-            threads: 'Connect the Threads profile you publish with. Instagram access does not include Threads: Threads asks for its own permission.'};
         el.innerHTML = `<div class="mkt-gap">${PROVIDERS.map(p => {
             const d = ov.providers[p];
             const list = d.accounts;
             const why = !d.configured ? d.setup_message : !can('manage') ? 'Your role cannot connect accounts. Ask the business owner.' : '';
-            return `<section class="mkt-panel" aria-labelledby="soAcc-${p}"><div class="mkt-panel-head"><div class="d-flex gap-3 align-items-center">${pf(p, 'lg')}<div><h2 id="soAcc-${p}">${LABEL[p]} accounts</h2><p>${esc(HELP[p] || '')}</p></div></div>
+            return `<section class="mkt-panel" aria-labelledby="soAcc-${p}"><div class="mkt-panel-head"><div class="d-flex gap-3 align-items-center">${pf(p, 'lg')}<div><h2 id="soAcc-${p}">${p === 'facebook' ? 'Facebook Pages' : LABEL[p] + ' accounts'}</h2><p>${esc(ACCOUNT_HELP[p])}</p></div></div>
                 <div class="text-md-end"><button class="btn btn-primary btn-sm" data-so-connect="${p}" ${why ? 'disabled' : ''} ${why ? `aria-describedby="soWhy-${p}"` : ''}><i class="bi bi-plus-lg"></i> Connect ${LABEL[p]}</button>${why ? `<p class="small text-muted mb-0 mt-1" id="soWhy-${p}">${esc(why)}</p>` : ''}</div></div>
                 <div class="mkt-panel-body">${list.length ? `<div class="row g-3">${list.map(a => accountCard(a)).join('')}</div>` : empty('person-plus', `No ${LABEL[p]} account connected`, d.configured ? 'Connect an account to publish and manage it here.' : d.setup_message)}</div></section>`;
         }).join('')}</div>`;
     };
     const accountCard = a => {
         const perms = scopeNames(a.scopes);
-        return `<div class="col-md-6 col-xxl-4"><article class="mkt-panel h-100 d-flex flex-column" aria-label="${esc(LABEL[a.provider])} account @${esc(a.username)}"><div class="mkt-panel-body flex-grow-1">
+        return `<div class="col-md-6 col-xxl-4"><article class="mkt-panel h-100 d-flex flex-column" aria-label="${esc(LABEL[a.provider])} account ${esc(accountLabel(a))}"><div class="mkt-panel-body flex-grow-1">
         <div class="d-flex gap-3 align-items-center mb-3"><span class="${a.provider === 'instagram' ? 'so-ig-ring' : ''}">${avatar(a.picture_url, a.username, 48)}</span>
-            <div class="min-w-0 flex-grow-1"><div class="fw-bold text-truncate">${esc(a.name || a.username)}</div><div class="mkt-muted small text-truncate">@${esc(a.username)}${a.account_type ? ` · ${esc(a.account_type)}` : ''}</div></div>${health(a)}</div>
+            <div class="min-w-0 flex-grow-1"><div class="fw-bold text-truncate">${esc(a.name || a.username)}</div><div class="mkt-muted small text-truncate">${esc(accountLabel(a))}${a.account_type ? ` · ${esc(a.account_type)}` : ''}</div></div>${health(a)}</div>
         <dl class="mkt-dl">
             <dt>Followers</dt><dd class="mkt-num">${num(a.followers)}</dd>
             <dt>Access until</dt><dd>${a.expires_at ? `${fmt(a.expires_at)}${a.expires_in_days !== null && a.expires_in_days <= 10 ? ` <span class="${a.expires_in_days <= 3 ? 'text-danger' : 'text-warning-emphasis'} fw-bold">(${esc(a.expires_in_days)} days left)</span>` : ''}` : '—'}</dd>
@@ -235,7 +241,7 @@ document.addEventListener('DOMContentLoaded', () => {
     </div><div class="mkt-panel-foot">
         ${a.status === 'disconnected' ? '' : `<button class="btn btn-sm btn-outline-secondary" data-so-check="${esc(a.id)}" ${can('manage') ? '' : 'disabled'}><i class="bi bi-heart-pulse"></i> Check</button>`}
         ${a.health !== 'healthy' ? `<button class="btn btn-sm btn-primary" data-so-connect="${esc(a.provider)}" ${can('manage') ? '' : 'disabled'}><i class="bi bi-arrow-repeat"></i> Reconnect</button>` : ''}
-        ${a.status === 'disconnected' ? '' : `<button class="btn btn-sm btn-outline-danger ms-auto" data-so-disconnect="${esc(a.id)}" data-name="@${esc(a.username)}" ${can('manage') ? '' : 'disabled'}><i class="bi bi-x-circle"></i> Disconnect</button>`}
+        ${a.status === 'disconnected' ? '' : `<button class="btn btn-sm btn-outline-danger ms-auto" data-so-disconnect="${esc(a.id)}" data-name="${esc(accountLabel(a))}" ${can('manage') ? '' : 'disabled'}><i class="bi bi-x-circle"></i> Disconnect</button>`}
     </div></article></div>`;
     };
     root.addEventListener('click', e => {
@@ -272,7 +278,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!list.length) { el.innerHTML = empty('person-plus', 'Connect an account first', `Publishing needs a connected ${providers.map(p => LABEL[p]).join(' or ')} account.`, `<button class="btn btn-primary so-brand" data-so-goto="accounts">Go to accounts</button>`); return; }
             const p = post || {caption: '', destinations: [], media: [], options: {}};
             const chosen = Object.fromEntries((p.destinations || []).map(d => [d.account?.id, d]));
-            const defaultFormat = a => fixedFormat || (a.provider === 'threads' ? 'text' : 'image');
+            const defaultFormat = a => fixedFormat || (a.provider === 'instagram' ? 'image' : 'text');
             const opts = p.options || {};
             const editable = !post || ['draft', 'scheduled'].includes(post.status);
             // A day picked on the calendar ("+" on a day) arrives here as the suggested schedule time.
@@ -286,12 +292,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 ${group('Where to publish', `<div class="mkt-dest-list" role="group" aria-label="Accounts to publish to">
                     ${list.map(a => { const d = chosen[a.id]; const formats = ov.providers[a.provider].formats.filter(f => !fixedFormat || f === fixedFormat);
                         return `<div class="mkt-dest"><div class="form-check"><input class="form-check-input" type="checkbox" id="soDest${esc(a.id)}" data-dest="${esc(a.id)}" data-provider="${a.provider}" ${d || (!post && list.length === 1) ? 'checked' : ''} ${a.health === 'reconnect_required' ? 'disabled' : ''}>
-                        <label class="form-check-label" for="soDest${esc(a.id)}">${pf(a.provider)}${avatar(a.picture_url, a.username, 22)}<span>@${esc(a.username)}</span></label></div>
+                        <label class="form-check-label" for="soDest${esc(a.id)}">${pf(a.provider)}${avatar(a.picture_url, a.username, 22)}<span>${esc(accountLabel(a))}</span></label></div>
                         ${a.health === 'reconnect_required' ? `<div>${pill('bad', 'Reconnect required')}</div>` : ''}
-                        <div class="mkt-dest-opts"><select class="form-select form-select-sm" data-format="${esc(a.id)}" aria-label="Format for @${esc(a.username)}" ${fixedFormat ? 'disabled' : ''}>${formats.map(f => `<option value="${f}" ${(d?.format || defaultFormat(a)) === f ? 'selected' : ''}>${FORMAT_LABEL[f]}</option>`).join('')}</select>
+                        <div class="mkt-dest-opts"><select class="form-select form-select-sm" data-format="${esc(a.id)}" aria-label="Format for ${esc(accountLabel(a))}" ${fixedFormat ? 'disabled' : ''}>${formats.map(f => `<option value="${f}" ${(d?.format || defaultFormat(a)) === f ? 'selected' : ''}>${FORMAT_LABEL[f]}</option>`).join('')}</select>
                         ${fixedFormat === 'story' ? '' : `<button type="button" class="btn btn-sm btn-link px-1" data-dcap-toggle="${esc(a.id)}" aria-expanded="${d?.caption ? 'true' : 'false'}"><i class="bi bi-pencil"></i> Own caption</button>`}</div>
-                        ${fixedFormat === 'story' ? '' : `<textarea class="form-control form-control-sm ${d?.caption ? '' : 'd-none'}" rows="2" maxlength="${LIMIT[a.provider]}" data-dcap="${esc(a.id)}" aria-label="Caption only for @${esc(a.username)}" placeholder="Caption only for @${esc(a.username)}. Leave empty to use the main caption.">${esc(d?.caption || '')}</textarea>`}</div>`; }).join('')}</div>
-                    ${(p.destinations || []).filter(d => !providers.includes(d.provider)).map(d => `<div class="small mkt-muted mt-2">${pf(d.provider)} Also goes to @${esc(d.account?.username)} (${LABEL[d.provider]}). Edit it on the Social Media page.</div>`).join('')}`,
+                        ${fixedFormat === 'story' ? '' : `<textarea class="form-control form-control-sm ${d?.caption ? '' : 'd-none'}" rows="2" maxlength="${LIMIT[a.provider]}" data-dcap="${esc(a.id)}" aria-label="Caption only for ${esc(accountLabel(a))}" placeholder="Caption only for ${esc(accountLabel(a))}. Leave empty to use the main caption.">${esc(d?.caption || '')}</textarea>`}</div>`; }).join('')}</div>
+                    ${(p.destinations || []).filter(d => !providers.includes(d.provider)).map(d => `<div class="small mkt-muted mt-2">${pf(d.provider)} Also goes to ${esc(accountLabel(d.account))} (${LABEL[d.provider]}). Edit it on the Social Media page.</div>`).join('')}`,
                     list.length > 1 ? '<span class="small mkt-muted fw-semibold">One post, many accounts</span>' : '')}
                 ${group(fixedFormat === 'story' ? 'Note' : 'Caption', `<label class="visually-hidden" for="soCaption">${fixedFormat === 'story' ? 'Note (Stories show no caption)' : 'Caption'}</label>
                     <textarea class="form-control" id="soCaption" name="caption" rows="7" maxlength="5000" placeholder="${fixedFormat === 'story' ? 'Stories show no caption. Keep a note for your team.' : 'Write your caption. Hashtags, emojis, Hindi and line breaks are kept as written.'}">${esc(p.caption || '')}</textarea>
@@ -300,8 +306,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div data-parts>${(opts.thread_parts || []).map((t, i) => partRow(t, i)).join('')}</div>
                         <button type="button" class="btn btn-sm btn-outline-secondary" data-add-part><i class="bi bi-plus"></i> Add a post to the thread</button></div>
                         <div class="row g-2 mt-1"><div class="col-md-4"><label class="form-label small" for="soTopic">Topic tag</label><input class="form-control form-control-sm" id="soTopic" maxlength="50" value="${esc(opts.topic_tag || '')}"></div>
-                        <div class="col-md-4"><label class="form-label small" for="soReplyCtl">Who can reply</label><select class="form-select form-select-sm" id="soReplyCtl">${['everyone', 'accounts_you_follow', 'mentioned_only', 'followers_only'].map(v => `<option value="${v}" ${opts.reply_control === v ? 'selected' : ''}>${v.replaceAll('_', ' ')}</option>`).join('')}</select></div>
-                        <div class="col-md-4"><label class="form-label small" for="soLink">Link card (text posts)</label><input class="form-control form-control-sm" id="soLink" type="url" placeholder="https://" value="${esc(opts.link_attachment || '')}"></div></div>` : ''}`,
+                        <div class="col-md-4"><label class="form-label small" for="soReplyCtl">Who can reply</label><select class="form-select form-select-sm" id="soReplyCtl">${['everyone', 'accounts_you_follow', 'mentioned_only', 'followers_only'].map(v => `<option value="${v}" ${opts.reply_control === v ? 'selected' : ''}>${v.replaceAll('_', ' ')}</option>`).join('')}</select></div></div>` : ''}
+                    ${providers.some(p => p === 'threads' || p === 'facebook') ? `<div class="mt-2"><label class="form-label small" for="soLink">Link card (text posts)</label><input class="form-control form-control-sm" id="soLink" type="url" placeholder="https://" value="${esc(opts.link_attachment || '')}"></div>` : ''}`,
                     `<button type="button" class="btn btn-sm btn-outline-primary" data-so-ai ${ov.providers[providers[0]].plan?.ai_content ? '' : 'disabled aria-describedby="soAiOff"'}><i class="bi bi-stars"></i> Write with AI</button>${ov.providers[providers[0]].plan?.ai_content ? '' : '<span class="visually-hidden" id="soAiOff">AI captions are not part of your plan</span>'}`)}
                 ${group('Photos and videos', `<label class="so-drop d-block p-3 text-center small mkt-muted" data-so-drop><input type="file" class="visually-hidden" data-so-file multiple accept="image/jpeg,image/png,video/mp4,video/quicktime">
                         <i class="bi bi-cloud-arrow-up fs-4 d-block" aria-hidden="true"></i><strong class="text-body">Drop files here or <span class="text-primary">choose</span></strong><br>JPEG photos (PNG for Threads) up to 8 MB; MP4 or MOV videos up to 1 GB. ${post ? '' : 'The draft is saved first.'}</label>
@@ -330,7 +336,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const mediaTile = m => `<div class="so-media-item" data-media="${esc(m.id)}"><div class="so-thumb">${m.kind === 'image' ? `<img src="${esc(m.url)}" alt="${esc(m.name)}" loading="lazy">` : '<i class="bi bi-camera-video"></i>'}</div>
         <div class="p-1 d-flex justify-content-between align-items-center gap-1"><span class="text-truncate" title="${esc(m.name)}">${m.role === 'cover' ? '<span class="badge text-bg-dark">Cover</span> ' : ''}${esc(m.width && m.height ? `${m.width}×${m.height}` : m.name)}${m.duration_seconds ? ` · ${Math.round(m.duration_seconds)}s` : ''}</span>
         <button type="button" class="btn btn-sm btn-link text-danger p-0" data-remove-media="${esc(m.id)}" aria-label="Remove ${esc(m.name)}"><i class="bi bi-trash"></i></button></div></div>`;
-    const destRow = d => `<li class="list-group-item small"><div class="d-flex justify-content-between align-items-center gap-2"><span class="mkt-pf-text">${pf(d.provider)} @${esc(d.account?.username)} · ${esc(FORMAT_LABEL[d.format] || d.format)}</span>${badge(d.status)}</div>
+    const destRow = d => `<li class="list-group-item small"><div class="d-flex justify-content-between align-items-center gap-2"><span class="mkt-pf-text">${pf(d.provider)} ${esc(accountLabel(d.account))} · ${esc(FORMAT_LABEL[d.format] || d.format)}</span>${badge(d.status)}</div>
         ${d.error ? `<div class="text-danger mt-1">${esc(d.error)}</div>` : ''}${d.next_attempt_at && ['queued', 'processing', 'publishing'].includes(d.status) ? `<div class="text-muted">Next step ${fmt(d.next_attempt_at)}</div>` : ''}
         ${safeLink(d.permalink) ? `<a href="${esc(d.permalink)}" target="_blank" rel="noopener noreferrer">View on ${LABEL[d.provider]} <i class="bi bi-box-arrow-up-right"></i></a>` : ''}</li>`;
 
@@ -348,7 +354,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const dests = selected();
             const data = {title: el.querySelector('#soTitle').value || null, caption: caption.value, destinations: [...dests.map(({connection_id, format, caption: own}) => ({connection_id, format, caption: own})), ...others()]};
             const parts = [...el.querySelectorAll('[data-part]')].map(t => t.value.trim()).filter(Boolean);
-            if (el.querySelector('[data-so-threadparts]')) Object.assign(data, {thread_parts: parts, topic_tag: el.querySelector('#soTopic').value || null, reply_control: el.querySelector('#soReplyCtl').value, link_attachment: el.querySelector('#soLink').value || null});
+            if (el.querySelector('[data-so-threadparts]')) Object.assign(data, {thread_parts: parts, topic_tag: el.querySelector('#soTopic').value || null, reply_control: el.querySelector('#soReplyCtl').value});
+            if (el.querySelector('#soLink')) data.link_attachment = el.querySelector('#soLink').value || null;
             if (el.querySelector('#soAlt')) Object.assign(data, {alt_text: el.querySelector('#soAlt').value || null, share_to_feed: el.querySelector('#soShareFeed').checked});
             return data;
         };
@@ -377,7 +384,7 @@ document.addEventListener('DOMContentLoaded', () => {
         el.querySelector('[data-so-publish]')?.addEventListener('click', () => {
             const dests = selected();
             if (!dests.length) { formError.textContent = 'Choose at least one account.'; return; }
-            open('Publish now', `<p>This post is approved by you and sent now to:</p><ul>${dests.map(d => `<li><i class="bi bi-${d.provider}"></i> @${esc(accounts().find(a => a.id === d.connection_id)?.username)} · ${esc(FORMAT_LABEL[d.format] || d.format)}</li>`).join('')}</ul><p class="small text-muted mb-0">${(() => { const apps = [...new Set(dests.map(d => LABEL[d.provider]))]; return `Dhanode shows "Published" only after ${apps.join(' and ')} ${apps.length > 1 ? 'confirm' : 'confirms'} it.`; })()}</p>`, async () => {
+            open('Publish now', `<p>This post is approved by you and sent now to:</p><ul>${dests.map(d => `<li><i class="bi bi-${d.provider}"></i> ${esc(accountLabel(accounts().find(a => a.id === d.connection_id)))} · ${esc(FORMAT_LABEL[d.format] || d.format)}</li>`).join('')}</ul><p class="small text-muted mb-0">${(() => { const apps = [...new Set(dests.map(d => LABEL[d.provider]))]; return `Dhanode shows "Published" only after ${apps.join(' and ')} ${apps.length > 1 ? 'confirm' : 'confirms'} it.`; })()}</p>`, async () => {
                 await save();
                 post = await api(`/posts/${post.id}/publish`, {method: 'POST'});
                 toast('Sent for publishing. Status updates appear below.', 'info');
@@ -520,9 +527,9 @@ document.addEventListener('DOMContentLoaded', () => {
         function previewCard(p, d) {
             const a = accounts(p).find(x => x.id === d.connection_id) || {}, text = d.caption || data.caption;
             const mediaHtml = media.length ? `<div class="so-preview-media ${d.format === 'story' || d.format === 'reel' ? 'so-story' : ''}" style="${d.format === 'story' || d.format === 'reel' ? '' : 'aspect-ratio:4/5'}">${media[0].kind === 'image' ? `<img src="${esc(media[0].url)}" alt="">` : '<i class="bi bi-play-circle text-white fs-1"></i>'}${media.length > 1 ? `<span class="so-count">1/${media.length}</span>` : ''}</div>` : '';
-            if (p === 'threads') {
-                const parts = [text, ...(data.thread_parts || [])].filter(Boolean);
-                return `<div class="so-preview mb-3"><div class="so-preview-head">${avatar(a.picture_url, a.username, 36)}<strong>${esc(a.username || 'your.account')}</strong><span class="text-muted small ms-auto">Threads</span></div>
+            if (p === 'threads' || p === 'facebook') {
+                const parts = [text, ...(p === 'threads' ? data.thread_parts || [] : [])];
+                return `<div class="so-preview mb-3"><div class="so-preview-head">${avatar(a.picture_url, accountLabel(a), 36)}<strong>${esc(accountLabel(a))}</strong><span class="text-muted small ms-auto">${LABEL[p]}</span></div>
                     <div class="so-preview-text">${esc(parts[0] || 'Your text appears here.')}${data.link_attachment && !media.length ? `<div class="border rounded p-2 mt-2 small text-muted text-truncate"><i class="bi bi-link-45deg"></i> ${esc(data.link_attachment)}</div>` : ''}</div>${media.length ? `<div class="px-3 pb-2">${mediaHtml}</div>` : ''}
                     ${parts.slice(1).map(t => `<div class="so-thread-line"><div class="so-preview-text">${esc(t)}</div></div>`).join('')}</div>`;
             }
@@ -592,7 +599,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="so-post-thumb">${thumb ? `<img src="${esc(thumb.url)}" alt="" loading="lazy">` : `<div><i class="bi bi-${p.media?.length ? 'camera-video' : 'fonts'}" aria-hidden="true"></i></div>`}</div>
             <div class="flex-grow-1 min-w-0"><div class="d-flex justify-content-between align-items-start gap-2"><h3 class="h6 fw-bold mb-0 text-truncate">${esc(p.title || (p.caption || '').split('\n')[0] || 'Untitled')}</h3>${badge(p.status)}</div>
                 <div class="small mkt-muted text-truncate">${esc(p.caption || '')}</div>
-                <div class="d-flex flex-wrap gap-2 mt-2 small">${p.destinations.map(d => `<span class="d-inline-flex align-items-center gap-1 text-nowrap">${pf(d.provider)} @${esc(d.account?.username)} <span class="mkt-muted">${esc(FORMAT_LABEL[d.format] || d.format || '')}</span> ${p.destinations.length > 1 || d.status !== p.status ? badge(d.status) : ''}${safeLink(d.permalink) ? ` <a href="${esc(d.permalink)}" target="_blank" rel="noopener noreferrer" aria-label="View on ${LABEL[d.provider]}"><i class="bi bi-box-arrow-up-right"></i></a>` : ''}</span>`).join('')}</div>
+                <div class="d-flex flex-wrap gap-2 mt-2 small">${p.destinations.map(d => `<span class="d-inline-flex align-items-center gap-1 text-nowrap">${pf(d.provider)} ${esc(accountLabel(d.account))} <span class="mkt-muted">${esc(FORMAT_LABEL[d.format] || d.format || '')}</span> ${p.destinations.length > 1 || d.status !== p.status ? badge(d.status) : ''}${safeLink(d.permalink) ? ` <a href="${esc(d.permalink)}" target="_blank" rel="noopener noreferrer" aria-label="View on ${LABEL[d.provider]}"><i class="bi bi-box-arrow-up-right"></i></a>` : ''}</span>`).join('')}</div>
                 ${p.destinations.filter(d => d.error).map(d => `<div class="small text-danger mt-1"><strong>${LABEL[d.provider]}:</strong> ${esc(d.error)}</div>`).join('')}
                 <div class="small mkt-muted mt-1"><i class="bi bi-${p.scheduled_at && ['scheduled', 'queued'].includes(p.status) ? 'clock' : p.published_at ? 'check2-circle' : 'pencil'}" aria-hidden="true"></i> ${p.scheduled_at && ['scheduled', 'queued'].includes(p.status) ? `Goes out ${fmt(p.scheduled_at)}` : p.published_at ? `Published ${fmt(p.published_at)}` : `Updated ${fmt(p.updated_at)}`}</div>
             </div></div>
@@ -697,7 +704,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const editable = ['draft', 'scheduled'].includes(p.status) && can('update');
             open('Post details', `<div class="d-flex flex-wrap align-items-center gap-2 mb-2">${badge(p.status)}<span class="small mkt-muted">${p.scheduled_at && ['scheduled', 'queued'].includes(p.status) ? `Goes out ${fmt(p.scheduled_at)}` : p.published_at ? `Published ${fmt(p.published_at)}` : `Updated ${fmt(p.updated_at)}`}</span>
                 ${editable ? `<button type="button" class="btn btn-sm btn-outline-primary ms-auto" data-post-edit="${esc(p.id)}"><i class="bi bi-pencil"></i> ${p.status === 'scheduled' ? 'Edit or reschedule' : 'Edit'}</button>` : ''}</div>
-                <p style="white-space:pre-wrap">${esc(p.caption || '')}</p>${p.destinations.map(d => `<h3 class="h6 mt-3 d-flex flex-wrap align-items-center gap-2">${pf(d.provider)} @${esc(d.account?.username)} · ${esc(FORMAT_LABEL[d.format] || d.format)} ${badge(d.status)}</h3>
+                <p style="white-space:pre-wrap">${esc(p.caption || '')}</p>${p.destinations.map(d => `<h3 class="h6 mt-3 d-flex flex-wrap align-items-center gap-2">${pf(d.provider)} ${esc(accountLabel(d.account))} · ${esc(FORMAT_LABEL[d.format] || d.format)} ${badge(d.status)}</h3>
                 ${d.provider_post_id ? `<div class="small">Post ID ${esc(d.provider_post_id)}</div>` : ''}${d.error ? `<div class="small text-danger">${esc(d.error)}</div>` : ''}
                 <table class="table table-sm small mt-2"><thead><tr><th>When</th><th>Step</th><th>Result</th><th>Message</th></tr></thead><tbody>${(d.attempts_log || []).map(a => `<tr><td class="text-nowrap">${fmt(a.at)}</td><td>${esc(a.stage)}</td><td>${esc(a.outcome)}${a.http_status ? ` (${esc(a.http_status)})` : ''}</td><td>${esc(a.message || '')}</td></tr>`).join('') || '<tr><td colspan="4" class="text-muted">No attempts recorded yet.</td></tr>'}</tbody></table>`).join('')}`, null);
         });
@@ -755,7 +762,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const keys = Object.keys(byDay).filter(k => k.slice(0, 7) === calCursor.slice(0, 7)).sort();
             html += keys.length ? `<div class="mkt-panel">${keys.map(k => `<h3 class="px-3 pt-3 pb-1 mb-0 small fw-bold ${k === today ? 'text-primary' : 'mkt-muted'}">${esc(dayLabel(k, {weekday: 'long', day: 'numeric', month: 'long'}))}${k === today ? ' · Today' : ''}</h3>
                 <ul class="mkt-rows">${byDay[k].map(p => `<li class="mkt-row"><span class="mkt-num small fw-bold" style="min-width:52px">${esc(tzTime(when(p)))}</span><span class="d-flex gap-1">${[...new Set(p.destinations.map(d => d.provider))].map(x => pf(x)).join('')}</span>
-                    <span class="mkt-row-main"><span class="mkt-row-title">${esc(titleOf(p))}</span><span class="mkt-row-meta">${p.destinations.map(d => `@${esc(d.account?.username)}`).join(', ')}</span></span>
+                    <span class="mkt-row-main"><span class="mkt-row-title">${esc(titleOf(p))}</span><span class="mkt-row-meta">${p.destinations.map(d => `${esc(accountLabel(d.account))}`).join(', ')}</span></span>
                     <span class="mkt-row-side">${badge(p.status)}<button class="btn btn-sm btn-outline-secondary" data-post-details="${esc(p.id)}">Details</button></span></li>`).join('')}</ul>`).join('')}</div>`
                 : `<div class="mkt-panel">${empty('calendar3', 'Nothing this month', 'Scheduled and published posts appear here.', mayCreate ? '<button class="btn btn-primary btn-sm" data-so-goto="compose" data-so-create>Create a post</button>' : '')}</div>`;
         } else {
@@ -829,7 +836,7 @@ document.addEventListener('DOMContentLoaded', () => {
         open('Reschedule post', `<p class="mb-3">Move <strong>${esc(p.title || (p.caption || '').split('\n')[0] || 'this post')}</strong>, now set for ${esc(fmt(p.scheduled_at))}, to:</p>
             <div class="row g-2"><div class="col-sm-7"><label class="form-label small fw-bold" for="soMoveDay">Day</label><input type="date" class="form-control" id="soMoveDay" value="${esc(day)}" min="${esc(tzDay(new Date()))}"></div>
             <div class="col-sm-5"><label class="form-label small fw-bold" for="soMoveTime">Time (${esc(ov.timezone)})</label><input type="time" class="form-control" id="soMoveTime" value="${esc(local.slice(11, 16) || '10:00')}"></div></div>
-            <p class="small mkt-muted mt-3 mb-0">It still goes to ${p.destinations.map(d => `@${esc(d.account?.username)} (${esc(LABEL[d.provider] || d.provider)})`).join(', ')}. Nothing is published now.</p>`, async () => {
+            <p class="small mkt-muted mt-3 mb-0">It still goes to ${p.destinations.map(d => `${esc(accountLabel(d.account))} (${esc(LABEL[d.provider] || d.provider)})`).join(', ')}. Nothing is published now.</p>`, async () => {
             const d = $('soMoveDay').value, t = $('soMoveTime').value;
             if (!d || !t) throw new Error('Choose a day and a time.');
             const moved = await api(`/posts/${id}/schedule`, {method: 'POST', body: {scheduled_at: `${d}T${t}`, timezone: ov.timezone}});
@@ -867,7 +874,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const livePosts = async el => {
         const list = accounts().filter(a => a.status === 'connected');
         if (!list.length) { el.innerHTML = empty('grid-3x3', 'No connected account', 'Connect an account to see its posts.', '<button class="btn btn-primary so-brand" data-so-goto="accounts">Go to accounts</button>'); return; }
-        el.innerHTML = `<div class="d-flex flex-wrap gap-2 mb-3 align-items-center"><label class="visually-hidden" for="soPostsAcct">Account</label><select class="form-select w-auto" id="soPostsAcct">${list.map(a => `<option value="${esc(a.id)}">@${esc(a.username)}</option>`).join('')}</select>
+        el.innerHTML = `<div class="d-flex flex-wrap gap-2 mb-3 align-items-center"><label class="visually-hidden" for="soPostsAcct">Account</label><select class="form-select w-auto" id="soPostsAcct">${list.map(a => `<option value="${esc(a.id)}">${esc(accountLabel(a))}</option>`).join('')}</select>
             <span class="small text-muted">Read live from ${LABEL[PROVIDER] || 'the app'}, including posts made outside Dhanode.</span></div><div data-remote>${loading()}</div>`;
         const load = async (after = null) => {
             const box = el.querySelector('[data-remote]');
@@ -1149,20 +1156,20 @@ document.addEventListener('DOMContentLoaded', () => {
     // ---- analytics -----------------------------------------------------------------------------
     const aRange = {range: '30d', from: '', to: '', account: ''};
     RENDER.analytics = async el => {
-        if (PROVIDERS.every(p => !ov.providers[p].plan?.analytics)) { el.innerHTML = empty('lock', 'Analytics are not part of your plan', 'Ask the business owner to upgrade the plan.'); return; }
+        if (INSIGHT_PROVIDERS.every(p => !ov.providers[p].plan?.analytics)) { el.innerHTML = empty('lock', 'Analytics are not part of your plan', 'Ask the business owner to upgrade the plan.'); return; }
         const q = p => `?provider=${p}&range=${aRange.range}${aRange.range === 'custom' ? `&from=${aRange.from}&to=${aRange.to}` : ''}${aRange.account && PROVIDER !== 'all' ? `&account=${aRange.account}` : ''}`;
-        const results = await Promise.all(PROVIDERS.map(p => api(`/analytics${q(p)}`).then(d => [p, d])));
+        const results = await Promise.all(INSIGHT_PROVIDERS.map(p => api(`/analytics${q(p)}`).then(d => [p, d])));
         el.innerHTML = `<div class="d-flex flex-wrap gap-2 align-items-end mb-3">
             <div><label class="form-label small mb-0" for="anRange">Dates</label><select class="form-select form-select-sm" id="anRange">${[['today', 'Today'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['90d', 'Last 90 days'], ['custom', 'Custom']].map(([v, l]) => `<option value="${v}" ${aRange.range === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
             ${aRange.range === 'custom' ? `<div><label class="form-label small mb-0" for="anFrom">From</label><input type="date" class="form-control form-control-sm" id="anFrom" value="${esc(aRange.from)}"></div><div><label class="form-label small mb-0" for="anTo">To</label><input type="date" class="form-control form-control-sm" id="anTo" value="${esc(aRange.to)}"></div>` : ''}
-            ${PROVIDER !== 'all' ? `<div><label class="form-label small mb-0" for="anAcct">Account</label><select class="form-select form-select-sm" id="anAcct"><option value="">All accounts</option>${accounts().map(a => `<option value="${esc(a.id)}" ${aRange.account === a.id ? 'selected' : ''}>@${esc(a.username)}</option>`).join('')}</select></div>` : ''}
+            ${PROVIDER !== 'all' ? `<div><label class="form-label small mb-0" for="anAcct">Account</label><select class="form-select form-select-sm" id="anAcct"><option value="">All accounts</option>${accounts().map(a => `<option value="${esc(a.id)}" ${aRange.account === a.id ? 'selected' : ''}>${esc(accountLabel(a))}</option>`).join('')}</select></div>` : ''}
             <button class="btn btn-sm btn-outline-primary" data-an-apply>Apply</button><button class="btn btn-sm btn-outline-secondary ms-auto" data-an-sync><i class="bi bi-arrow-repeat"></i> Sync now</button>
-            ${PROVIDERS.map(p => `<button class="btn btn-sm btn-outline-secondary" data-an-csv="${p}"><i class="bi bi-download"></i> ${PROVIDERS.length > 1 ? LABEL[p] + ' ' : ''}CSV</button>`).join('')}</div>
+            ${INSIGHT_PROVIDERS.map(p => `<button class="btn btn-sm btn-outline-secondary" data-an-csv="${p}"><i class="bi bi-download"></i> ${INSIGHT_PROVIDERS.length > 1 ? LABEL[p] + ' ' : ''}CSV</button>`).join('')}</div>
             ${results.map(([p, d]) => analyticsBlock(p, d)).join('')}`;
         el.querySelector('#anRange').addEventListener('change', e => { aRange.range = e.target.value; if (e.target.value !== 'custom') show('analytics', true); else show('analytics', true); });
         el.querySelector('[data-an-apply]').addEventListener('click', () => { aRange.from = el.querySelector('#anFrom')?.value || ''; aRange.to = el.querySelector('#anTo')?.value || ''; aRange.account = el.querySelector('#anAcct')?.value || ''; show('analytics', true); });
         el.querySelector('[data-an-sync]').addEventListener('click', e => busy(e.currentTarget, async () => {
-            const out = (await Promise.all(PROVIDERS.map(p => api('/analytics/sync', {method: 'POST', body: {provider: p}})))).flat();
+            const out = (await Promise.all(INSIGHT_PROVIDERS.map(p => api('/analytics/sync', {method: 'POST', body: {provider: p}})))).flat();
             toast(out.map(r => r.error ? `@${r.account}: ${r.error}` : `@${r.account}: updated`).join(' · ') || 'No connected accounts.', out.some(r => r.error) ? 'warning' : 'success'); show('analytics', true);
         }));
         el.querySelectorAll('[data-an-fcsv]').forEach(b => b.addEventListener('click', () => busy(b, async () => {
@@ -1209,7 +1216,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ${lineChart(series.map(x => [x.date, x.followers]), 'Followers') || '<p class="small text-muted">The chart appears once Dhanode has follower counts from two different days. Counts are read when an account connects, once a day and with Sync now.</p>'}
                 ${fc ? (hasChanges ? `<div class="small text-muted mt-3 mb-1">New follows (green) and unfollows (red) per day, from Instagram</div>${divergeChart(series)}` : `<p class="small text-muted mt-3 mb-0">${esc(fc.reason)}</p>`) : ''}
                 <div class="table-responsive mt-3"><table class="table table-sm small mb-0"><caption class="visually-hidden">Followers per account</caption><thead><tr><th scope="col">Account</th><th scope="col">Followers</th><th scope="col">Change</th>${fc ? '<th scope="col">New follows</th><th scope="col">Unfollows</th>' : ''}<th scope="col">Counted</th></tr></thead>
-                <tbody>${g.accounts.map(a => `<tr><td>@${esc(a.username)}</td><td>${num(a.end ?? a.current)}</td><td>${change(a.change, a.change_percent)}</td>${fc ? `<td>${num(a.follows)}</td><td>${num(a.unfollows)}</td>` : ''}<td class="text-muted">${esc(a.note || '')}</td></tr>`).join('')}</tbody></table></div>`
+                <tbody>${g.accounts.map(a => `<tr><td>${esc(accountLabel(a))}</td><td>${num(a.end ?? a.current)}</td><td>${change(a.change, a.change_percent)}</td>${fc ? `<td>${num(a.follows)}</td><td>${num(a.unfollows)}</td>` : ''}<td class="text-muted">${esc(a.note || '')}</td></tr>`).join('')}</tbody></table></div>`
             : `<div class="alert alert-light small mb-0"><strong>Not available.</strong> ${esc(g.reason)}</div>`}</div></div>`;
     }
     function analyticsBlock(p, d) {

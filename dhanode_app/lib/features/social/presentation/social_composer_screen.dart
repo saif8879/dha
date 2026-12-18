@@ -138,11 +138,21 @@ class _SocialComposerScreenState extends State<SocialComposerScreen> {
 
   bool get _hasThreads => _chosen.any((a) => a['provider'] == 'threads');
   bool get _hasInstagram => _chosen.any((a) => a['provider'] == 'instagram');
+  bool get _hasFacebook => _chosen.any((a) => a['provider'] == 'facebook');
   bool _hasFormat(String f) => _chosen.any((a) => _dests[a['id']]!.format == f);
 
   int get _limit => _chosen
       .where((a) => _dests[a['id']]!.caption == null)
-      .fold(2200, (max, a) => a['provider'] == 'threads' && max > 500 ? 500 : max);
+      .fold(5000, (max, a) {
+        final limit = _captionLimit(a['provider']);
+        return limit < max ? limit : max;
+      });
+
+  int _captionLimit(Object? provider) => switch (provider) {
+        'threads' => 500,
+        'facebook' => 5000,
+        _ => 2200,
+      };
 
   void _notice(String text) {
     if (!mounted) return;
@@ -176,10 +186,11 @@ class _SocialComposerScreenState extends State<SocialComposerScreen> {
             for (final p in _parts)
               if (p.text.trim().isNotEmpty) p.text.trim()
           ],
-          'link_attachment': _link.text.trim().isEmpty ? null : _link.text.trim(),
           'topic_tag': _topic.text.trim().isEmpty ? null : _topic.text.trim(),
           'reply_control': _replyControl,
         },
+        if (_hasThreads || _hasFacebook)
+          'link_attachment': _link.text.trim().isEmpty ? null : _link.text.trim(),
         if (_hasInstagram) ...{
           'alt_text': _alt.text.trim().isEmpty ? null : _alt.text.trim(),
           if (_hasFormat('reel')) 'share_to_feed': _shareToFeed,
@@ -264,7 +275,7 @@ class _SocialComposerScreenState extends State<SocialComposerScreen> {
         builder: (c) => AlertDialog(
               title: const Text('Publish now?'),
               content: Text(
-                  'This approves the post and sends it to $count account${count == 1 ? '' : 's'}. It is marked published only when ${count == 1 ? 'Instagram or Threads confirms' : 'they confirm'} it.'),
+                  'This approves the post and sends it to $count account${count == 1 ? '' : 's'}. The post is marked published after confirmation.'),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(c, false),
@@ -315,7 +326,7 @@ class _SocialComposerScreenState extends State<SocialComposerScreen> {
   }
 
   Future<void> _ai() async {
-    final platform = _hasInstagram || !_hasThreads ? 'instagram' : 'threads';
+    final platform = (_chosen.firstOrNull?['provider'] ?? ctx.provider ?? 'instagram').toString();
     final topic = TextEditingController();
     String tone = 'friendly', language = 'English';
     List<Map<String, dynamic>> items = [];
@@ -425,11 +436,11 @@ class _SocialComposerScreenState extends State<SocialComposerScreen> {
     final result = await showDialog<String?>(
         context: context,
         builder: (c) => AlertDialog(
-              title: Text('Caption for @${a['username']}'),
+              title: Text('Caption for ${soAccountLabel(a)}'),
               content: TextField(
                   controller: text,
                   maxLines: 8,
-                  maxLength: a['provider'] == 'threads' ? 500 : 2200),
+                  maxLength: _captionLimit(a['provider'])),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(c, ''),
@@ -450,7 +461,7 @@ class _SocialComposerScreenState extends State<SocialComposerScreen> {
   Widget _destinations() {
     if (_accounts.isEmpty) {
       return const SoBanner(
-          'No account is connected. Connect Instagram or Threads in Accounts first.');
+          'Connect a Page or account in Accounts before publishing.');
     }
     return Column(children: [
       for (final a in _accounts)
@@ -474,7 +485,7 @@ class _SocialComposerScreenState extends State<SocialComposerScreen> {
                   Icon(soProviderIcon(p), color: soProviderColor(p), size: 18),
                   const SizedBox(width: 6),
                   Expanded(
-                      child: Text('@${a['username']}',
+                      child: Text(soAccountLabel(a),
                           maxLines: 1, overflow: TextOverflow.ellipsis)),
                   DropdownButton<String>(
                       value: d.format,
@@ -505,7 +516,7 @@ class _SocialComposerScreenState extends State<SocialComposerScreen> {
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Text(
-              'Also goes to @${soMap(d['account'])['username']} (${soProviderLabel(d['provider']?.toString())}). Edit it on the Social Media screen.',
+              'Also goes to ${soAccountLabel(soMap(d['account']))} (${soProviderLabel(d['provider']?.toString())}). Edit it on the Social Media screen.',
               style: const TextStyle(fontSize: 12, color: DhanodeColors.textSecondaryLight)),
         ),
     ]);
@@ -607,11 +618,6 @@ class _SocialComposerScreenState extends State<SocialComposerScreen> {
                     }),
             icon: const Icon(Icons.add),
             label: const Text('Add to thread')),
-      TextField(
-          controller: _link,
-          enabled: _editable,
-          keyboardType: TextInputType.url,
-          decoration: const InputDecoration(labelText: 'Link (text posts, https)')),
       TextField(
           controller: _topic,
           enabled: _editable,
@@ -720,7 +726,7 @@ class _SocialComposerScreenState extends State<SocialComposerScreen> {
                 size: 32,
                 provider: first?['provider']?.toString()),
             const SizedBox(width: 8),
-            Text(first == null ? 'Preview' : '@${first['username']}',
+            Text(first == null ? 'Preview' : soAccountLabel(first),
                 style: const TextStyle(fontWeight: FontWeight.w700)),
             const Spacer(),
             if (first != null) Text(soFormatLabel(_dests[first['id']]!.format), style: const TextStyle(fontSize: 12)),
@@ -820,6 +826,12 @@ class _SocialComposerScreenState extends State<SocialComposerScreen> {
             const SizedBox(height: 12),
             _mediaSection(),
             _threadsOptions(),
+            if (_hasThreads || _hasFacebook)
+              TextField(
+                  controller: _link,
+                  enabled: _editable,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(labelText: 'Link (text posts, HTTPS)')),
             _instagramOptions(),
             const SizedBox(height: 16),
             Text('Preview', style: Theme.of(context).textTheme.titleSmall),

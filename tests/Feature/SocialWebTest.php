@@ -62,6 +62,21 @@ class SocialWebTest extends TestCase
             ->assertDontSee('<script>alert(1)</script>', false);
     }
 
+    public function test_facebook_publishing_enables_the_shared_composer(): void
+    {
+        config([
+            'instagram.enabled' => false, 'threads.enabled' => false,
+            'facebook.enabled' => true, 'facebook.app_id' => 'test-app',
+            'facebook.app_secret' => 'never-show-this-facebook-secret',
+            'facebook.redirect_uri' => 'https://dhanode.test/api/v1/facebook/callback',
+        ]);
+        $this->actingAs($this->owner());
+
+        $this->get('/admin/social')->assertOk()->assertSee('data-so-goto="compose" data-so-create', false)
+            ->assertDontSee('data-so-not-ready', false)->assertDontSee('never-show-this-facebook-secret');
+        $this->get('/admin/marketing')->assertOk()->assertSee('Facebook Pages');
+    }
+
     public function test_roles_without_social_access_cannot_open_the_pages(): void
     {
         $employee = User::where('email', 'parity.employee@example.test')->firstOrFail();
