@@ -158,7 +158,7 @@ class _MsgKingWorkspaceScreenState extends ConsumerState<MsgKingWorkspaceScreen>
                 leading: _avatar(_chatName(chat)),
                 title: Text(_chatName(chat),
                     style: const TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: Text('+$phone · MsgKing cloud history')),
+                subtitle: Text('+$phone · WhatsApp history')),
             const Divider(height: 1),
             Expanded(
                 child: messages.isEmpty
@@ -229,7 +229,7 @@ class _MsgKingWorkspaceScreenState extends ConsumerState<MsgKingWorkspaceScreen>
       _directPhone.clear();
       _directMessage.clear();
       setState(() => _directSessionConfirmed = false);
-      _notice('Message accepted by MsgKing.');
+      _notice('Message sent on WhatsApp.');
       await _bootstrap();
     });
   }
@@ -305,7 +305,7 @@ class _MsgKingWorkspaceScreenState extends ConsumerState<MsgKingWorkspaceScreen>
     return Scaffold(
       appBar: DhanodeAuthenticatedHeader(
         title: 'WhatsApp Campaign Studio',
-        subtitle: configured ? 'MsgKing API connected' : 'Setup required',
+        subtitle: configured ? 'WhatsApp connected' : 'Setup required',
         actions: [
           IconButton(
               onPressed: _working ? null : _bootstrap,
@@ -403,6 +403,10 @@ class _MsgKingWorkspaceScreenState extends ConsumerState<MsgKingWorkspaceScreen>
                     const Color(0xFF0EA5E9)),
                 _metric('Accepted', stats['sent'], Icons.check_circle_outline,
                     const Color(0xFF10B981)),
+                _metric('Delivered', stats['delivered'], Icons.done_all_rounded,
+                    const Color(0xFF059669)),
+                _metric('Read', stats['read'], Icons.visibility_outlined,
+                    const Color(0xFF2563EB)),
                 _metric('Failed', stats['failed'], Icons.error_outline,
                     const Color(0xFFEF4444)),
               ]),
@@ -412,7 +416,7 @@ class _MsgKingWorkspaceScreenState extends ConsumerState<MsgKingWorkspaceScreen>
           if (local.isEmpty) _empty('No campaigns yet.'),
           const SizedBox(height: 16),
           _sectionTitle('Provider snapshot',
-              'Latest MsgKing report for the selected WABA'),
+              'Latest report from your WhatsApp account'),
           ...provider.take(6).map(_providerReportCard),
           if (provider.isEmpty) _empty('No provider report returned.'),
         ]));
@@ -456,7 +460,7 @@ class _MsgKingWorkspaceScreenState extends ConsumerState<MsgKingWorkspaceScreen>
                 padding: EdgeInsets.all(40),
                 child: Center(child: CircularProgressIndicator()))
           else if (visibleChats.isEmpty)
-            _empty('Pull to refresh MsgKing chats.')
+            _empty('Pull down to refresh your chats.')
           else
             ...visibleChats.map((chat) => Card(
                 elevation: 0,
@@ -635,7 +639,8 @@ class _MsgKingWorkspaceScreenState extends ConsumerState<MsgKingWorkspaceScreen>
           ...local.map(_campaignTile),
           if (local.isEmpty) _empty('No local report yet.'),
           const SizedBox(height: 20),
-          _sectionTitle('MsgKing reports', 'Read-only provider campaign data'),
+          _sectionTitle('WhatsApp account reports',
+              'Broadcast totals from your WhatsApp account'),
           ...provider.map(_providerReportCard),
           if (provider.isEmpty) _empty('No provider report returned.'),
           const SizedBox(height: 20),
@@ -662,7 +667,7 @@ class _MsgKingWorkspaceScreenState extends ConsumerState<MsgKingWorkspaceScreen>
           title: Text(campaign['name']?.toString() ?? 'Campaign',
               style: const TextStyle(fontWeight: FontWeight.w700)),
           subtitle: Text(
-              '${campaign['sent_count'] ?? 0}/${campaign['total_recipients'] ?? 0} accepted · ${campaign['failed_count'] ?? 0} failed'),
+              '${campaign['sent_count'] ?? 0}/${campaign['total_recipients'] ?? 0} accepted · ${campaign['delivered_count'] ?? 0} delivered · ${campaign['failed_count'] ?? 0} failed'),
           trailing: Chip(
               label: Text((campaign['status'] ?? 'unknown')
                   .toString()
@@ -771,7 +776,11 @@ class _MsgKingWorkspaceScreenState extends ConsumerState<MsgKingWorkspaceScreen>
                               campaign['total_recipients'],
                               const Color(0xFF2563EB)),
                           _reportMetric('Accepted', campaign['sent_count'],
+                              const Color(0xFF10B981)),
+                          _reportMetric('Delivered', campaign['delivered_count'],
                               const Color(0xFF059669)),
+                          _reportMetric('Read', campaign['read_count'],
+                              const Color(0xFF7C3AED)),
                           _reportMetric('Failed', campaign['failed_count'],
                               const Color(0xFFDC2626)),
                         ]),
@@ -780,32 +789,42 @@ class _MsgKingWorkspaceScreenState extends ConsumerState<MsgKingWorkspaceScreen>
                             style: TextStyle(
                                 fontSize: 16, fontWeight: FontWeight.w800)),
                         const SizedBox(height: 6),
-                        ...recipients.map((row) => ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(
-                                row['status'] == 'sent'
-                                    ? Icons.check_circle
-                                    : row['status'] == 'failed'
-                                        ? Icons.error
-                                        : Icons.schedule,
-                                color: row['status'] == 'sent'
-                                    ? Colors.green
-                                    : row['status'] == 'failed'
-                                        ? Colors.red
-                                        : Colors.orange),
-                            title: Text('+${row['phone_number']}'),
-                            subtitle: Text([
-                              'Attempts: ${row['attempts'] ?? 0}',
-                              if ((row['provider_message_id']?.toString() ?? '')
-                                  .isNotEmpty)
-                                'Provider: ${row['provider_message_id']}',
-                              if (row['sent_at'] != null)
-                                'Sent: ${_date(row['sent_at'])}',
-                              if ((row['error']?.toString() ?? '').isNotEmpty)
-                                'Error: ${row['error']}',
-                            ].join('\n')),
-                            isThreeLine: true,
-                            trailing: Text(row['status']?.toString() ?? ''))),
+                        ...recipients.map((row) {
+                          final state = _recipientState(row);
+                          return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(
+                                  switch (state) {
+                                    'read' || 'delivered' => Icons.done_all,
+                                    'sent' => Icons.check_circle,
+                                    'failed' => Icons.error,
+                                    _ => Icons.schedule,
+                                  },
+                                  color: switch (state) {
+                                    'read' => Colors.blue,
+                                    'delivered' || 'sent' => Colors.green,
+                                    'failed' => Colors.red,
+                                    _ => Colors.orange,
+                                  }),
+                              title: Text('+${row['phone_number']}'),
+                              subtitle: Text([
+                                'Attempts: ${row['attempts'] ?? 0}',
+                                if ((row['provider_message_id']?.toString() ??
+                                        '')
+                                    .isNotEmpty)
+                                  'Message ID: ${row['provider_message_id']}',
+                                if (row['sent_at'] != null)
+                                  'Sent: ${_date(row['sent_at'])}',
+                                if (row['delivered_at'] != null)
+                                  'Delivered: ${_date(row['delivered_at'])}',
+                                if (row['read_at'] != null)
+                                  'Read: ${_date(row['read_at'])}',
+                                if ((row['error']?.toString() ?? '').isNotEmpty)
+                                  'Error: ${row['error']}',
+                              ].join('\n')),
+                              isThreeLine: true,
+                              trailing: Text(state));
+                        }),
                         if (recipients.isEmpty)
                           _empty('No recipients found for this campaign.'),
                       ])));
@@ -897,11 +916,11 @@ class _MsgKingWorkspaceScreenState extends ConsumerState<MsgKingWorkspaceScreen>
                 child: Icon(Icons.shield_outlined,
                     size: 34, color: Color(0xFF554ED6))),
             const SizedBox(height: 14),
-            const Text('MsgKing connection unavailable',
+            const Text('WhatsApp Broadcast is not ready yet',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             const Text(
-                'Connection is managed securely by the server. Please retry or contact the system administrator.',
+                'It is being set up for your account. Please try again later or contact support.',
                 textAlign: TextAlign.center),
             const SizedBox(height: 16),
             FilledButton(
@@ -1037,6 +1056,14 @@ class _MsgKingWorkspaceScreenState extends ConsumerState<MsgKingWorkspaceScreen>
       }
     }
     return fallback;
+  }
+
+  /// What happened to one message: read, delivered, sent, failed or still waiting.
+  String _recipientState(Map<String, dynamic> row) {
+    final delivery = row['delivery_status']?.toString() ?? '';
+    return delivery == 'read' || delivery == 'delivered'
+        ? delivery
+        : row['status']?.toString() ?? '';
   }
 
   String _date(dynamic value) {

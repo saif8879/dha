@@ -70,12 +70,14 @@ class MsgKingController extends Controller
                 'campaigns' => MsgKingBulkCampaign::where('business_id', $business->id)->count(),
                 'recipients' => (int) MsgKingBulkCampaign::where('business_id', $business->id)->sum('total_recipients'),
                 'sent' => (int) MsgKingBulkCampaign::where('business_id', $business->id)->sum('sent_count'),
+                'delivered' => (int) MsgKingBulkCampaign::where('business_id', $business->id)->sum('delivered_count'),
+                'read' => (int) MsgKingBulkCampaign::where('business_id', $business->id)->sum('read_count'),
                 'failed' => (int) MsgKingBulkCampaign::where('business_id', $business->id)->sum('failed_count'),
             ],
             'webhook_events' => DB::table('msgking_webhook_events')->where('business_id', $business->id)->latest('received_at')->limit(50)->get(),
             'provider_error' => $error,
             'webhook_url' => route('api.v1.msgking.webhook'),
-        ], 'MsgKing workspace loaded');
+        ], 'WhatsApp Broadcast loaded');
     }
 
     public function chats(Request $request): Response
@@ -83,7 +85,7 @@ class MsgKingController extends Controller
         $business = $request->attributes->get('business');
         $data = $request->validate(['waba_id' => ['required', 'string', Rule::in($this->gateway->allowedWabas($business->id))], 'offset' => ['nullable', 'integer', 'min:0']]);
 
-        return ApiResponse::success($this->records($this->gateway->chats($business->id, $data['waba_id'], 50, (int) ($data['offset'] ?? 0)), ['chats', 'conversations']), 'MsgKing chats loaded');
+        return ApiResponse::success($this->records($this->gateway->chats($business->id, $data['waba_id'], 50, (int) ($data['offset'] ?? 0)), ['chats', 'conversations']), 'WhatsApp chats loaded');
     }
 
     public function messages(Request $request): Response
@@ -93,7 +95,7 @@ class MsgKingController extends Controller
         $phone = $this->normalizePhone($data['phone_number']);
         abort_if($phone === '', 422, 'Enter a valid mobile number.');
 
-        return ApiResponse::success($this->records($this->gateway->messages($business->id, $data['waba_id'], $phone, 100), ['messages']), 'MsgKing messages loaded');
+        return ApiResponse::success($this->records($this->gateway->messages($business->id, $data['waba_id'], $phone, 100), ['messages']), 'WhatsApp messages loaded');
     }
 
     public function send(Request $request): Response
@@ -151,7 +153,11 @@ class MsgKingController extends Controller
         $business = $request->attributes->get('business');
         $item = MsgKingBulkCampaign::where('business_id', $business->id)->where('public_id', $campaign)->firstOrFail();
 
-        return ApiResponse::success(['campaign' => $this->campaignPayload($item), 'recipients' => $item->recipients()->latest('id')->limit(500)->get()->map(fn ($row) => ['phone_number' => $row->phone_number, 'status' => $row->status, 'attempts' => $row->attempts, 'provider_message_id' => $row->provider_message_id, 'sent_at' => $row->sent_at?->toISOString(), 'error' => $row->error])], 'MsgKing campaign report loaded');
+        return ApiResponse::success(['campaign' => $this->campaignPayload($item), 'recipients' => $item->recipients()->latest('id')->limit(500)->get()->map(fn ($row) => [
+            'phone_number' => $row->phone_number, 'status' => $row->status, 'delivery_status' => $row->delivery_status,
+            'attempts' => $row->attempts, 'provider_message_id' => $row->provider_message_id, 'sent_at' => $row->sent_at?->toISOString(),
+            'delivered_at' => $row->delivered_at?->toISOString(), 'read_at' => $row->read_at?->toISOString(), 'error' => $row->error,
+        ])], 'Broadcast report loaded');
     }
 
     public function export(Request $request, string $business, string $campaign): Response
@@ -163,13 +169,16 @@ class MsgKingController extends Controller
 
         return response()->streamDownload(function () use ($item): void {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Phone', 'Status', 'Attempts', 'Provider message ID', 'Sent at', 'Error']);
+            fputcsv($out, ['Phone', 'Status', 'Delivery', 'Attempts', 'Message ID', 'Sent at', 'Delivered at', 'Read at', 'Error']);
             $item->recipients()->orderBy('id')->each(fn ($row) => fputcsv($out, \App\Support\CsvSafe::row([
                 $row->phone_number,
                 $row->status,
+                $row->delivery_status,
                 $row->attempts,
                 $row->provider_message_id,
                 $row->sent_at,
+                $row->delivered_at,
+                $row->read_at,
                 $row->error,
             ])));
             fclose($out);
@@ -178,7 +187,7 @@ class MsgKingController extends Controller
 
     public function settings(Request $request): Response
     {
-        abort(404, 'MsgKing credentials are managed by the server environment.');
+        abort(404, 'WhatsApp Broadcast is set up by Dhanode support.');
         $this->authorizeManage($request);
         $business = $request->attributes->get('business');
         $data = $request->validate(['read_api_key' => ['nullable', 'string', 'min:8', 'max:1000'], 'reply_api_key' => ['nullable', 'string', 'min:8', 'max:1000'], 'webhook_secret' => ['nullable', 'string', 'min:16', 'max:1000'], 'allowed_waba_ids' => ['nullable', 'array', 'max:100'], 'allowed_waba_ids.*' => ['string', 'max:120']]);
@@ -215,7 +224,7 @@ class MsgKingController extends Controller
 
     private function campaignPayload(MsgKingBulkCampaign $campaign): array
     {
-        return ['id' => $campaign->public_id, 'name' => $campaign->name, 'waba_id' => $campaign->waba_id, 'status' => $campaign->status, 'total_recipients' => $campaign->total_recipients, 'queued_count' => $campaign->queued_count, 'sent_count' => $campaign->sent_count, 'failed_count' => $campaign->failed_count, 'scheduled_at' => $campaign->scheduled_at?->toISOString(), 'started_at' => $campaign->started_at?->toISOString(), 'completed_at' => $campaign->completed_at?->toISOString(), 'last_error' => $campaign->last_error];
+        return ['id' => $campaign->public_id, 'name' => $campaign->name, 'waba_id' => $campaign->waba_id, 'status' => $campaign->status, 'total_recipients' => $campaign->total_recipients, 'queued_count' => $campaign->queued_count, 'sent_count' => $campaign->sent_count, 'delivered_count' => $campaign->delivered_count, 'read_count' => $campaign->read_count, 'failed_count' => $campaign->failed_count, 'scheduled_at' => $campaign->scheduled_at?->toISOString(), 'started_at' => $campaign->started_at?->toISOString(), 'completed_at' => $campaign->completed_at?->toISOString(), 'last_error' => $campaign->last_error];
     }
 
     private function recipientNumbers(Request $request): array

@@ -9,7 +9,18 @@
 - CSV/TXT or pasted-number bulk session campaigns (maximum 5,000 unique recipients per run).
 - Queue throttling, retry/backoff and a stable idempotency key per recipient.
 - Signed webhook verification, timestamp replay protection and event-id deduplication.
-- Recipient-level report pages and CSV export.
+- Delivery updates from the webhook (delivered, read, failed) update each recipient and the broadcast totals. A status only moves forward (delivered, then read); a message WhatsApp could not deliver is marked failed. Events that match no Dhanode message are kept with `processed_at` empty.
+- Recipient-level report pages and CSV export, with delivered and read times.
+- When the service refuses or cannot be reached, the mobile API answers with error code `WHATSAPP_SERVICE_ERROR` and a plain reason (422, 429, 503 and so on) instead of a server error. Text shown to users never names the service.
+
+## Delivery update format
+
+The client guide does not describe the callback body. Dhanode reads two shapes:
+
+- One status per event: `{"event": "message.status", "waba_id": "…", "data": {"message_id": "…", "status": "delivered"}}`. The status may also come from the event name, such as `message.read`.
+- WhatsApp's own list: `{"statuses": [{"id": "…", "status": "read", "timestamp": "…", "errors": [{"title": "…"}]}]}`, also inside `entry.*.changes.*.value`.
+
+The message ID must be the one the send call returned. After the first real broadcast, check that recipients move to Delivered on the report page; if they do not, compare a stored event in `msgking_webhook_events` with these shapes.
 
 ## Required API scopes
 

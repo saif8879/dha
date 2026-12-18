@@ -241,8 +241,11 @@ class MsgKingController extends Controller
 
         return response()->streamDownload(function () use ($item): void {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Phone', 'Status', 'Attempts', 'Message ID', 'Sent at', 'Error']);
-            $item->recipients()->orderBy('id')->each(fn ($row) => fputcsv($out, \App\Support\CsvSafe::row([$row->phone_number, $row->status, $row->attempts, $row->provider_message_id, $row->sent_at, $row->error])));
+            fputcsv($out, ['Phone', 'Status', 'Delivery', 'Attempts', 'Message ID', 'Sent at', 'Delivered at', 'Read at', 'Error']);
+            $item->recipients()->orderBy('id')->each(fn ($row) => fputcsv($out, \App\Support\CsvSafe::row([
+                $row->phone_number, $row->status, $row->delivery_status, $row->attempts, $row->provider_message_id,
+                $row->sent_at, $row->delivered_at, $row->read_at, $row->error,
+            ])));
             fclose($out);
         }, Str::slug($item->name).'-report.csv', ['Content-Type' => 'text/csv']);
     }

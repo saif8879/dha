@@ -360,6 +360,136 @@ class MsgKingIntegrationTest extends TestCase
         ]);
     }
 
+    public function test_delivery_updates_mark_recipients_delivered_then_read_and_fill_the_reports(): void
+    {
+        [$owner, $business] = $this->tenant();
+        $this->integration($business, ['waba-1']);
+        $campaign = $this->sentCampaign($business, $owner->id, ['wamid-1', 'wamid-2']);
+
+        $this->webhook('event-1', ['event' => 'message.status', 'waba_id' => 'waba-1', 'data' => ['message_id' => 'wamid-1', 'status' => 'delivered']])->assertOk();
+        $first = $campaign->recipients()->where('provider_message_id', 'wamid-1')->sole();
+        $this->assertSame('delivered', $first->delivery_status);
+        $this->assertNotNull($first->delivered_at);
+        $this->assertNotNull(DB::table('msgking_webhook_events')->where('event_id', 'event-1')->value('processed_at'));
+
+        // WhatsApp's own format: several statuses in one callback.
+        $readAt = now()->subMinute()->startOfSecond();
+        $batch = ['waba_id' => 'waba-1', 'statuses' => [
+            ['id' => 'wamid-1', 'status' => 'read', 'timestamp' => (string) $readAt->timestamp],
+            ['id' => 'wamid-2', 'status' => 'delivered'],
+        ]];
+        $this->webhook('event-2', $batch)->assertOk();
+        // A late "delivered" and a repeated event change nothing.
+        $this->webhook('event-3', ['event' => 'message.delivered', 'waba_id' => 'waba-1', 'data' => ['message_id' => 'wamid-1']])->assertOk();
+        $this->webhook('event-2', $batch)->assertOk();
+
+        $first->refresh();
+        $this->assertSame('read', $first->delivery_status);
+        $this->assertTrue($first->read_at->equalTo($readAt));
+        $this->assertDatabaseHas('msgking_bulk_campaigns', ['id' => $campaign->id, 'sent_count' => 2, 'delivered_count' => 2, 'read_count' => 1, 'failed_count' => 0, 'status' => 'completed']);
+
+        $publicId = DB::table('businesses')->where('id', $business)->value('public_id');
+        $this->withToken($owner->createToken('mobile')->plainTextToken)->withHeader('X-Business-Id', $publicId)
+            ->getJson("/api/v1/businesses/$publicId/msgking/campaigns/{$campaign->public_id}")
+            ->assertOk()
+            ->assertJsonPath('data.campaign.delivered_count', 2)
+            ->assertJsonPath('data.campaign.read_count', 1)
+            ->assertJsonFragment(['phone_number' => '919876500001', 'delivery_status' => 'read']);
+        $this->actingAs($owner)->withSession(['active_business_id' => $business])
+            ->get(route('admin.whatsapp.msgking.campaign', $campaign->public_id))
+            ->assertOk()->assertSee('Delivered')->assertSee('Read');
+        $csv = $this->actingAs($owner)->withSession(['active_business_id' => $business])
+            ->get(route('admin.whatsapp.msgking.campaign.export', $campaign->public_id))->streamedContent();
+        $this->assertStringContainsString('Delivered at', $csv);
+        $this->assertStringContainsString('919876500001,sent,read', $csv);
+    }
+
+    public function test_delivery_failure_marks_only_this_business_recipient_failed_without_naming_the_service(): void
+    {
+        [$owner, $business] = $this->tenant();
+        [$otherOwner, $other] = $this->tenant();
+        $this->integration($business, ['waba-1']);
+        MsgKingIntegration::create(['business_id' => $other, 'webhook_secret_encrypted' => encrypt('other-secret-1234567890'), 'allowed_waba_ids' => ['waba-1'], 'status' => 'active']);
+        $campaign = $this->sentCampaign($business, $owner->id, ['wamid-own']);
+        $otherCampaign = $this->sentCampaign($other, $otherOwner->id, ['wamid-other']);
+
+        // Signed for this business, but about the other business's message: nothing changes.
+        $this->webhook('event-other', ['event' => 'message.status', 'waba_id' => 'waba-1', 'data' => ['message_id' => 'wamid-other', 'status' => 'failed']])->assertOk();
+        $this->assertSame('sent', $otherCampaign->recipients()->sole()->status);
+        $this->assertNull(DB::table('msgking_webhook_events')->where('event_id', 'event-other')->value('processed_at'));
+
+        $this->webhook('event-failed', ['event' => 'message.status', 'waba_id' => 'waba-1', 'data' => [
+            'message_id' => 'wamid-own', 'status' => 'failed', 'errors' => [['title' => 'Re-engagement message rejected by MsgKing Cloud']],
+        ]])->assertOk();
+        $recipient = $campaign->recipients()->sole();
+        $this->assertSame('failed', $recipient->status);
+        $this->assertSame('failed', $recipient->delivery_status);
+        $this->assertStringContainsString('WhatsApp could not deliver this message', $recipient->error);
+        $this->assertStringContainsString('Re-engagement message rejected', $recipient->error);
+        $this->assertStringNotContainsStringIgnoringCase('msgking', $recipient->error);
+        $this->assertDatabaseHas('msgking_bulk_campaigns', ['id' => $campaign->id, 'status' => 'completed_with_errors', 'sent_count' => 0, 'failed_count' => 1]);
+
+        // A "read" after the failure is ignored.
+        $this->webhook('event-late', ['event' => 'message.read', 'waba_id' => 'waba-1', 'data' => ['message_id' => 'wamid-own']])->assertOk();
+        $this->assertSame('failed', $recipient->fresh()->delivery_status);
+    }
+
+    public function test_mobile_api_explains_a_refused_or_unreachable_service_instead_of_a_server_error(): void
+    {
+        [$owner, $business] = $this->tenant();
+        $this->integration($business, ['waba-1']);
+        $publicId = DB::table('businesses')->where('id', $business)->value('public_id');
+        $token = $owner->createToken('mobile')->plainTextToken;
+        $send = fn () => $this->withToken($token)->withHeader('X-Business-Id', $publicId)
+            ->postJson("/api/v1/businesses/$publicId/msgking/send", ['waba_id' => 'waba-1', 'to' => '9876543210', 'message' => 'Hello', 'session_confirmed' => true]);
+
+        Http::fake(['msgking.test/api/v1/messages/send' => Http::response(['message' => 'MsgKing: customer is outside the 24 hour window'], 400)]);
+        $refused = $send()->assertStatus(422)->assertJsonPath('error.code', 'WHATSAPP_SERVICE_ERROR');
+        $this->assertStringContainsString('The message could not be sent', $refused->json('message'));
+        $this->assertStringContainsString('outside the 24 hour window', $refused->json('message'));
+        $this->assertStringNotContainsStringIgnoringCase('msgking', $refused->getContent());
+
+        Http::fake(['msgking.test/*' => Http::failedConnection('cURL error 28: msgkingcloud.com timed out')]);
+        $unreachable = $send()->assertStatus(503)->assertJsonPath('error.code', 'WHATSAPP_SERVICE_ERROR')
+            ->assertJsonPath('message', 'WhatsApp Broadcast is busy right now. Please try again in a few minutes.');
+        $this->assertStringNotContainsString('cURL', $unreachable->getContent());
+        $this->withToken($token)->withHeader('X-Business-Id', $publicId)
+            ->getJson("/api/v1/businesses/$publicId/msgking/chats?waba_id=waba-1")
+            ->assertStatus(503)->assertJsonPath('error.code', 'WHATSAPP_SERVICE_ERROR');
+
+        $this->assertDatabaseCount('msgking_bulk_campaigns', 0);
+    }
+
+    private function sentCampaign(int $business, int $userId, array $messageIds): MsgKingBulkCampaign
+    {
+        $campaign = MsgKingBulkCampaign::create([
+            'public_id' => (string) Str::ulid(), 'business_id' => $business, 'created_by' => $userId, 'waba_id' => 'waba-1',
+            'name' => 'Delivery report', 'message_body' => 'Hello', 'status' => 'completed', 'total_recipients' => count($messageIds),
+            'queued_count' => count($messageIds), 'sent_count' => count($messageIds), 'scheduled_at' => now(), 'started_at' => now(), 'completed_at' => now(),
+        ]);
+        foreach ($messageIds as $index => $messageId) {
+            $campaign->recipients()->create([
+                'phone_number' => '91987650000'.($index + 1), 'status' => 'sent', 'idempotency_key' => $campaign->public_id.'-'.$index,
+                'provider_message_id' => $messageId, 'attempts' => 1, 'sent_at' => now(),
+            ]);
+        }
+
+        return $campaign;
+    }
+
+    private function webhook(string $eventId, array $payload, string $secret = 'webhook-secret-123456')
+    {
+        $body = json_encode($payload, JSON_UNESCAPED_SLASHES);
+        $timestamp = (string) now()->timestamp;
+
+        return $this->call('POST', '/api/v1/webhooks/msgking', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_MESSAGEKING_EVENT_ID' => $eventId,
+            'HTTP_X_MESSAGEKING_TIMESTAMP' => $timestamp,
+            'HTTP_X_MESSAGEKING_SIGNATURE' => hash_hmac('sha256', $timestamp.'.'.$body, $secret),
+        ], $body);
+    }
+
     private function tenant(): array
     {
         $owner = User::create(['public_id' => (string) Str::ulid(), 'name' => 'Owner', 'email' => Str::lower((string) Str::ulid()).'@example.test', 'mobile_country_code' => '+91', 'timezone' => 'Asia/Kolkata', 'platform_role' => 'user', 'status' => 'active']);

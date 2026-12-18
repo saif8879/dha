@@ -5,13 +5,14 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\MsgKingIntegration;
 use App\Services\WhatsApp\MsgKingApiGateway;
+use App\Services\WhatsApp\MsgKingDeliveryUpdates;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class MsgKingWebhookController extends Controller
 {
-    public function __invoke(Request $request, MsgKingApiGateway $gateway)
+    public function __invoke(Request $request, MsgKingApiGateway $gateway, MsgKingDeliveryUpdates $updates)
     {
         $eventId = (string) $request->header('X-MessageKing-Event-Id');
         $timestamp = (string) $request->header('X-MessageKing-Timestamp');
@@ -38,18 +39,26 @@ class MsgKingWebhookController extends Controller
             $businessId = $integration->business_id;
         }
 
-        DB::table('msgking_webhook_events')->insertOrIgnore([
-            'business_id' => $businessId,
-            'event_id' => $eventId,
-            'event_type' => (string) (data_get($payload, 'event_type') ?: data_get($payload, 'event') ?: data_get($payload, 'type') ?: 'unknown'),
-            'waba_id' => $wabaId ?: null,
-            'provider_timestamp' => $providerTime,
-            'payload' => json_encode($payload),
-            'received_at' => now(),
-            'processed_at' => now(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        // Saving the event and updating the report happen together: if the update fails, the service sends the
+        // event again and it is not mistaken for a repeat.
+        DB::transaction(function () use ($updates, $businessId, $eventId, $payload, $wabaId, $providerTime): void {
+            $inserted = DB::table('msgking_webhook_events')->insertOrIgnore([
+                'business_id' => $businessId,
+                'event_id' => $eventId,
+                'event_type' => (string) (data_get($payload, 'event_type') ?: data_get($payload, 'event') ?: data_get($payload, 'type') ?: 'unknown'),
+                'waba_id' => $wabaId ?: null,
+                'provider_timestamp' => $providerTime,
+                'payload' => json_encode($payload),
+                'received_at' => now(),
+                'processed_at' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            // A repeat of an event already received changes nothing.
+            if ($inserted && $updates->apply($businessId, $payload, $providerTime) > 0) {
+                DB::table('msgking_webhook_events')->where('event_id', $eventId)->update(['processed_at' => now()]);
+            }
+        });
 
         return response()->json(['received' => true]);
     }
