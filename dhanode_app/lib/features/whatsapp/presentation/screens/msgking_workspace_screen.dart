@@ -409,6 +409,10 @@ class _MsgKingWorkspaceScreenState extends ConsumerState<MsgKingWorkspaceScreen>
                     const Color(0xFF2563EB)),
                 _metric('Failed', stats['failed'], Icons.error_outline,
                     const Color(0xFFEF4444)),
+                // Numbers that asked to stop are not sent; shown only when there are some.
+                if ((stats['skipped'] as num? ?? 0) > 0)
+                  _metric('Skipped', stats['skipped'], Icons.block_rounded,
+                      const Color(0xFFD97706)),
               ]),
           const SizedBox(height: 14),
           _sectionTitle('Recent campaigns', 'Recipient-level local audit'),
@@ -667,7 +671,8 @@ class _MsgKingWorkspaceScreenState extends ConsumerState<MsgKingWorkspaceScreen>
           title: Text(campaign['name']?.toString() ?? 'Campaign',
               style: const TextStyle(fontWeight: FontWeight.w700)),
           subtitle: Text(
-              '${campaign['sent_count'] ?? 0}/${campaign['total_recipients'] ?? 0} accepted · ${campaign['delivered_count'] ?? 0} delivered · ${campaign['failed_count'] ?? 0} failed'),
+              '${campaign['sent_count'] ?? 0}/${campaign['total_recipients'] ?? 0} accepted · ${campaign['delivered_count'] ?? 0} delivered · ${campaign['failed_count'] ?? 0} failed'
+              '${(campaign['skipped_count'] as num? ?? 0) > 0 ? ' · ${campaign['skipped_count']} skipped' : ''}'),
           trailing: Chip(
               label: Text((campaign['status'] ?? 'unknown')
                   .toString()
@@ -779,10 +784,15 @@ class _MsgKingWorkspaceScreenState extends ConsumerState<MsgKingWorkspaceScreen>
                               const Color(0xFF10B981)),
                           _reportMetric('Delivered', campaign['delivered_count'],
                               const Color(0xFF059669)),
+                        ]),
+                        const SizedBox(height: 6),
+                        Row(children: [
                           _reportMetric('Read', campaign['read_count'],
                               const Color(0xFF7C3AED)),
                           _reportMetric('Failed', campaign['failed_count'],
                               const Color(0xFFDC2626)),
+                          _reportMetric('Skipped', campaign['skipped_count'],
+                              const Color(0xFFD97706)),
                         ]),
                         const SizedBox(height: 18),
                         const Text('Recipient delivery log',
@@ -798,12 +808,14 @@ class _MsgKingWorkspaceScreenState extends ConsumerState<MsgKingWorkspaceScreen>
                                     'read' || 'delivered' => Icons.done_all,
                                     'sent' => Icons.check_circle,
                                     'failed' => Icons.error,
+                                    'skipped' => Icons.block,
                                     _ => Icons.schedule,
                                   },
                                   color: switch (state) {
                                     'read' => Colors.blue,
                                     'delivered' || 'sent' => Colors.green,
                                     'failed' => Colors.red,
+                                    'skipped' => Colors.grey,
                                     _ => Colors.orange,
                                   }),
                               title: Text('+${row['phone_number']}'),

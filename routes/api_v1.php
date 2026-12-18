@@ -68,7 +68,6 @@ Route::post('/businesses/{business}/msgking/send', [MsgKingController::class, 's
 Route::post('/businesses/{business}/msgking/bulk', [MsgKingController::class, 'bulk'])->middleware(['auth:sanctum', 'tenant'])->name('api.v1.msgking.bulk');
 Route::get('/businesses/{business}/msgking/campaigns/{campaign}', [MsgKingController::class, 'campaign'])->middleware(['auth:sanctum', 'tenant'])->name('api.v1.msgking.campaign');
 Route::get('/businesses/{business}/msgking/campaigns/{campaign}/export', [MsgKingController::class, 'export'])->middleware(['auth:sanctum', 'tenant'])->name('api.v1.msgking.campaign.export');
-Route::post('/businesses/{business}/msgking/settings', [MsgKingController::class, 'settings'])->middleware(['auth:sanctum', 'tenant'])->name('api.v1.msgking.settings');
 
 // Screens 001-012: Authentication and onboarding.
 Route::get('/bootstrap', [BootstrapController::class, 'getBootstrap'])->name('api.v1.001');

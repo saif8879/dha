@@ -17,6 +17,41 @@
     </form>
     <div class="card table-wrap"><b>Latest credit history</b><table><tr><th>Date</th><th>Type</th><th>Credits</th><th>Balance</th><th>By</th></tr>@forelse($creditHistory as $t)<tr><td>{{ \Illuminate\Support\Carbon::parse($t->created_at)->timezone('Asia/Kolkata')->format('d M Y, h:i A') }}</td><td>{{ \Illuminate\Support\Str::headline($t->transaction_type ?? 'Entry') }}@if($why = data_get(json_decode($t->metadata ?: '{}', true), 'reason'))<br><small>{{ $why }}</small>@endif</td><td>{{ $t->direction === 'credit' ? '+' : '−' }}{{ number_format($t->credits) }}</td><td>{{ number_format($t->balance_after) }}</td><td>{{ $t->actor_name ?? 'System' }}</td></tr>@empty<tr><td colspan="5">No credit activity yet.</td></tr>@endforelse</table></div>
 </div>
+@php($wb = $broadcast)
+<div class="grid row2" id="whatsapp-broadcast">
+    <div class="card table-wrap">
+        <b>WhatsApp Broadcast</b>
+        <p class="subtitle">Sends one message to many customers from the business's WhatsApp account. The service keys stay in the server settings; here you choose which of the server's WhatsApp accounts this business may use.</p>
+        <table>
+            <tr><td>Reading chats and reports</td><td><span class="badge {{ $wb['can_read'] ? 'active' : 'failed' }}">{{ $wb['can_read'] ? 'key set' : 'no key on server' }}</span></td></tr>
+            <tr><td>Sending messages</td><td><span class="badge {{ $wb['can_send'] ? 'active' : 'failed' }}">{{ $wb['can_send'] ? 'key set' : 'no key on server' }}</span></td></tr>
+            <tr><td>This business</td><td>@if($wb['single_business'] !== null){{ $wb['single_business_is_this'] ? 'On (server setting)' : 'Off' }}@elseif($wb['integration']?->status === 'active' && $wb['integration']->allowed_waba_ids)<span class="badge active">on</span> {{ implode(', ', $wb['integration']->allowed_waba_ids) }}@else<span class="badge suspended">off</span>@endif</td></tr>
+            <tr><td>Delivery updates</td><td>@if($wb['own_secret'])Own signing secret saved @elseif($wb['server_secret'])Server signing secret @else<span class="badge failed">no signing secret</span> delivery updates are refused @endif</td></tr>
+        </table>
+    </div>
+    @if($wb['single_business'] !== null)
+        <div class="card"><b>Assign WhatsApp accounts</b><p class="subtitle">The server gives WhatsApp Broadcast to one business only: <strong>{{ $wb['single_business'] }}</strong> (MSGKING_BUSINESS_PUBLIC_ID). To give it to several businesses, clear that server setting; then assign each business its accounts here.</p></div>
+    @elseif($wb['server_wabas'] === [])
+        <div class="card"><b>Assign WhatsApp accounts</b><p class="subtitle">The server lists no WhatsApp accounts yet. Add their IDs to MSGKING_ALLOWED_WABA_IDS in the server settings, then assign them here.</p></div>
+    @else
+        <form class="card" method="post" action="{{ route('platform-admin.businesses.whatsapp-broadcast', $business->public_id) }}">
+            @csrf
+            <b>Assign WhatsApp accounts</b>
+            <p class="subtitle">Each account can belong to one business only. Untick every account to turn WhatsApp Broadcast off for this business.</p>
+            @php($mine = old('waba_ids', $wb['integration']?->status === 'active' ? ($wb['integration']->allowed_waba_ids ?? []) : []))
+            <div style="display:grid;gap:8px;margin:10px 0">
+                @foreach($wb['server_wabas'] as $waba)
+                    @php($owner = $wb['taken'][$waba] ?? null)
+                    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="waba_ids[]" value="{{ $waba }}" @checked(in_array($waba, array_map('strval', (array) $mine), true)) @disabled($owner !== null)> <code>{{ $waba }}</code>@if($owner !== null) <small>used by {{ $owner }}</small>@endif</label>
+                @endforeach
+            </div>
+            <label style="display:block">Delivery update signing secret (optional)<input class="input" style="width:100%" type="password" name="webhook_secret" minlength="16" maxlength="1000" autocomplete="new-password" placeholder="{{ $wb['own_secret'] ? 'Saved. Leave empty to keep it' : ($wb['server_secret'] ? 'Leave empty to use the server secret' : 'At least 16 characters') }}"></label>
+            @if($wb['own_secret'])<label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" name="clear_webhook_secret" value="1"> Remove this business's own secret{{ $wb['server_secret'] ? ' and use the server secret' : '' }}</label>@endif
+            <label style="display:block;margin-top:10px">Reason<input class="input" style="width:100%" name="reason" minlength="10" maxlength="500" value="{{ old('reason') }}" placeholder="At least 10 characters" required></label>
+            <button class="btn" style="margin-top:10px">Save WhatsApp accounts</button>
+        </form>
+    @endif
+</div>
 @php($B = \App\Services\Billing\MonthlyBundle::class)
 @php($acct = $bundle['account'])
 <div class="grid row2" id="package">

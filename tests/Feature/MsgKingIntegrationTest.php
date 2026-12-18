@@ -460,6 +460,95 @@ class MsgKingIntegrationTest extends TestCase
         $this->assertDatabaseCount('msgking_bulk_campaigns', 0);
     }
 
+    public function test_platform_admin_gives_each_business_its_own_whatsapp_accounts_with_an_audit_trail(): void
+    {
+        config()->set('services.msgking.allowed_waba_ids', ['waba-1', 'waba-2']);
+        [$owner, $business] = $this->tenant();
+        [, $other] = $this->tenant();
+        $admin = User::create(['public_id' => (string) Str::ulid(), 'name' => 'Platform Admin', 'email' => Str::lower((string) Str::ulid()).'@example.test', 'mobile_country_code' => '+91', 'timezone' => 'Asia/Kolkata', 'platform_role' => 'super_admin', 'status' => 'active']);
+        $publicId = DB::table('businesses')->where('id', $business)->value('public_id');
+        $otherId = DB::table('businesses')->where('id', $other)->value('public_id');
+        $gateway = app(MsgKingApiGateway::class);
+        $this->assertFalse($gateway->configured($business));
+
+        $this->actingAs($admin)->get("/admin/businesses/$publicId")->assertOk()
+            ->assertSee('WhatsApp Broadcast')->assertSee('waba-1')->assertSee('waba-2');
+        $this->actingAs($owner)->post("/admin/businesses/$publicId/whatsapp-broadcast", ['waba_ids' => ['waba-1'], 'reason' => 'Owner trying to assign'])->assertForbidden();
+
+        $this->actingAs($admin)->post("/admin/businesses/$publicId/whatsapp-broadcast", [
+            'waba_ids' => ['waba-1'], 'webhook_secret' => 'business-secret-1234567890', 'reason' => 'Signed WhatsApp Broadcast agreement',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(['waba-1'], $gateway->allowedWabas($business));
+        $this->assertTrue($gateway->configured($business, true));
+        $this->assertSame('business-secret-1234567890', MsgKingIntegration::where('business_id', $business)->sole()->webhookSecret());
+        $log = DB::table('audit_logs')->where('event', 'platform.whatsapp_broadcast.accounts')->sole();
+        $this->assertSame($admin->id, (int) $log->user_id);
+        $this->assertStringContainsString('waba-1', $log->new_values);
+        $this->assertStringNotContainsString('business-secret', $log->new_values.$log->old_values);
+
+        // One account belongs to one business only, and only accounts the server lists can be given.
+        $this->actingAs($admin)->get("/admin/businesses/$otherId")->assertOk()->assertSee('used by MsgKing Tenant');
+        $this->actingAs($admin)->post("/admin/businesses/$otherId/whatsapp-broadcast", ['waba_ids' => ['waba-1'], 'reason' => 'Trying to share an account'])
+            ->assertSessionHasErrors('waba_ids');
+        $this->actingAs($admin)->post("/admin/businesses/$otherId/whatsapp-broadcast", ['waba_ids' => ['waba-9'], 'reason' => 'Account the server does not have'])
+            ->assertSessionHasErrors('waba_ids');
+        $this->assertSame([], $gateway->allowedWabas($other));
+
+        // Unticking every account turns it off.
+        $this->actingAs($admin)->post("/admin/businesses/$publicId/whatsapp-broadcast", ['reason' => 'Agreement ended this month'])->assertSessionHasNoErrors();
+        $this->assertSame('disabled', MsgKingIntegration::where('business_id', $business)->value('status'));
+        $this->assertSame([], $gateway->allowedWabas($business));
+
+        // When the server gives the feature to one business only, the card is read-only.
+        config()->set('services.msgking.business_public_id', $publicId);
+        $this->actingAs($admin)->get("/admin/businesses/$otherId")->assertOk()->assertSee('one business only')->assertDontSee('Save WhatsApp accounts');
+        $this->actingAs($admin)->post("/admin/businesses/$otherId/whatsapp-broadcast", ['waba_ids' => ['waba-2'], 'reason' => 'Should not be possible'])->assertStatus(422);
+    }
+
+    public function test_server_signing_secret_is_accepted_only_for_an_event_naming_the_business_account(): void
+    {
+        [, $business] = $this->tenant();
+        config()->set('services.msgking.webhook_secret', 'server-secret-1234567890');
+        MsgKingIntegration::create(['business_id' => $business, 'allowed_waba_ids' => ['waba-1'], 'status' => 'active']);
+
+        $this->webhook('server-1', ['event' => 'message.status', 'waba_id' => 'waba-1'], 'server-secret-1234567890')->assertOk();
+        $this->assertSame($business, (int) DB::table('msgking_webhook_events')->where('event_id', 'server-1')->value('business_id'));
+        // Without the account the shared secret cannot tell businesses apart.
+        $this->webhook('server-2', ['event' => 'message.status'], 'server-secret-1234567890')->assertUnauthorized();
+        $this->webhook('server-3', ['event' => 'message.status', 'waba_id' => 'waba-1'], 'wrong-secret-1234567890')->assertUnauthorized();
+    }
+
+    public function test_numbers_that_asked_to_stop_are_counted_as_skipped(): void
+    {
+        [$owner, $business] = $this->tenant();
+        $this->integration($business, ['waba-1']);
+        $campaign = $this->sentCampaign($business, $owner->id, []);
+        $campaign->update(['status' => 'sending', 'total_recipients' => 2, 'sent_count' => 0, 'completed_at' => null]);
+        foreach (['919876500001', '919876500002'] as $index => $phone) {
+            $campaign->recipients()->create(['phone_number' => $phone, 'idempotency_key' => 'skip-'.$index]);
+        }
+        app(\App\Services\WhatsApp\WhatsAppOptOuts::class)->optOut($business, '919876500002', 'reply', 'STOP');
+        Http::fake(['msgking.test/api/v1/messages/send' => Http::response(['message_id' => 'wamid-ok'])]);
+        foreach ($campaign->recipients()->pluck('id') as $id) {
+            (new SendMsgKingBulkRecipient($id))->handle(app(MsgKingApiGateway::class));
+        }
+        Http::assertSentCount(1);
+        $this->assertDatabaseHas('msgking_bulk_campaigns', ['id' => $campaign->id, 'status' => 'completed', 'sent_count' => 1, 'failed_count' => 0, 'skipped_count' => 1]);
+
+        $publicId = DB::table('businesses')->where('id', $business)->value('public_id');
+        $token = $owner->createToken('mobile')->plainTextToken;
+        $this->withToken($token)->withHeader('X-Business-Id', $publicId)
+            ->getJson("/api/v1/businesses/$publicId/msgking/campaigns/{$campaign->public_id}")
+            ->assertOk()->assertJsonPath('data.campaign.skipped_count', 1);
+        Http::fake(['msgking.test/api/v1/wabas' => Http::response(['data' => [['id' => 'waba-1']]]), 'msgking.test/api/v1/campaigns*' => Http::response(['data' => []])]);
+        $this->withToken($token)->withHeader('X-Business-Id', $publicId)
+            ->getJson("/api/v1/businesses/$publicId/msgking")->assertOk()->assertJsonPath('data.stats.skipped', 1);
+        $this->actingAs($owner)->withSession(['active_business_id' => $business])
+            ->get(route('admin.whatsapp.msgking.campaign', $campaign->public_id))->assertOk()->assertSee('Skipped');
+        $this->actingAs($owner)->withSession(['active_business_id' => $business])
+            ->get('/admin/whatsapp/msgking?tab=overview')->assertOk()->assertSee('1 skipped: asked to stop');
+    }
+
     private function sentCampaign(int $business, int $userId, array $messageIds): MsgKingBulkCampaign
     {
         $campaign = MsgKingBulkCampaign::create([

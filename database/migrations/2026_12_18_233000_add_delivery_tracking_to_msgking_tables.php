@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * WhatsApp Broadcast delivery updates: each recipient keeps whether WhatsApp delivered or read the message,
- * and each broadcast keeps the totals for its report.
+ * and each broadcast keeps the totals for its report, including numbers skipped because they asked to stop.
  */
 return new class extends Migration
 {
@@ -23,13 +23,15 @@ return new class extends Migration
         Schema::table('msgking_bulk_campaigns', function (Blueprint $table): void {
             $table->unsignedInteger('delivered_count')->default(0);
             $table->unsignedInteger('read_count')->default(0);
+            // Numbers not sent because the customer asked to stop, so sent + failed + skipped adds up to the total.
+            $table->unsignedInteger('skipped_count')->default(0);
         });
     }
 
     public function down(): void
     {
         Schema::table('msgking_bulk_campaigns', function (Blueprint $table): void {
-            $table->dropColumn(['delivered_count', 'read_count']);
+            $table->dropColumn(['delivered_count', 'read_count', 'skipped_count']);
         });
 
         Schema::table('msgking_bulk_recipients', function (Blueprint $table): void {

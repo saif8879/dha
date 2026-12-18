@@ -13,7 +13,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use RuntimeException;
 use Throwable;
 
 class MsgKingController extends Controller
@@ -71,6 +70,7 @@ class MsgKingController extends Controller
             'recipients' => MsgKingBulkCampaign::where('business_id', $businessId)->sum('total_recipients'),
             'sent' => MsgKingBulkCampaign::where('business_id', $businessId)->sum('sent_count'),
             'failed' => MsgKingBulkCampaign::where('business_id', $businessId)->sum('failed_count'),
+            'skipped' => MsgKingBulkCampaign::where('business_id', $businessId)->sum('skipped_count'),
         ];
         $webhookEvents = DB::table('msgking_webhook_events')->where('business_id', $businessId)->latest('received_at')->limit(50)->get();
 
@@ -78,49 +78,6 @@ class MsgKingController extends Controller
             'integration', 'configured', 'sendConfigured', 'canManage', 'tab', 'wabas', 'selectedWaba', 'remoteCampaigns',
             'chats', 'messages', 'providerError', 'localCampaigns', 'stats', 'webhookEvents'
         ));
-    }
-
-    public function settings(Request $request, MsgKingApiGateway $gateway)
-    {
-        abort(404);
-        abort_unless($this->canManage($request), 403, 'WhatsApp manage permission is required.');
-        $businessId = $this->businessId();
-        $data = $request->validate([
-            'read_api_key' => ['nullable', 'string', 'min:8', 'max:1000'],
-            'reply_api_key' => ['nullable', 'string', 'min:8', 'max:1000'],
-            'webhook_secret' => ['nullable', 'string', 'min:16', 'max:1000'],
-            'allowed_waba_ids' => ['nullable', 'array', 'max:100'],
-            'allowed_waba_ids.*' => ['string', 'max:120'],
-        ]);
-        $integration = MsgKingIntegration::firstOrNew(['business_id' => $businessId]);
-        if (filled($data['read_api_key'] ?? null)) {
-            $integration->read_api_key_encrypted = encrypt(trim($data['read_api_key']));
-        }
-        if (filled($data['reply_api_key'] ?? null)) {
-            $integration->reply_api_key_encrypted = encrypt(trim($data['reply_api_key']));
-        }
-        if (filled($data['webhook_secret'] ?? null)) {
-            $integration->webhook_secret_encrypted = encrypt(trim($data['webhook_secret']));
-        }
-        $integration->status = 'active';
-        $integration->updated_by = $request->user()->id;
-        $integration->allowed_waba_ids = array_values(array_unique($data['allowed_waba_ids'] ?? $integration->allowed_waba_ids ?? []));
-        $integration->save();
-
-        try {
-            $available = collect($this->records($gateway->wabas($businessId), ['wabas', 'accounts']))->map(fn ($item) => $this->wabaId($item))->filter()->values()->all();
-            $invalid = array_diff($integration->allowed_waba_ids ?: [], $available);
-            if ($invalid !== []) {
-                throw new RuntimeException('One or more selected WABAs are not available to this API key.');
-            }
-            $integration->update(['last_verified_at' => now(), 'last_error' => null]);
-        } catch (Throwable $exception) {
-            $integration->update(['last_error' => Str::limit($exception->getMessage(), 2000, '')]);
-
-            return back()->withInput()->with('error', 'Settings saved, but verification failed: '.$exception->getMessage());
-        }
-
-        return redirect()->route('admin.whatsapp.msgking', ['tab' => 'settings'])->with('success', 'MsgKing connection verified and saved securely.');
     }
 
     public function send(Request $request, MsgKingApiGateway $gateway)

@@ -23,8 +23,8 @@ class ApiContractTest extends TestCase
     public function test_all_pdf_contract_routes_are_registered(): void
     {
         $routes = collect(Route::getRoutes()->getRoutes())->filter(fn ($route) => str_starts_with((string) $route->getName(), 'api.v1.'));
-        $this->assertCount(244, $routes);
-        $this->assertSame(244, $routes->map(fn ($route) => implode('|', $route->methods()).'|'.$route->uri())->unique()->count());
+        $this->assertCount(243, $routes);
+        $this->assertSame(243, $routes->map(fn ($route) => implode('|', $route->methods()).'|'.$route->uri())->unique()->count());
     }
 
     public function test_bootstrap_has_standard_envelope_and_no_internal_ids(): void

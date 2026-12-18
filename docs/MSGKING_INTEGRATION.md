@@ -35,11 +35,13 @@ The MsgKing key should have the scopes documented by the provider:
 ## Setup
 
 1. Apply the Laravel migrations. Confirm the MsgKing and jobs tables exist with `php artisan migrate:status`.
-2. Select the intended business and open **Bulk WhatsApp** as an owner or WhatsApp manager. Copy the public ID from the setup screen into `MSGKING_BUSINESS_PUBLIC_ID`.
-3. Set `MSGKING_ALLOWED_WABA_IDS` to the comma-separated WhatsApp Business Account IDs for this business. Enter one combined read/send key in `MSGKING_API_ACCESS_KEY` or use both separate keys. Keep secrets in the server environment.
-4. For status callbacks, set the shared webhook secret and register `https://dhanode.com/api/v1/webhooks/msgking` with MsgKing. Use the appropriate public host for other deployments.
-5. Refresh cached configuration with `php artisan config:cache` on production and restart long-running queue workers with `php artisan queue:restart`. Run the scheduler every minute and keep a worker on the default queue, for example `php artisan queue:work database --tries=3 --timeout=90` for the database driver. Bulk jobs also use the database queue when the app uses the synchronous driver.
-6. Open **Bulk WhatsApp → Send & Bulk** and check the assigned account before sending. A read-only key permits inbox access but cannot queue a campaign.
+2. Set `MSGKING_ALLOWED_WABA_IDS` to the comma-separated WhatsApp Business Account IDs the server key may use. Enter one combined read/send key in `MSGKING_API_ACCESS_KEY` or use both separate keys. Keep secrets in the server environment.
+3. For status callbacks, set `MSGKING_WEBHOOK_SECRET` and register `https://dhanode.com/api/v1/webhooks/msgking` with MsgKing. Use the appropriate public host for other deployments.
+4. Refresh cached configuration with `php artisan config:cache` on production and restart long-running queue workers with `php artisan queue:restart`. Run the scheduler every minute and keep a worker on the default queue, for example `php artisan queue:work database --tries=3 --timeout=90` for the database driver. Bulk jobs also use the database queue when the app uses the synchronous driver.
+5. Give each business its accounts: as a platform admin, open **Businesses → the business → WhatsApp Broadcast**, tick its WhatsApp accounts and give a reason. Each account can belong to one business only; untick every account to turn the feature off. Every change is in the audit log (`platform.whatsapp_broadcast.accounts`).
+6. Open **WhatsApp Broadcast → New Broadcast** as that business and check the account before sending. A read-only key permits inbox access but cannot queue a campaign.
+
+For a single business only, you can instead put its public ID in `MSGKING_BUSINESS_PUBLIC_ID`. The admin card is then read-only.
 
 ```dotenv
 MSGKING_BASE_URL=https://msgkingcloud.com/api/v1
@@ -54,7 +56,9 @@ MSGKING_WEBHOOK_TOLERANCE=300
 MSGKING_BULK_PER_MINUTE=30
 ```
 
-Setting the public ID limits the server credentials and webhook to one active business. Without that ID, existing deployments need an active `msgking_integrations` row per business. Only IDs listed in both the row and the environment are available for messaging. In this mode callbacks use the encrypted secret on the row. With neither assignment, access stays disabled.
+Setting the public ID limits the server credentials and webhook to one active business. Without that ID, each business needs an active `msgking_integrations` row, which the platform admin card creates. Only IDs listed in both the row and the environment are available for messaging. In this mode a callback is accepted with the business's own secret (optional, set on the card) or with `MSGKING_WEBHOOK_SECRET` when the callback names one of the business's accounts. With neither assignment, access stays disabled.
+
+Broadcast reports count numbers skipped because the customer asked to stop, so sent + failed + skipped adds up to the total.
 
 ## Documented provider boundary
 

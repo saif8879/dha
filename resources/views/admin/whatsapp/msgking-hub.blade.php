@@ -33,7 +33,7 @@
     @elseif($tab === 'overview')
         <div class="row g-3 mb-4">
             @foreach([['Broadcasts',$stats['campaigns'],'bi-rocket-takeoff','#6d5dfc'],['Customers messaged',$stats['recipients'],'bi-people','#0ea5e9'],['Sent',$stats['sent'],'bi-check2-circle','#10b981'],['Failed',$stats['failed'],'bi-exclamation-triangle','#ef4444']] as $metric)
-                <div class="col-sm-6 col-xl-3"><div class="mk-metric"><span style="--accent:{{ $metric[3] }}"><i class="bi {{ $metric[2] }}"></i></span><div><small>{{ $metric[0] }}</small><strong>{{ number_format($metric[1]) }}</strong></div></div></div>
+                <div class="col-sm-6 col-xl-3"><div class="mk-metric"><span style="--accent:{{ $metric[3] }}"><i class="bi {{ $metric[2] }}"></i></span><div><small>{{ $metric[0] }}</small><strong>{{ number_format($metric[1]) }}</strong>@if($metric[0] === 'Failed' && $stats['skipped'] > 0)<small>{{ number_format($stats['skipped']) }} skipped: asked to stop</small>@endif</div></div></div>
             @endforeach
         </div>
         <div class="row g-4">

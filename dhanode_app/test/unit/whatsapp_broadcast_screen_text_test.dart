@@ -25,5 +25,12 @@ void main() {
     expect(screen, contains("_reportMetric('Read', campaign['read_count']"));
     expect(screen, contains("'Delivered: \${_date(row['delivered_at'])}'"));
     expect(screen, contains("'Read: \${_date(row['read_at'])}'"));
+    expect(screen, contains("_reportMetric('Skipped', campaign['skipped_count']"));
+  });
+
+  test('the app no longer calls the removed settings endpoint', () {
+    final repository =
+        File('lib/features/whatsapp/data/msgking_repository.dart').readAsStringSync();
+    expect(repository, isNot(contains('/msgking/settings')));
   });
 }

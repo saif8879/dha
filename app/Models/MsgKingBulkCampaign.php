@@ -11,7 +11,7 @@ class MsgKingBulkCampaign extends Model
 {
     protected $table = 'msgking_bulk_campaigns';
 
-    protected $fillable = ['public_id', 'business_id', 'created_by', 'waba_id', 'name', 'message_body', 'status', 'total_recipients', 'queued_count', 'sent_count', 'delivered_count', 'read_count', 'failed_count', 'scheduled_at', 'started_at', 'completed_at', 'last_error'];
+    protected $fillable = ['public_id', 'business_id', 'created_by', 'waba_id', 'name', 'message_body', 'status', 'total_recipients', 'queued_count', 'sent_count', 'delivered_count', 'read_count', 'failed_count', 'skipped_count', 'scheduled_at', 'started_at', 'completed_at', 'last_error'];
 
     protected function casts(): array
     {
@@ -24,7 +24,7 @@ class MsgKingBulkCampaign extends Model
     }
 
     /**
-     * Count the broadcast again from its recipients: sent, delivered, read and failed.
+     * Count the broadcast again from its recipients: sent, delivered, read, failed and skipped.
      * Once no recipient is waiting to be sent, the broadcast is marked finished.
      */
     public static function refreshCounts(int $campaignId, ?string $error = null): void
@@ -40,10 +40,12 @@ class MsgKingBulkCampaign extends Model
                 ->selectRaw("SUM(CASE WHEN status IN ('pending','sending','retrying') THEN 1 ELSE 0 END) AS open_count")
                 ->selectRaw("SUM(CASE WHEN delivery_status IN ('delivered','read') THEN 1 ELSE 0 END) AS delivered_count")
                 ->selectRaw("SUM(CASE WHEN delivery_status = 'read' THEN 1 ELSE 0 END) AS read_count")
+                ->selectRaw("SUM(CASE WHEN status = 'skipped' THEN 1 ELSE 0 END) AS skipped_count")
                 ->first();
             $updates = [
                 'sent_count' => (int) $counts->sent_count,
                 'failed_count' => (int) $counts->failed_count,
+                'skipped_count' => (int) $counts->skipped_count,
                 'delivered_count' => (int) $counts->delivered_count,
                 'read_count' => (int) $counts->read_count,
                 'last_error' => $error ? Str::limit($error, 2000, '') : ($counts->failed_count ? $campaign->last_error : null),

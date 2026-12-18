@@ -106,26 +106,4 @@ class MsgKingRepository {
     );
     return Uint8List.fromList(response.data ?? const []);
   }
-
-  Future<Map<String, dynamic>> settings(
-    String businessId, {
-    String? readKey,
-    String? replyKey,
-    String? webhookSecret,
-    List<String>? allowedWabas,
-  }) async {
-    final response = await _api.post<Map<String, dynamic>>(
-      '/businesses/$businessId/msgking/settings',
-      data: {
-        if (readKey?.trim().isNotEmpty == true) 'read_api_key': readKey!.trim(),
-        if (replyKey?.trim().isNotEmpty == true)
-          'reply_api_key': replyKey!.trim(),
-        if (webhookSecret?.trim().isNotEmpty == true)
-          'webhook_secret': webhookSecret!.trim(),
-        if (allowedWabas != null) 'allowed_waba_ids': allowedWabas,
-      },
-      fromJson: (json) => Map<String, dynamic>.from(json as Map),
-    );
-    return response.data ?? {};
-  }
 }

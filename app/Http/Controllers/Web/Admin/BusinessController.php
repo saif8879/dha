@@ -9,6 +9,7 @@ use App\Services\Billing\BundleWallet;
 use App\Services\Billing\BillingAccount;
 use App\Services\Billing\AccountLimits;
 use App\Http\Controllers\Controller;
+use App\Models\MsgKingIntegration;
 use App\Services\Billing\CreditLedgerService;
 use App\Services\Billing\CreditSourceReport;
 use App\Services\Platform\PlatformAuditLogger;
@@ -94,7 +95,92 @@ class BusinessController extends Controller
         $bundle = ['account' => $account, 'balance' => app(BundleWallet::class)->balance((int) $business->id), 'limits' => app(AccountLimits::class)->summary($account),
             'reviews' => DB::table('account_limit_reviews')->where('owner_user_id', $account->ownerId)->orderByDesc('id')->get()];
 
-        return view('admin-panel.businesses.show', compact('business', 'branches', 'members', 'wallet', 'creditHistory', 'bundle'));
+        $broadcast = $this->broadcastSetup((int) $business->id);
+
+        return view('admin-panel.businesses.show', compact('business', 'branches', 'members', 'wallet', 'creditHistory', 'bundle', 'broadcast'));
+    }
+
+    /**
+     * WhatsApp Broadcast: chooses which of the server's WhatsApp accounts this business may use.
+     * The service keys stay in the server settings. One account belongs to one business only, so no business
+     * can read another's chats. Choosing no account turns WhatsApp Broadcast off for the business.
+     */
+    public function whatsappBroadcast(Request $request, string $business)
+    {
+        $d = $request->validate([
+            'waba_ids' => 'nullable|array|max:100', 'waba_ids.*' => 'string|max:120',
+            'webhook_secret' => 'nullable|string|min:16|max:1000', 'clear_webhook_secret' => 'nullable|boolean',
+            'reason' => 'required|string|min:10|max:500',
+        ]);
+        $row = DB::table('businesses')->where('public_id', $business)->whereNull('deleted_at')->first();
+        abort_unless($row, 404);
+        abort_if(filled(config('services.msgking.business_public_id')), 422, 'The server gives WhatsApp Broadcast to one business only (MSGKING_BUSINESS_PUBLIC_ID). Clear that setting to assign accounts here.');
+        $chosen = array_values(array_unique(array_map('strval', $d['waba_ids'] ?? [])));
+        if (array_diff($chosen, $this->serverWabas()) !== []) {
+            throw ValidationException::withMessages(['waba_ids' => 'Only WhatsApp accounts listed in the server settings (MSGKING_ALLOWED_WABA_IDS) can be assigned.']);
+        }
+
+        DB::transaction(function () use ($request, $row, $chosen, $d): void {
+            $taken = $this->takenWabas((int) $row->id, lock: true);
+            if ($clash = array_intersect_key($taken, array_flip($chosen))) {
+                throw ValidationException::withMessages(['waba_ids' => 'WhatsApp account '.array_key_first($clash).' already belongs to '.reset($clash).'. Remove it there first.']);
+            }
+            $integration = MsgKingIntegration::firstOrNew(['business_id' => $row->id]);
+            $before = ['waba_ids' => $integration->allowed_waba_ids ?? [], 'status' => $integration->exists ? $integration->status : 'not set up', 'own_webhook_secret' => filled($integration->webhook_secret_encrypted)];
+            if (filled($d['webhook_secret'] ?? null)) {
+                $integration->webhook_secret_encrypted = encrypt(trim($d['webhook_secret']));
+            } elseif ($request->boolean('clear_webhook_secret')) {
+                $integration->webhook_secret_encrypted = null;
+            }
+            $integration->fill(['allowed_waba_ids' => $chosen, 'status' => $chosen === [] ? 'disabled' : 'active', 'updated_by' => $request->user()->id])->save();
+            // The secret itself is never written to the audit log.
+            $this->audit->record($request, 'platform.whatsapp_broadcast.accounts', 'Business', $row->public_id, $before,
+                ['waba_ids' => $chosen, 'status' => $integration->status, 'own_webhook_secret' => filled($integration->webhook_secret_encrypted)], $d['reason']);
+        });
+
+        return redirect(route('platform-admin.businesses.show', $row->public_id).'#whatsapp-broadcast')->with('success', $chosen === []
+            ? 'WhatsApp Broadcast is off for this business.'
+            : 'WhatsApp Broadcast can now use '.count($chosen).' WhatsApp '.str('account')->plural(count($chosen)).' for this business.');
+    }
+
+    /** What the WhatsApp Broadcast card shows: how the server is set up and which accounts this business has. */
+    private function broadcastSetup(int $businessId): array
+    {
+        $singleId = (string) config('services.msgking.business_public_id');
+        $integration = MsgKingIntegration::where('business_id', $businessId)->first();
+
+        return [
+            'single_business' => $singleId === '' ? null : (DB::table('businesses')->where('public_id', $singleId)->value('name') ?? $singleId),
+            'single_business_is_this' => $singleId !== '' && DB::table('businesses')->where('id', $businessId)->value('public_id') === $singleId,
+            'can_read' => filled(config('services.msgking.read_key') ?: config('services.msgking.access_key')),
+            'can_send' => filled(config('services.msgking.reply_key') ?: config('services.msgking.access_key')),
+            'server_wabas' => $this->serverWabas(),
+            'taken' => $this->takenWabas($businessId),
+            'integration' => $integration,
+            'own_secret' => filled($integration?->webhook_secret_encrypted),
+            'server_secret' => filled(config('services.msgking.webhook_secret')),
+        ];
+    }
+
+    private function serverWabas(): array
+    {
+        return array_values(array_filter(array_map('strval', (array) config('services.msgking.allowed_waba_ids', []))));
+    }
+
+    /** @return array<string, string> WhatsApp account ID => name of the other business that already uses it */
+    private function takenWabas(int $businessId, bool $lock = false): array
+    {
+        $rows = MsgKingIntegration::where('business_id', '!=', $businessId)->where('status', 'active')
+            ->when($lock, fn ($query) => $query->lockForUpdate())->get();
+        $names = DB::table('businesses')->whereIn('id', $rows->pluck('business_id'))->pluck('name', 'id');
+        $taken = [];
+        foreach ($rows as $integration) {
+            foreach ($integration->allowed_waba_ids ?: [] as $waba) {
+                $taken[(string) $waba] = (string) ($names[$integration->business_id] ?? 'another business');
+            }
+        }
+
+        return $taken;
     }
 
     /**

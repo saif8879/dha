@@ -57,7 +57,7 @@ class MsgKingController extends Controller
                 'read_key_saved' => $configured,
                 'reply_key_saved' => $sendConfigured,
                 'webhook_secret_saved' => $allowed !== [] && (filled(config('services.msgking.business_public_id'))
-                    ? filled(config('services.msgking.webhook_secret')) : filled($integration?->webhookSecret())),
+                    ? filled(config('services.msgking.webhook_secret')) : filled($integration?->webhookSecret() ?: config('services.msgking.webhook_secret'))),
                 'last_verified_at' => $integration?->last_verified_at?->toISOString(),
                 'last_error' => $integration?->last_error,
             ],
@@ -73,6 +73,7 @@ class MsgKingController extends Controller
                 'delivered' => (int) MsgKingBulkCampaign::where('business_id', $business->id)->sum('delivered_count'),
                 'read' => (int) MsgKingBulkCampaign::where('business_id', $business->id)->sum('read_count'),
                 'failed' => (int) MsgKingBulkCampaign::where('business_id', $business->id)->sum('failed_count'),
+                'skipped' => (int) MsgKingBulkCampaign::where('business_id', $business->id)->sum('skipped_count'),
             ],
             'webhook_events' => DB::table('msgking_webhook_events')->where('business_id', $business->id)->latest('received_at')->limit(50)->get(),
             'provider_error' => $error,
@@ -185,31 +186,6 @@ class MsgKingController extends Controller
         }, Str::slug($item->name).'-report.csv', ['Content-Type' => 'text/csv']);
     }
 
-    public function settings(Request $request): Response
-    {
-        abort(404, 'WhatsApp Broadcast is set up by Dhanode support.');
-        $this->authorizeManage($request);
-        $business = $request->attributes->get('business');
-        $data = $request->validate(['read_api_key' => ['nullable', 'string', 'min:8', 'max:1000'], 'reply_api_key' => ['nullable', 'string', 'min:8', 'max:1000'], 'webhook_secret' => ['nullable', 'string', 'min:16', 'max:1000'], 'allowed_waba_ids' => ['nullable', 'array', 'max:100'], 'allowed_waba_ids.*' => ['string', 'max:120']]);
-        $integration = MsgKingIntegration::firstOrNew(['business_id' => $business->id]);
-        foreach (['read_api_key' => 'read_api_key_encrypted', 'reply_api_key' => 'reply_api_key_encrypted', 'webhook_secret' => 'webhook_secret_encrypted'] as $input => $field) {
-            if (filled($data[$input] ?? null)) {
-                $integration->{$field} = encrypt(trim($data[$input]));
-            }
-        }
-        $integration->fill(['allowed_waba_ids' => array_values(array_unique($data['allowed_waba_ids'] ?? $integration->allowed_waba_ids ?? [])), 'status' => 'active', 'updated_by' => $request->user()->id])->save();
-        try {
-            $available = collect($this->records($this->gateway->wabas($business->id), ['wabas', 'accounts']))->map(fn ($item) => $this->wabaId($item))->filter()->values()->all();
-            abort_if(array_diff($integration->allowed_waba_ids ?: [], $available) !== [], 422, 'A selected WABA is not available to this API key.');
-            $integration->update(['last_verified_at' => now(), 'last_error' => null]);
-        } catch (Throwable $exception) {
-            $integration->update(['last_error' => Str::limit($exception->getMessage(), 2000, '')]);
-            throw $exception;
-        }
-
-        return $this->overview($request);
-    }
-
     private function auditDirect(Request $request, string $phone, array $data, string $key, array $provider): MsgKingBulkCampaign
     {
         $business = $request->attributes->get('business');
@@ -224,7 +200,7 @@ class MsgKingController extends Controller
 
     private function campaignPayload(MsgKingBulkCampaign $campaign): array
     {
-        return ['id' => $campaign->public_id, 'name' => $campaign->name, 'waba_id' => $campaign->waba_id, 'status' => $campaign->status, 'total_recipients' => $campaign->total_recipients, 'queued_count' => $campaign->queued_count, 'sent_count' => $campaign->sent_count, 'delivered_count' => $campaign->delivered_count, 'read_count' => $campaign->read_count, 'failed_count' => $campaign->failed_count, 'scheduled_at' => $campaign->scheduled_at?->toISOString(), 'started_at' => $campaign->started_at?->toISOString(), 'completed_at' => $campaign->completed_at?->toISOString(), 'last_error' => $campaign->last_error];
+        return ['id' => $campaign->public_id, 'name' => $campaign->name, 'waba_id' => $campaign->waba_id, 'status' => $campaign->status, 'total_recipients' => $campaign->total_recipients, 'queued_count' => $campaign->queued_count, 'sent_count' => $campaign->sent_count, 'delivered_count' => $campaign->delivered_count, 'read_count' => $campaign->read_count, 'failed_count' => $campaign->failed_count, 'skipped_count' => $campaign->skipped_count, 'scheduled_at' => $campaign->scheduled_at?->toISOString(), 'started_at' => $campaign->started_at?->toISOString(), 'completed_at' => $campaign->completed_at?->toISOString(), 'last_error' => $campaign->last_error];
     }
 
     private function recipientNumbers(Request $request): array

@@ -31,10 +31,15 @@ class MsgKingWebhookController extends Controller
             abort_unless($businessId && in_array($wabaId, $gateway->allowedWabas($businessId), true)
                 && $validSignature(config('services.msgking.webhook_secret')), 401, 'Invalid MsgKing webhook signature.');
         } else {
-            $integration = MsgKingIntegration::where('status', 'active')->get()->first(
-                fn (MsgKingIntegration $candidate): bool => ($wabaId === '' || in_array($wabaId, $candidate->allowed_waba_ids ?: [], true))
-                    && $validSignature($candidate->webhookSecret())
-            );
+            $serverSecret = config('services.msgking.webhook_secret');
+            $integration = MsgKingIntegration::where('status', 'active')->get()->first(function (MsgKingIntegration $candidate) use ($wabaId, $validSignature, $serverSecret): bool {
+                $listed = in_array($wabaId, array_map('strval', $candidate->allowed_waba_ids ?: []), true);
+
+                // The business's own secret; or the server's shared secret, but only for an event naming one of
+                // the business's accounts, since that secret alone cannot tell businesses apart.
+                return (($wabaId === '' || $listed) && $validSignature($candidate->webhookSecret()))
+                    || ($listed && $validSignature($serverSecret));
+            });
             abort_unless($integration, 401, 'Invalid MsgKing webhook signature.');
             $businessId = $integration->business_id;
         }
