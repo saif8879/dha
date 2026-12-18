@@ -1,45 +1,53 @@
 @extends('layouts.admin')
 
 @section('content')
-<x-page-header 
-    title="Ads" 
-    subtitle="Individual active ad creatives, headline copy, Call-to-Action buttons, and Instant Lead Forms"
-    :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'FB & Insta Ads' => '/admin/meta-ads/campaign-list', 'Ads' => '#']"
+<div class="mkt-page">
+<x-page-header
+    title="Ads"
+    subtitle="Ads that run on Facebook and Instagram, with their headline, button and campaign."
+    :breadcrumbs="['FB & Insta Ads' => route('admin.meta-ads.campaign-list'), 'Ads' => '#']"
 >
     <x-slot:actions>
-        <a href="/admin/meta-ads/create-edit-ad" class="btn btn-navy btn-sm"><i class="bi bi-plus-lg me-1"></i> Create Campaign</a>
+        <a href="{{ route('admin.meta-ads.create-edit-campaign') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Create campaign</a>
     </x-slot:actions>
 </x-page-header>
+@include('admin.meta-ads._nav')
 
-<div class="card border-0 shadow-sm rounded-3">
-    <div class="card-header bg-white py-3">
-        <h6 class="mb-0 fw-bold text-navy"><i class="bi bi-file-earmark-image me-2"></i>Your ads</h6>
+<section class="mkt-panel" aria-labelledby="madsAdsTitle">
+    <div class="mkt-panel-head">
+        <h2 id="madsAdsTitle">Your ads</h2>
     </div>
-    <div class="card-body p-0">
+    @if($ads->isEmpty())
+        <div class="mkt-empty">
+            <span class="mkt-empty-icon" aria-hidden="true"><i class="bi bi-badge-ad"></i></span>
+            <p class="mkt-empty-title">No ads yet</p>
+            <p class="mkt-empty-text">Dhanode does not create ads in Meta yet. A campaign sends only its name and goal to Meta, as a paused campaign. The ad text you write in step 3 is saved under Ad creatives.</p>
+            <a href="{{ route('admin.meta-ads.ad-creatives') }}" class="btn btn-outline-secondary btn-sm">See ad creatives</a>
+        </div>
+    @else
         <div class="table-responsive">
-            <table class="table align-middle mb-0">
-                <thead class="table-light">
+            <table class="table mkt-table">
+                <thead>
                     <tr>
-                        <th>Ad Name</th>
-                        <th>Call To Action</th>
-                        <th>Campaign</th>
-                        <th>Status</th>
+                        <th scope="col">Ad</th>
+                        <th scope="col">Button</th>
+                        <th scope="col">Campaign</th>
+                        <th scope="col">Status</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse($ads as $ad)
-                    <tr>
-                        <td><div class="fw-semibold text-navy">{{ $ad->name }}</div>@if($ad->headline)<small class="text-muted">{{ $ad->headline }}</small>@endif</td>
-                        <td>{{ $ad->call_to_action ? Str::headline(Str::lower($ad->call_to_action)) : 'Not set' }}</td>
-                        <td>{{ $ad->campaign_name ?? 'Not set' }}</td>
-                        <td><x-status-badge :status="$ad->status ?? 'draft'" /></td>
-                    </tr>
-                    @empty
-                    <tr><td colspan="4" class="text-center text-muted py-4">No ads yet. Create a campaign to add one.</td></tr>
-                    @endforelse
+                    @foreach($ads as $ad)
+                        <tr>
+                            <td><strong>{{ $ad->name }}</strong>@if($ad->headline)<span class="mads-cell-sub">{{ $ad->headline }}</span>@endif</td>
+                            <td>{{ $ad->call_to_action ? \Illuminate\Support\Str::headline(\Illuminate\Support\Str::lower($ad->call_to_action)) : 'Not set' }}</td>
+                            <td>{{ $ad->campaign_name ?? 'Not set' }}</td>
+                            <td>@include('admin.meta-ads._status', ['status' => $ad->status ?? 'draft'])</td>
+                        </tr>
+                    @endforeach
                 </tbody>
             </table>
         </div>
-    </div>
+    @endif
+</section>
 </div>
 @endsection

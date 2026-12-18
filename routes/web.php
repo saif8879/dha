@@ -39,6 +39,7 @@ use App\Http\Controllers\Web\BusinessAdmin\ImageGenerationController;
 use App\Http\Controllers\Web\BusinessAdmin\IntegrationsSystemController;
 use App\Http\Controllers\Web\BusinessAdmin\KnowledgeCommerceController;
 use App\Http\Controllers\Web\BusinessAdmin\LeadsController;
+use App\Http\Controllers\Web\BusinessAdmin\MarketingOverviewController;
 use App\Http\Controllers\Web\BusinessAdmin\MetaAdsController;
 use App\Http\Controllers\Web\BusinessAdmin\MetaCampaignWizardController;
 use App\Http\Controllers\Web\BusinessAdmin\MsgKingController;
@@ -390,6 +391,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('dashboard/employee-dashboard', [DashboardController::class, 'showEmployeeDashboard'])->name('dashboard.employee-dashboard');
         Route::get('dashboard/analytics-drill-down', [DashboardController::class, 'showAnalyticsDrilldown'])->name('dashboard.analytics-drill-down');
         Route::view('voice-calling', 'admin.voice-calling')->middleware('web.permission:voice.view')->name('voice-calling');
+        // Marketing overview: a summary of the channels below that the person's role can open.
+        Route::get('marketing', MarketingOverviewController::class)->name('marketing');
         Route::view('linkedin', 'admin.linkedin')->middleware('web.permission:linkedin.view')->name('linkedin');
         // Instagram, Threads and the shared social Content Studio (screens call /api/v1/businesses/{id}/social).
         Route::view('social', 'admin.social')->middleware('web.permission:social.view')->name('social');

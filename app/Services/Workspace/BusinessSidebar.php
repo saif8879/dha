@@ -40,7 +40,7 @@ class BusinessSidebar
      * renaming one resets that page to its standard place for everyone who moved it. Labels can change freely.
      *
      * active: path pattern(s) for Request::is(), active_route: a route-name pattern, inactive: paths that
-     * never mark the page active, permission: needed to see the page, soon: the feature that is not
+     * never mark the page active, permission: needed to see the page (a list means any one of them), soon: the feature that is not
      * ready yet ("Soon" badge), setup: the connection that needs app keys on the server (the page stays out
      * of the menu until they are added), ready: a feature that must be set up for this business first (also
      * kept out of the menu until then), keywords: other words the page search finds it by.
@@ -65,19 +65,23 @@ class BusinessSidebar
             'test-ai' => ['label' => 'Test Your AI', 'icon' => 'flask-conical', 'route' => 'admin.ai-content.prompt-studio', 'active' => ['admin/ai-content/prompt-studio*', 'admin/ai-training/test-ai-playground*'], 'permission' => 'content.view', 'keywords' => 'ai prompt studio try reply chat test'],
             'product-catalog' => ['label' => 'Products', 'icon' => 'package', 'href' => '/admin/ai-content/product-catalog', 'active' => ['admin/ai-content/product-catalog*', 'admin/ai-content/catalog*'], 'keywords' => 'product catalog price list services sku stock'],
         ]],
-        'studio' => ['label' => 'Marketing', 'items' => [
+        'studio' => ['label' => 'AI Studio', 'items' => [
             'brand-ambassadors' => ['label' => 'AI Faces', 'icon' => 'contact-round', 'href' => '/admin/ai-content/brand-ambassadors', 'active' => 'admin/ai-content/brand-ambassadors*', 'keywords' => 'brand ambassadors ai models avatar'],
             'ai-image-generator' => ['label' => 'AI Images', 'icon' => 'image', 'href' => '/admin/ai-content/image-generation', 'active' => ['admin/ai-content/image-generation*', 'admin/ai-content/brand-kits*', 'admin/ai-content/create-edit-brand-kit*'], 'keywords' => 'image generator pictures posters photos make images'],
             'ai-video-generator' => ['label' => 'AI Videos', 'icon' => 'video', 'href' => '/admin/ai-content/video-generation', 'active' => 'admin/ai-content/video-generation*', 'soon' => 'video', 'keywords' => 'video generator reels make videos'],
             'ai-motion-studio' => ['label' => 'Animate Photo', 'icon' => 'clapperboard', 'href' => '/admin/ai-content/motion-studio', 'active' => 'admin/ai-content/motion-studio*', 'soon' => 'video', 'keywords' => 'ai motion studio moving photo animation'],
             'ai-library' => ['label' => 'My Creations', 'icon' => 'library', 'href' => '/admin/ai-content/generated-assets', 'active' => ['admin/ai-content/generated-assets*', 'admin/ai-content/image-library*', 'admin/ai-content/asset-preview-download*', 'admin/ai-content/generation-job-status*'], 'keywords' => 'ai library saved files media'],
             'ai-content-studio' => ['label' => 'Content Planner', 'icon' => 'wand-sparkles', 'href' => '/admin/ai-content/content-projects', 'active' => ['admin/ai-content/content-projects*', 'admin/ai-content/create-content-project*'], 'keywords' => 'ai content studio projects post ideas'],
-            'meta-ads' => ['label' => 'FB & Insta Ads', 'icon' => 'meta', 'href' => '/admin/meta-ads/campaign-list', 'active' => 'admin/meta-ads*', 'keywords' => 'meta facebook instagram ads campaigns'],
-            'youtube' => ['label' => 'YouTube', 'icon' => 'youtube', 'route' => 'admin.youtube.index', 'active_route' => 'admin.youtube.*', 'permission' => 'videos.create', 'keywords' => 'youtube publishing videos upload'],
+        ]],
+        // Social accounts and ads. The overview opens for anyone who can open at least one of the pages below it.
+        'marketing' => ['label' => 'Marketing', 'items' => [
+            'marketing-overview' => ['label' => 'Marketing Overview', 'icon' => 'trending-up', 'route' => 'admin.marketing', 'active_route' => 'admin.marketing', 'permission' => ['social.view', 'linkedin.view', 'videos.create', 'meta.view'], 'keywords' => 'marketing dashboard social media ads performance followers reach channels'],
             'social-media' => ['label' => 'Schedule Posts', 'icon' => 'share-2', 'route' => 'admin.social', 'active_route' => 'admin.social', 'permission' => 'social.view', 'keywords' => 'social media posts calendar facebook instagram'],
             'instagram' => ['label' => 'Instagram', 'icon' => 'instagram', 'route' => 'admin.instagram', 'active_route' => 'admin.instagram', 'permission' => 'social.view', 'setup' => 'instagram', 'keywords' => 'instagram posts reels stories'],
             'threads' => ['label' => 'Threads', 'icon' => 'threads', 'route' => 'admin.threads', 'active_route' => 'admin.threads', 'permission' => 'social.view', 'setup' => 'threads', 'keywords' => 'threads posts'],
             'linkedin' => ['label' => 'LinkedIn', 'icon' => 'linkedin', 'route' => 'admin.linkedin', 'active_route' => 'admin.linkedin', 'permission' => 'linkedin.view', 'setup' => 'linkedin', 'keywords' => 'linkedin automation posts'],
+            'youtube' => ['label' => 'YouTube', 'icon' => 'youtube', 'route' => 'admin.youtube.index', 'active_route' => 'admin.youtube.*', 'permission' => 'videos.create', 'keywords' => 'youtube publishing videos upload'],
+            'meta-ads' => ['label' => 'FB & Insta Ads', 'icon' => 'meta', 'href' => '/admin/meta-ads/campaign-list', 'active' => 'admin/meta-ads*', 'permission' => 'meta.view', 'keywords' => 'meta facebook instagram ads campaigns'],
         ]],
         'management' => ['label' => 'Account & Team', 'items' => [
             'voice-calling' => ['label' => 'AI Calling', 'icon' => 'phone-outgoing', 'route' => 'admin.voice-calling', 'active_route' => 'admin.voice-calling', 'permission' => 'voice.view', 'soon' => 'voice', 'keywords' => 'voice calling calls phone'],
@@ -249,7 +253,7 @@ class BusinessSidebar
      */
     private function visible(array $item, array $permissions): bool
     {
-        if (isset($item['permission']) && ! $this->rbac->allows($permissions, $item['permission'])) {
+        if (isset($item['permission']) && ! collect((array) $item['permission'])->contains(fn (string $code) => $this->rbac->allows($permissions, $code))) {
             return false;
         }
 

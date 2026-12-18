@@ -1,0 +1,385 @@
+/* =====================================================================================================
+   Marketing design system: Social & Ads pages (Marketing overview, Schedule Posts, Instagram, Threads,
+   LinkedIn, YouTube, FB & Insta Ads). Pushed on the page-styles stack, so it loads after the shell CSS.
+
+   One look for every marketing screen: neutral surfaces, 1px borders, a small type scale, the Dhanode blue
+   for primary actions only, and each platform's colour only as a small identity mark (never a whole card).
+   Light and dark themes come from the same tokens. Class prefix: mkt- (mk- belongs to WhatsApp Broadcast).
+   ===================================================================================================== */
+:root {
+    --mkt-surface: #fff;
+    --mkt-surface-2: #f6f8fc;
+    --mkt-surface-3: #eef2f8;
+    --mkt-line: #e2e8f2;
+    --mkt-line-strong: #cbd6e6;
+    --mkt-text: #0b1533;
+    --mkt-muted: #55627d;
+    --mkt-faint: #8592a8;
+    --mkt-accent: #0a66ff;
+    --mkt-accent-rgb: 10 102 255;
+    --mkt-accent-soft: rgb(10 102 255 / 8%);
+    --mkt-radius: 12px;
+    --mkt-radius-sm: 8px;
+    --mkt-shadow: 0 1px 2px rgb(16 24 40 / 5%);
+    --mkt-shadow-lg: 0 12px 32px rgb(16 24 40 / 12%);
+    --mkt-ok: #087443;      --mkt-ok-soft: #e3f6ec;
+    --mkt-warn: #a15c07;    --mkt-warn-soft: #fff4de;
+    --mkt-bad: #c0262d;     --mkt-bad-soft: #fdeaea;
+    --mkt-info: #0b5cc9;    --mkt-info-soft: #e5f0ff;
+    --mkt-neutral: #4d5a72; --mkt-neutral-soft: #eef1f6;
+    /* Platform identity marks */
+    --mkt-instagram: #d62976;
+    --mkt-threads: #101010;
+    --mkt-facebook: #1877f2;
+    --mkt-linkedin: #0a66c2;
+    --mkt-youtube: #e62117;
+    --mkt-meta: #0668e1;
+    --mkt-google: #1a73e8;
+    --mkt-mixed: #6b4fd8;
+}
+[data-bs-theme="dark"] {
+    --mkt-surface: #111b30;
+    --mkt-surface-2: #0e172a;
+    --mkt-surface-3: #18243f;
+    --mkt-line: #23345a;
+    --mkt-line-strong: #33497a;
+    --mkt-text: #eef3ff;
+    --mkt-muted: #a6b4cf;
+    --mkt-faint: #7d8bab;
+    --mkt-accent: #5b9dff;
+    --mkt-accent-rgb: 91 157 255;
+    --mkt-accent-soft: rgb(91 157 255 / 12%);
+    --mkt-shadow: 0 1px 2px rgb(0 0 0 / 30%);
+    --mkt-shadow-lg: 0 14px 34px rgb(0 0 0 / 45%);
+    --mkt-ok: #4ad295;      --mkt-ok-soft: rgb(74 210 149 / 13%);
+    --mkt-warn: #f5b552;    --mkt-warn-soft: rgb(245 181 82 / 14%);
+    --mkt-bad: #ff7b7b;     --mkt-bad-soft: rgb(255 123 123 / 13%);
+    --mkt-info: #7fb2ff;    --mkt-info-soft: rgb(127 178 255 / 13%);
+    --mkt-neutral: #b4c0d8; --mkt-neutral-soft: rgb(180 192 216 / 11%);
+    --mkt-threads: #f2f2f2;
+}
+
+/* ---- Page structure ------------------------------------------------------------------------------- */
+.mkt-page { --bs-border-color: var(--mkt-line); color: var(--mkt-text); }
+.mkt-page .dn-page-header { margin-bottom: 18px !important; }
+.mkt-page .dn-page-header h1 { font-size: 22px; letter-spacing: -.01em; }
+.mkt-page .dn-page-header p { font-size: 13.5px; max-width: 72ch; }
+.mkt-section-title { margin: 0 0 10px; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--mkt-faint); }
+.mkt-muted { color: var(--mkt-muted) !important; }
+.mkt-num { font-variant-numeric: tabular-nums; }
+.mkt-gap { display: grid; gap: 16px; }
+@media (min-width: 1200px) { .mkt-gap { gap: 20px; } }
+
+/* ---- Sub-navigation: underline tabs, grouped, scrolls sideways on phones ------------------------- */
+.mkt-subnav {
+    display: flex; flex-wrap: nowrap; gap: 2px; margin: 0 0 20px; padding: 0; list-style: none;
+    border-bottom: 1px solid var(--mkt-line); overflow-x: auto; scrollbar-width: thin;
+}
+.mkt-subnav .nav-item { flex: none; display: flex; align-items: stretch; }
+.mkt-subnav .nav-link,
+.dn-workspace .mkt-subnav .nav-link {
+    display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 8px 12px;
+    border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px;
+    background: transparent !important; color: var(--mkt-muted) !important; font-size: 13.5px; font-weight: 700;
+    white-space: nowrap; box-shadow: none !important;
+}
+.mkt-subnav .nav-link i { font-size: 15px; opacity: .85; }
+.mkt-subnav .nav-link:hover { color: var(--mkt-text) !important; border-bottom-color: var(--mkt-line-strong); }
+.mkt-subnav .nav-link.active,
+.dn-workspace .mkt-subnav .nav-link.active { color: var(--mkt-text) !important; border-bottom-color: var(--mkt-accent); }
+.mkt-subnav .nav-link:focus-visible { outline: 2px solid var(--mkt-accent); outline-offset: -2px; border-radius: 6px 6px 0 0; }
+.mkt-subnav .mkt-subnav-sep { flex: none; width: 1px; margin: 10px 6px; background: var(--mkt-line); }
+.mkt-subnav .badge { font-size: 11px; font-weight: 800; padding: 3px 7px; }
+
+/* ---- Panels (cards) -------------------------------------------------------------------------------- */
+.mkt-panel { background: var(--mkt-surface); border: 1px solid var(--mkt-line); border-radius: var(--mkt-radius); box-shadow: var(--mkt-shadow); min-width: 0; }
+.mkt-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 18px; border-bottom: 1px solid var(--mkt-line); }
+.mkt-panel-head h2, .mkt-panel-head h3 { margin: 0; font-size: 14.5px; font-weight: 800; color: var(--mkt-text); }
+.mkt-panel-head p { margin: 2px 0 0; font-size: 12.5px; color: var(--mkt-muted); }
+.mkt-panel-body { padding: 16px 18px; }
+.mkt-panel-body.is-flush { padding: 0; }
+.mkt-panel-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--mkt-line); background: var(--mkt-surface-2); border-radius: 0 0 var(--mkt-radius) var(--mkt-radius); }
+
+/* ---- KPI strip: one bordered block with dividers instead of a wall of cards ------------------------ */
+.mkt-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); background: var(--mkt-surface); border: 1px solid var(--mkt-line); border-radius: var(--mkt-radius); box-shadow: var(--mkt-shadow); overflow: hidden; }
+.mkt-kpi { position: relative; padding: 14px 18px 15px; border-right: 1px solid var(--mkt-line); border-bottom: 1px solid var(--mkt-line); margin: 0 -1px -1px 0; min-width: 0; }
+.mkt-kpi-label { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; font-weight: 700; color: var(--mkt-muted); }
+.mkt-kpi-label i { font-size: 13px; color: var(--mkt-faint); }
+.mkt-kpi-value { margin: 4px 0 0; font-size: 24px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; color: var(--mkt-text); font-variant-numeric: tabular-nums; }
+.mkt-kpi-value small { font-size: 13px; font-weight: 700; color: var(--mkt-faint); letter-spacing: 0; }
+.mkt-kpi-hint { margin: 3px 0 0; font-size: 12px; color: var(--mkt-muted); }
+.mkt-kpi-hint a { font-weight: 700; }
+.mkt-kpi.is-alert .mkt-kpi-value { color: var(--mkt-bad); }
+.mkt-kpi .mkt-na { font-size: 14px; font-weight: 700; color: var(--mkt-faint); letter-spacing: 0; }
+a.mkt-kpi { color: inherit; text-decoration: none; }
+a.mkt-kpi:hover { background: var(--mkt-surface-2); }
+
+/* ---- Platform identity marks ------------------------------------------------------------------------ */
+.mkt-pf { --pf: var(--mkt-neutral); display: inline-grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 7px; background: var(--pf); color: #fff; font-size: 14px; line-height: 1; }
+.mkt-pf.is-sm { width: 20px; height: 20px; border-radius: 6px; font-size: 11.5px; }
+.mkt-pf.is-lg { width: 36px; height: 36px; border-radius: 10px; font-size: 19px; }
+.mkt-pf[data-pf="instagram"] { --pf: radial-gradient(circle at 30% 107%, #fdf497 0%, #fd5949 45%, #d6249f 60%, #285aeb 90%); }
+.mkt-pf[data-pf="threads"] { --pf: var(--mkt-threads); color: var(--mkt-surface); }
+.mkt-pf[data-pf="facebook"] { --pf: var(--mkt-facebook); }
+.mkt-pf[data-pf="linkedin"] { --pf: var(--mkt-linkedin); }
+.mkt-pf[data-pf="youtube"] { --pf: var(--mkt-youtube); }
+.mkt-pf[data-pf="meta"] { --pf: var(--mkt-meta); }
+.mkt-pf[data-pf="google"] { --pf: var(--mkt-google); }
+.mkt-pf[data-pf="mixed"] { --pf: var(--mkt-mixed); }
+.mkt-pf-text { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+
+/* ---- Status pills ----------------------------------------------------------------------------------- */
+.mkt-status { --st: var(--mkt-neutral); --st-bg: var(--mkt-neutral-soft); display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 8px; border-radius: 999px; background: var(--st-bg); color: var(--st); font-size: 12px; font-weight: 800; line-height: 1.55; white-space: nowrap; }
+.mkt-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.mkt-status.is-ok { --st: var(--mkt-ok); --st-bg: var(--mkt-ok-soft); }
+.mkt-status.is-warn { --st: var(--mkt-warn); --st-bg: var(--mkt-warn-soft); }
+.mkt-status.is-bad { --st: var(--mkt-bad); --st-bg: var(--mkt-bad-soft); }
+.mkt-status.is-info { --st: var(--mkt-info); --st-bg: var(--mkt-info-soft); }
+.mkt-status.is-plain::before { display: none; }
+
+/* ---- Segmented control (date ranges, views) ------------------------------------------------------------ */
+.mkt-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--mkt-line); border-radius: 10px; background: var(--mkt-surface-2); }
+.mkt-seg > a, .mkt-seg > button, .mkt-seg > label {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 11px; border: 0; border-radius: 7px;
+    background: transparent; color: var(--mkt-muted); font-size: 13px; font-weight: 700; text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+.mkt-seg > :hover { color: var(--mkt-text); }
+.mkt-seg > .active, .mkt-seg > [aria-pressed="true"], .mkt-seg > [aria-current="true"], .mkt-seg > input:checked + label {
+    background: var(--mkt-surface); color: var(--mkt-text); box-shadow: 0 1px 2px rgb(16 24 40 / 10%), 0 0 0 1px var(--mkt-line);
+}
+.mkt-seg > :focus-visible { outline: 2px solid var(--mkt-accent); outline-offset: 1px; }
+.mkt-seg > input { position: absolute; opacity: 0; pointer-events: none; }
+.mkt-seg > input:focus-visible + label { outline: 2px solid var(--mkt-accent); outline-offset: 1px; }
+
+/* ---- Toolbar: filters on the left, actions on the right ------------------------------------------------ */
+.mkt-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+.mkt-toolbar .mkt-grow { flex: 1 1 auto; }
+.mkt-toolbar .form-control[type="search"] { min-width: 220px; max-width: 320px; }
+.mkt-toolbar h2 { margin: 0; font-size: 16px; font-weight: 800; }
+
+/* ---- Rows (lists of posts, accounts, activity) ----------------------------------------------------------- */
+.mkt-rows { margin: 0; padding: 0; list-style: none; }
+.mkt-row { display: flex; align-items: center; gap: 12px; padding: 11px 18px; border-top: 1px solid var(--mkt-line); min-width: 0; }
+.mkt-rows > .mkt-row:first-child, .mkt-rows > li:first-child > .mkt-row { border-top: 0; }
+.mkt-row-main { flex: 1 1 auto; min-width: 0; }
+.mkt-row-title { display: block; margin: 0; font-size: 13.5px; font-weight: 750; color: var(--mkt-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mkt-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 2px 0 0; font-size: 12.5px; color: var(--mkt-muted); }
+.mkt-row-side { flex: none; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--mkt-muted); }
+a.mkt-row { color: inherit; text-decoration: none; }
+a.mkt-row:hover { background: var(--mkt-surface-2); }
+
+/* ---- Tables ------------------------------------------------------------------------------------------------ */
+.mkt-table { width: 100%; margin: 0; font-size: 13.5px; --bs-table-bg: transparent; }
+.mkt-table > :not(caption) > * > * { padding: 10px 14px; border-bottom-color: var(--mkt-line); vertical-align: middle; }
+.mkt-table thead th { font-size: 12px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; color: var(--mkt-faint); background: var(--mkt-surface-2); white-space: nowrap; }
+.mkt-table tbody tr:hover > * { background: var(--mkt-surface-2); }
+.mkt-table tbody tr:last-child > * { border-bottom: 0; }
+.mkt-table td.mkt-num, .mkt-table th.mkt-num { text-align: right; }
+
+/* ---- Empty, loading and notice states ------------------------------------------------------------------- */
+.mkt-empty { display: grid; justify-items: center; gap: 4px; padding: 40px 18px; text-align: center; }
+.mkt-empty-icon { display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 8px; border-radius: 13px; background: var(--mkt-accent-soft); color: var(--mkt-accent); font-size: 21px; }
+.mkt-empty-title { margin: 0; font-size: 14.5px; font-weight: 800; color: var(--mkt-text); }
+.mkt-empty-text { margin: 0 0 6px; max-width: 46ch; font-size: 13px; color: var(--mkt-muted); }
+.mkt-empty .btn { margin-top: 8px; }
+.mkt-empty.is-compact { padding: 22px 14px; }
+.mkt-skel { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--mkt-surface-3) 0%, var(--mkt-surface-2) 50%, var(--mkt-surface-3) 100%); background-size: 200% 100%; animation: mkt-shimmer 1.4s ease-in-out infinite; }
+.mkt-skel + .mkt-skel { margin-top: 10px; }
+.mkt-skel.is-block { height: 84px; border-radius: var(--mkt-radius); }
+.mkt-skel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.mkt-skel-grid .mkt-skel { margin-top: 0; }
+@keyframes mkt-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.mkt-callout { display: flex; gap: 10px; align-items: flex-start; padding: 11px 14px; border: 1px solid var(--mkt-line); border-radius: 10px; background: var(--mkt-surface-2); font-size: 13px; color: var(--mkt-muted); }
+.mkt-callout > i { flex: none; margin-top: 1px; font-size: 15px; color: var(--mkt-info); }
+.mkt-callout strong { color: var(--mkt-text); }
+.mkt-callout.is-warn { border-color: transparent; background: var(--mkt-warn-soft); color: var(--mkt-text); }
+.mkt-callout.is-warn > i { color: var(--mkt-warn); }
+.mkt-callout.is-bad { border-color: transparent; background: var(--mkt-bad-soft); color: var(--mkt-text); }
+.mkt-callout.is-bad > i { color: var(--mkt-bad); }
+.mkt-callout.is-ok > i { color: var(--mkt-ok); }
+
+/* ---- Stepper (campaign wizard) ------------------------------------------------------------------------------ */
+.mkt-stepper { display: flex; gap: 0; margin: 0 0 20px; padding: 0; list-style: none; counter-reset: mkt-step; overflow-x: auto; }
+.mkt-step { position: relative; flex: 1 1 0; min-width: 120px; display: flex; align-items: center; gap: 10px; padding: 0 14px 0 0; font-size: 13px; font-weight: 700; color: var(--mkt-faint); }
+.mkt-step::after { content: ""; flex: 1 1 auto; height: 2px; min-width: 18px; border-radius: 2px; background: var(--mkt-line); }
+.mkt-step:last-child { flex: 0 0 auto; padding-right: 0; }
+.mkt-step:last-child::after { display: none; }
+.mkt-step-dot { counter-increment: mkt-step; display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--mkt-line-strong); background: var(--mkt-surface); font-size: 12.5px; font-weight: 800; color: var(--mkt-muted); }
+.mkt-step-dot::before { content: counter(mkt-step); }
+.mkt-step a { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 10px; }
+.mkt-step a:hover { color: var(--mkt-text); }
+.mkt-step.is-current { color: var(--mkt-text); }
+.mkt-step.is-current .mkt-step-dot { border-color: var(--mkt-accent); color: var(--mkt-accent); box-shadow: 0 0 0 4px var(--mkt-accent-soft); }
+.mkt-step.is-done { color: var(--mkt-text); }
+.mkt-step.is-done .mkt-step-dot { border-color: var(--mkt-accent); background: var(--mkt-accent); color: #fff; }
+.mkt-step.is-done .mkt-step-dot::before { content: "\2713"; }
+.mkt-step.is-done::after { background: var(--mkt-accent); }
+
+/* ---- Definition lists ------------------------------------------------------------------------------------- */
+.mkt-dl { display: grid; grid-template-columns: minmax(110px, 40%) 1fr; gap: 7px 14px; margin: 0; font-size: 13px; }
+.mkt-dl dt { font-weight: 600; color: var(--mkt-muted); }
+.mkt-dl dd { margin: 0; color: var(--mkt-text); min-width: 0; overflow-wrap: anywhere; }
+
+/* ---- Simple charts (CSS bars with real values in text for screen readers) --------------------------------- */
+.mkt-bars { display: flex; align-items: flex-end; gap: 3px; height: 150px; padding-top: 6px; }
+.mkt-bars > .mkt-bar { position: relative; flex: 1 1 0; min-width: 2px; display: flex; flex-direction: column-reverse; border-radius: 3px 3px 0 0; overflow: hidden; background: var(--mkt-surface-3); }
+.mkt-bars > .mkt-bar > span { display: block; width: 100%; min-height: 0; }
+.mkt-bars > .mkt-bar:hover { outline: 2px solid var(--mkt-line-strong); outline-offset: 1px; }
+.mkt-axis { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11.5px; color: var(--mkt-faint); font-variant-numeric: tabular-nums; }
+.mkt-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--mkt-muted); }
+.mkt-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.mkt-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--c, var(--mkt-accent)); }
+.mkt-meter { height: 6px; border-radius: 6px; background: var(--mkt-surface-3); overflow: hidden; }
+.mkt-meter > span { display: block; height: 100%; border-radius: 6px; background: var(--mkt-accent); }
+
+/* ---- Channel grid (Marketing overview) ------------------------------------------------------------------- */
+.mkt-channels { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.mkt-channel { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: var(--mkt-surface); border: 1px solid var(--mkt-line); border-radius: var(--mkt-radius); box-shadow: var(--mkt-shadow); color: inherit; text-decoration: none; transition: border-color .15s, box-shadow .15s; }
+a.mkt-channel:hover { border-color: var(--mkt-line-strong); box-shadow: var(--mkt-shadow-lg); color: inherit; }
+a.mkt-channel:focus-visible { outline: 2px solid var(--mkt-accent); outline-offset: 2px; }
+.mkt-channel-head { display: flex; align-items: center; gap: 10px; }
+.mkt-channel-name { margin: 0; font-size: 14px; font-weight: 800; color: var(--mkt-text); }
+.mkt-channel-sub { margin: 0; font-size: 12.5px; color: var(--mkt-muted); }
+.mkt-channel-stats { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; font-size: 12.5px; color: var(--mkt-muted); }
+.mkt-channel-stats strong { color: var(--mkt-text); font-variant-numeric: tabular-nums; }
+.mkt-channel.is-off { background: var(--mkt-surface-2); box-shadow: none; }
+.mkt-quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.mkt-quick a { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--mkt-line); border-radius: 10px; background: var(--mkt-surface); color: var(--mkt-text); font-size: 13.5px; font-weight: 750; text-decoration: none; }
+.mkt-quick a:hover { border-color: rgb(var(--mkt-accent-rgb) / 45%); background: var(--mkt-accent-soft); }
+.mkt-quick a i { font-size: 17px; color: var(--mkt-accent); }
+.mkt-quick a small { display: block; font-size: 12px; font-weight: 600; color: var(--mkt-muted); }
+
+/* ---- Composer ------------------------------------------------------------------------------------------- */
+.mkt-composer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (min-width: 1200px) { .mkt-composer { grid-template-columns: minmax(0, 1fr) 380px; } }
+.mkt-composer-side { position: sticky; top: 84px; display: grid; gap: 14px; }
+.mkt-field-group + .mkt-field-group { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--mkt-line); }
+.mkt-field-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 13px; font-weight: 800; color: var(--mkt-text); }
+.mkt-field-label .mkt-step-no { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 8px; border-radius: 6px; background: var(--mkt-surface-3); color: var(--mkt-muted); font-size: 11.5px; }
+.mkt-dest-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.mkt-dest { position: relative; display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--mkt-line); border-radius: 10px; background: var(--mkt-surface); transition: border-color .15s, background-color .15s; }
+.mkt-dest:has(.form-check-input:checked) { border-color: rgb(var(--mkt-accent-rgb) / 60%); background: var(--mkt-accent-soft); }
+.mkt-dest:has(.form-check-input:disabled) { opacity: .7; }
+.mkt-dest .form-check { display: flex; align-items: center; gap: 9px; margin: 0; padding: 0; min-width: 0; }
+.mkt-dest .form-check-input { margin: 0; flex: none; }
+.mkt-dest .form-check-label { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.mkt-dest .form-check-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mkt-dest-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mkt-dest-opts .form-select { width: auto; min-width: 110px; }
+.mkt-actionbar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--mkt-line); background: var(--mkt-surface); border-radius: 0 0 var(--mkt-radius) var(--mkt-radius); box-shadow: 0 -6px 16px rgb(16 24 40 / 6%); }
+.mkt-actionbar .mkt-when { display: flex; align-items: center; gap: 6px; }
+.mkt-actionbar .mkt-when .form-control { width: auto; }
+.mkt-preview-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+
+/* ---- Calendar ----------------------------------------------------------------------------------------- */
+.mkt-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--mkt-line); border-radius: var(--mkt-radius); overflow: hidden; background: var(--mkt-surface); }
+.mkt-cal-head { padding: 8px 10px; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--mkt-faint); background: var(--mkt-surface-2); border-bottom: 1px solid var(--mkt-line); }
+.mkt-cal-day { position: relative; min-height: 118px; padding: 6px 6px 8px; border-right: 1px solid var(--mkt-line); border-bottom: 1px solid var(--mkt-line); min-width: 0; transition: background-color .12s; }
+.mkt-cal-day:nth-child(7n) { border-right: 0; }
+.mkt-cal.is-week .mkt-cal-day { min-height: 360px; }
+.mkt-cal-date { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 4px; }
+.mkt-cal-num { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; font-size: 12.5px; font-weight: 800; color: var(--mkt-muted); }
+.mkt-cal-day.is-today .mkt-cal-num { background: var(--mkt-accent); color: #fff; }
+.mkt-cal-day.is-out { background: var(--mkt-surface-2); }
+.mkt-cal-day.is-out .mkt-cal-num { color: var(--mkt-faint); font-weight: 600; }
+.mkt-cal-day.is-past { background-image: linear-gradient(var(--mkt-surface-2), var(--mkt-surface-2)); background-blend-mode: multiply; }
+.mkt-cal-add { opacity: 0; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--mkt-muted); font-size: 15px; }
+.mkt-cal-day:hover .mkt-cal-add, .mkt-cal-add:focus-visible { opacity: 1; }
+.mkt-cal-add:hover { background: var(--mkt-surface-3); color: var(--mkt-accent); }
+.mkt-cal-day.is-drop { background: var(--mkt-accent-soft); box-shadow: inset 0 0 0 2px var(--mkt-accent); }
+.mkt-cal-chip {
+    --pf: var(--mkt-neutral); display: flex; align-items: center; gap: 5px; width: 100%; margin-top: 3px; padding: 3px 6px 3px 7px;
+    border: 1px solid var(--mkt-line); border-left: 3px solid var(--pf); border-radius: 6px; background: var(--mkt-surface);
+    color: var(--mkt-text); font-size: 12px; font-weight: 650; line-height: 1.35; text-align: left; min-width: 0;
+}
+.mkt-cal-chip:hover { border-color: var(--mkt-line-strong); border-left-color: var(--pf); background: var(--mkt-surface-2); }
+.mkt-cal-chip:focus-visible { outline: 2px solid var(--mkt-accent); outline-offset: 1px; }
+.mkt-cal-chip .mkt-cal-time { flex: none; color: var(--mkt-muted); font-variant-numeric: tabular-nums; font-weight: 700; }
+.mkt-cal-chip .mkt-cal-text { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mkt-cal-chip .mkt-cal-state { flex: none; font-size: 11px; }
+.mkt-cal-chip[draggable="true"] { cursor: grab; }
+.mkt-cal-chip.is-dragging { opacity: .45; }
+.mkt-cal-chip[data-pf="instagram"] { --pf: var(--mkt-instagram); }
+.mkt-cal-chip[data-pf="threads"] { --pf: var(--mkt-threads); }
+.mkt-cal-chip[data-pf="facebook"] { --pf: var(--mkt-facebook); }
+.mkt-cal-chip[data-pf="linkedin"] { --pf: var(--mkt-linkedin); }
+.mkt-cal-chip[data-pf="mixed"] { --pf: var(--mkt-mixed); }
+.mkt-cal-chip.is-failed { background: var(--mkt-bad-soft); }
+.mkt-cal-chip.is-draft { border-style: dashed; border-left-style: solid; }
+.mkt-cal-more { display: block; width: 100%; margin-top: 3px; padding: 2px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--mkt-accent); font-size: 12px; font-weight: 800; text-align: left; }
+.mkt-cal-more:hover { background: var(--mkt-accent-soft); }
+.mkt-cal-none { display: none; margin: 10px 0 0; padding: 14px; border: 1px dashed var(--mkt-line-strong); border-radius: 10px; font-size: 13px; color: var(--mkt-muted); text-align: center; }
+@media (max-width: 767.98px) {
+    .mkt-cal { grid-template-columns: 1fr; }
+    .mkt-cal-head, .mkt-cal-day.is-empty { display: none; }
+    .mkt-cal-none { display: block; }
+    .mkt-cal-day, .mkt-cal.is-week .mkt-cal-day { min-height: 0; border-right: 0; }
+    .mkt-cal-add { opacity: 1; }
+}
+
+/* ---- Inbox, previews and media (class names the social script already uses) ------------------------------- */
+/* Primary actions use the Dhanode blue on every platform page; platforms show their colour as identity marks only. */
+#socialWorkspace { --so-brand: var(--mkt-accent); }
+.so-avatar { border-radius: 50%; object-fit: cover; background: var(--mkt-surface-3); color: var(--mkt-muted); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; flex: none; }
+.so-ig-ring { padding: 2px; border-radius: 50%; background: linear-gradient(45deg, #f58529, #dd2a7b, #8134af); display: inline-flex; flex: none; }
+.so-ig-ring .so-avatar { border: 2px solid var(--mkt-surface); }
+.so-preview { max-width: 380px; margin: 0 auto 12px; border: 1px solid var(--mkt-line); border-radius: 14px; background: var(--mkt-surface); overflow: hidden; font-size: .875rem; box-shadow: var(--mkt-shadow); }
+.so-preview-head { display: flex; gap: .5rem; align-items: center; padding: .6rem .75rem; }
+.so-preview-media { background: #0b0f17; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; }
+.so-preview-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.so-preview-media .so-count { position: absolute; top: .5rem; right: .5rem; background: rgb(0 0 0 / 60%); color: #fff; border-radius: 1rem; padding: 0 .5rem; font-size: .75rem; }
+.so-preview-text { padding: .6rem .75rem; white-space: pre-wrap; word-break: break-word; }
+.so-story { aspect-ratio: 9/16; max-height: 520px; }
+.so-thread-line { border-left: 2px solid var(--mkt-line); margin-left: 1.1rem; padding-left: 1rem; }
+.so-media-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .6rem; }
+.so-media-item { border: 1px solid var(--mkt-line); border-radius: 10px; overflow: hidden; font-size: .75rem; background: var(--mkt-surface); }
+.so-media-item .so-thumb { aspect-ratio: 1/1; background: var(--mkt-surface-3); display: flex; align-items: center; justify-content: center; font-size: 1.6rem; color: var(--mkt-faint); }
+.so-media-item .so-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.so-drop { border: 1.5px dashed var(--mkt-line-strong); border-radius: 10px; background: var(--mkt-surface-2); cursor: pointer; transition: background-color .15s, border-color .15s; }
+.so-drop:hover, .so-drop.so-over { border-color: var(--mkt-accent); background: var(--mkt-accent-soft); }
+.so-drop:focus-within { outline: 2px solid var(--mkt-accent); outline-offset: 2px; }
+.so-inbox { display: grid; grid-template-columns: 320px 1fr; min-height: 560px; border: 1px solid var(--mkt-line); border-radius: var(--mkt-radius); overflow: hidden; background: var(--mkt-surface); }
+.so-inbox-list { border-right: 1px solid var(--mkt-line); overflow: auto; max-height: 680px; }
+.so-inbox-list button { display: flex; gap: .6rem; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--mkt-line); background: transparent; padding: .7rem .8rem; color: inherit; }
+.so-inbox-list button:hover { background: var(--mkt-surface-2); }
+.so-inbox-list button[aria-current="true"] { background: var(--mkt-accent-soft); box-shadow: inset 3px 0 0 var(--mkt-accent); }
+.so-thread { display: flex; flex-direction: column; min-width: 0; }
+.so-messages { flex: 1; overflow: auto; padding: 1rem; display: flex; flex-direction: column; gap: .4rem; max-height: 520px; background: var(--mkt-surface-2); }
+.so-bubble { max-width: 75%; padding: .45rem .75rem; border-radius: 14px; white-space: pre-wrap; word-break: break-word; font-size: 13.5px; }
+.so-bubble.in { align-self: flex-start; background: var(--mkt-surface); border: 1px solid var(--mkt-line); }
+.so-bubble.out { align-self: flex-end; background: var(--mkt-accent); color: #fff; }
+.so-bubble small { display: block; opacity: .75; font-size: .7rem; margin-top: .15rem; }
+.so-bars { display: flex; align-items: flex-end; gap: 3px; height: 140px; }
+.so-bars > div { flex: 1; background: var(--mkt-accent); border-radius: 3px 3px 0 0; min-height: 2px; opacity: .85; }
+.so-bars > div:hover { opacity: 1; }
+.so-line { display: block; width: 100%; height: 140px; color: var(--mkt-accent); }
+.so-diverge { display: flex; gap: 2px; height: 120px; }
+.so-diverge > div { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.so-diverge > div > span { flex: 1; display: flex; }
+.so-diverge .up { align-items: flex-end; border-bottom: 1px solid var(--mkt-line); }
+.so-diverge .down { align-items: flex-start; }
+.so-diverge i { display: block; width: 100%; border-radius: 2px; }
+.so-diverge .up i { background: var(--mkt-ok); } .so-diverge .down i { background: var(--mkt-bad); }
+.so-post-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: .75rem; }
+.so-post-grid .card img { aspect-ratio: 1/1; object-fit: cover; }
+.so-post-thumb { width: 56px; flex: none; }
+.so-post-thumb img, .so-post-thumb > div { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; }
+.so-post-thumb > div { display: grid; place-items: center; background: var(--mkt-surface-3); color: var(--mkt-faint); font-size: 20px; }
+#socialWorkspace .card { border-color: var(--mkt-line); }
+/* A panel that is reloading keeps its content but dims it, so the page does not jump. */
+[data-so-panel].is-refreshing { opacity: .55; pointer-events: none; transition: opacity .15s; }
+@media (max-width: 767.98px) {
+    .so-inbox { grid-template-columns: 1fr; } .so-inbox.so-open .so-inbox-list { display: none; } .so-inbox:not(.so-open) .so-thread { display: none; }
+    .mkt-row { padding: 11px 14px; }
+    .mkt-panel-body { padding: 14px; }
+    .mkt-actionbar { padding: 10px 12px; }
+    .mkt-actionbar .mkt-when { width: 100%; }
+    .mkt-actionbar .mkt-when .form-control { flex: 1 1 auto; }
+}
+
+/* ---- Motion ------------------------------------------------------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+    .mkt-skel { animation: none; }
+    .mkt-page .fade, #socialWorkspace .fade { transition: none; }
+    .mkt-channel, .mkt-dest, .so-drop { transition: none; }
+}
