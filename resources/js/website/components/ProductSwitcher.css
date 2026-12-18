@@ -1,13 +1,13 @@
 .product-switcher-trigger {
   display: grid;
-  width: 36px;
+  width: 34px;
   height: 40px;
   place-items: center;
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--r-sm);
   background: transparent;
-  color: var(--ink-2);
+  color: var(--mute);
   cursor: pointer;
   transition: background-color var(--fast), color var(--fast), border-color var(--fast);
 }
@@ -29,16 +29,16 @@
 .product-switcher-panel {
   position: absolute;
   z-index: 1;
-  inset-block-start: calc(50% + 28px);
+  inset-block-start: calc(100% + 22px);
   inset-inline-start: 0;
-  width: min(320px, calc(100vw - 44px));
-  max-height: calc(100dvh - var(--nav-top) - 12px);
+  width: min(308px, calc(100vw - 40px));
+  max-height: calc(100dvh - var(--nav-top) - 16px);
   overflow-y: auto;
-  padding: 10px;
+  padding: 20px 16px 0;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--bg);
-  box-shadow: var(--sh-3);
+  box-shadow: 0 6px 20px rgb(11 27 51 / 8%), 0 1px 3px rgb(11 27 51 / 4%);
   color: var(--ink);
   opacity: 0;
   visibility: hidden;
@@ -55,14 +55,14 @@
   transition: opacity var(--fast) var(--ease), transform var(--fast) var(--ease), visibility 0s;
 }
 
-.product-switcher-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.product-switcher-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 
 .product-switcher-item {
   display: flex;
-  min-height: 70px;
+  min-height: 78px;
   align-items: center;
   gap: 12px;
-  padding: 9px 10px;
+  padding: 10px 12px;
   border-radius: var(--r-sm);
   color: inherit;
   text-decoration: none;
@@ -79,8 +79,8 @@ a.product-switcher-item:is(:hover, :focus-visible) { background: var(--tint); }
 
 .product-switcher-logo {
   display: grid;
-  width: 50px;
-  height: 50px;
+  width: 58px;
+  height: 58px;
   flex: none;
   place-items: center;
   overflow: hidden;
@@ -92,44 +92,55 @@ a.product-switcher-item:is(:hover, :focus-visible) { background: var(--tint); }
 .product-switcher-logo img { object-fit: contain; }
 
 /* Frame the symbol from each supplied wordmark so the product name appears once. */
+.product-switcher-logo--shruu { background: var(--tint); }
 .product-switcher-logo--shruu img {
-  width: 31px;
-  height: 46px;
+  width: 35px;
+  height: 56px;
   object-fit: cover;
   object-position: left;
+  mix-blend-mode: multiply;
 }
 
 .product-switcher-logo--rendreem { border-color: #141a2b; background: #101321; }
 .product-switcher-logo--rendreem img {
-  width: 41px;
-  height: 44px;
+  width: 56px;
+  height: 56px;
   object-fit: cover;
-  object-position: 3% center;
+  object-position: left;
 }
 
 .product-switcher-details {
   display: grid;
   flex: 1;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
-  line-height: 1.3;
+  line-height: 1.25;
 }
 
-.product-switcher-details strong { font-size: 16px; font-weight: 600; }
-.product-switcher-details span { color: var(--mute); font-size: 13px; }
-.product-switcher-item > .i { width: 16px; height: 16px; flex: none; color: var(--mute); }
-.product-switcher-item:is(:hover, :focus-visible) > .i { color: var(--blue-d); }
+.product-switcher-details strong { font-size: 18px; font-weight: 600; }
+.product-switcher-details span { color: var(--mute); font-size: 15px; }
 .product-switcher-status { flex: none; color: var(--mute); font-size: 11px; }
 
 .product-switcher-footer {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 7px 4px 0;
-  padding: 12px 6px 4px;
+  gap: 12px;
+  min-height: 59px;
+  margin-top: 19px;
+  padding: 12px;
   border-top: 1px solid var(--line);
   color: var(--mute);
-  font-size: 13px;
+  font-size: 15px;
 }
 
-.product-switcher-footer img { display: block; object-fit: contain; }
+.product-switcher-footer img { display: block; flex: none; object-fit: contain; }
+
+@media (max-width: 539.98px) {
+  .product-switcher-panel { inset-block-start: calc(100% + 16px); }
+}
+
+@media (max-width: 359.98px) {
+  .product-switcher-trigger { width: 28px; }
+  .product-switcher-panel { padding-inline: 12px; }
+  .product-switcher-item { padding-inline: 8px; }
+}

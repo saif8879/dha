@@ -67,7 +67,6 @@ export default function ProductSwitcher({ products }) {
                   <a className="product-switcher-item" href={product.url} target="_blank" rel="noopener noreferrer"
                     aria-description="Opens in a new tab" onClick={closeAndFocusTrigger}>
                     {details}
-                    <Icon name="arrow-up-right" />
                   </a>
                 ) : (
                   <span className="product-switcher-item" aria-disabled="true">
@@ -81,7 +80,7 @@ export default function ProductSwitcher({ products }) {
         </ul>
         <div className="product-switcher-footer">
           <span>Powered by</span>
-          <img src="/assets/images/logo-wordmark.png?v=2" alt="Dhanode" width="78" height="15" />
+          <img src="/assets/images/logo-wordmark.png?v=2" alt="Dhanode" width="106" height="20" />
         </div>
       </div>
     </div>

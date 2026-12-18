@@ -8,8 +8,8 @@ import HomeLogo from './HomeLogo.jsx';
 import './Nav.css';
 
 /**
- * The top bar. At the top of the page it sits on the hero with the large logo; once the reader scrolls
- * it becomes a floating glass bar with a smaller logo. Below 1080px the links move into a full-screen menu.
+ * The top bar sits over the hero and becomes a floating glass bar as the reader scrolls.
+ * Below 1080px the links move into a full-screen menu.
  */
 export default function Nav({ page, brandAction }) {
   const [scrolled, setScrolled] = useState(false);
@@ -29,7 +29,7 @@ export default function Nav({ page, brandAction }) {
   });
 
   const close = useCallback(() => setDrawer(false), []);
-  const brand = <HomeLogo className="brand" width={116} height={121} onClick={close} />;
+  const brand = <HomeLogo className="brand" width={116} height={121} onClick={close} compact={Boolean(brandAction)} />;
 
   // Escape closes the phone menu and puts the keyboard back on the menu button. A tap outside closes it too.
   useEffect(() => {
