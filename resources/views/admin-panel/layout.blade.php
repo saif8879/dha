@@ -541,6 +541,7 @@
                 href="{{ route('platform-admin.orders.index', ['tab' => 'invoices']) }}">Invoices</a><a
                 class="{{ request()->routeIs('platform-admin.plans.*') ? 'active' : '' }}"
                 href="{{ route('platform-admin.plans.index') }}"><x-lucide name="list" size="18" />Plans &amp; Features</a><a
+                href="{{ route('super-admin.plans-revenue.coupons') }}"><x-lucide name="tag" size="18" />Discount Coupons</a><a
                 class="{{ request()->routeIs('platform-admin.credits') ? 'active' : '' }}"
                 href="{{ route('platform-admin.credits') }}"><x-lucide name="wallet" size="18" />Credit Wallets</a>
             <div class="nav-label">System</div>

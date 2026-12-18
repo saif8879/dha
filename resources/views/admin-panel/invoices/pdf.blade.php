@@ -416,29 +416,31 @@
             <td style="width: 48%;">
                 <table class="totals-box">
                     <tr>
-                        <td class="text-muted">Subtotal (Taxable Value)</td>
+                        <td class="text-muted">Subtotal</td>
                         <td class="text-right font-bold">{{ $curr }} {{ number_format($subtotal, 2) }}</td>
                     </tr>
-                    @php
-                        // Check if tax breakdown is applicable (e.g. 18% GST split into CGST 9% + SGST 9%)
-                        $cgst = $tax > 0 ? $tax / 2 : 0;
-                        $sgst = $tax > 0 ? $tax / 2 : 0;
-                    @endphp
-                    @if($tax > 0)
+                    @php($discount = ((int) ($order->discount_minor ?? 0)) / 100)
+                    @if($discount > 0)
                         <tr>
-                            <td class="text-muted">CGST (9%)</td>
-                            <td class="text-right">{{ $curr }} {{ number_format($cgst, 2) }}</td>
+                            <td class="text-muted">Discount</td>
+                            <td class="text-right">− {{ $curr }} {{ number_format($discount, 2) }}</td>
                         </tr>
                         <tr>
-                            <td class="text-muted">SGST (9%)</td>
-                            <td class="text-right">{{ $curr }} {{ number_format($sgst, 2) }}</td>
-                        </tr>
-                    @else
-                        <tr>
-                            <td class="text-muted">Tax (GST)</td>
-                            <td class="text-right">{{ $curr }} 0.00</td>
+                            <td class="text-muted">Taxable value</td>
+                            <td class="text-right">{{ $curr }} {{ number_format($subtotal - $discount, 2) }}</td>
                         </tr>
                     @endif
+                    @forelse(\App\Services\Billing\InvoiceService::taxLines($order) as $line)
+                        <tr>
+                            <td class="text-muted">{{ $line['name'] }}</td>
+                            <td class="text-right">{{ $curr }} {{ number_format($line['amount_minor'] / 100, 2) }}</td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td class="text-muted">Tax (GST)</td>
+                            <td class="text-right">{{ $curr }} {{ number_format($tax, 2) }}</td>
+                        </tr>
+                    @endforelse
                     <tr class="grand-total">
                         <td>Grand Total (Paid)</td>
                         <td class="text-right">{{ $curr }} {{ number_format($total, 2) }}</td>

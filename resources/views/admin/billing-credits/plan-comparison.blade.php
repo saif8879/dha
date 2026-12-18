@@ -14,6 +14,8 @@
 {{-- The package picked on the website's pricing page stands out, and its button gets the focus. --}}
 <style>.bundle-card.is-chosen{border:2px solid #f59e0b;box-shadow:0 0 0 4px rgb(245 158 11 / 18%)}.bundle-badge.is-chosen{background:#b45309}</style>
 
+@error('plan_id')<div class="alert alert-danger" role="alert">{{ $message }}</div>@enderror
+@error('billing_address')<div class="alert alert-danger" role="alert">{{ $message }} <a href="{{ route('admin.business-setup.business-profile') }}">Edit billing address</a></div>@enderror
 @if($account->live() && ! $account->onTrial() && $account->currency() !== $currency)
     <div class="alert alert-info">Your current cycle is billed in {{ $account->currency() }}. A package paid in {{ $currency }} starts a new cycle in {{ $currency }}.</div>
 @endif
@@ -60,9 +62,8 @@
                 <li><span>Support</span><span>{{ $B::label('support', $p['support']) }}</span></li>
             </ul>
             @if($plan)
-            <form method="post" action="{{ route('admin.billing-credits.subscription-change') }}" class="mt-auto bundle-addons">@csrf
+            <form method="get" action="{{ route('admin.billing-credits.package-checkout') }}" class="mt-auto bundle-addons">
                 <input type="hidden" name="plan_id" value="{{ $plan->id }}"><input type="hidden" name="currency" value="{{ $currency }}">
-                <input type="hidden" name="idempotency_key" value="{{ (string) Illuminate\Support\Str::ulid() }}">
                 <details class="mb-2"><summary class="small fw-semibold">Add extra users, numbers or branches</summary>
                     @foreach($addOns as $resource => $addOn)
                         @php($held = $isCurrent ? ($renewalAddOns[$resource] ?? 0) : 0)

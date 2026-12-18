@@ -27,7 +27,7 @@ class BillingController extends Controller
         $currentPlanId = $business ? DB::table('subscriptions')->where('business_id', $business->id)->whereIn('status', ['active', 'trialing'])->latest('id')->value('plan_id') : null;
         $plans = DB::table('plans')->where('is_active', true)->orderBy('sort_order')->get()->map(function ($plan) use ($currentPlanId) {
             $features = DB::table('plan_features')->join('features', 'features.id', '=', 'plan_features.feature_id')->where('plan_features.plan_id', $plan->id)->get(['features.code', 'features.name', 'features.unit', 'plan_features.is_enabled', 'plan_features.limit_value', 'plan_features.config']);
-            return ['public_id' => $plan->public_id, 'code' => $plan->code, 'name' => $plan->name, 'description' => $plan->description, 'billing_interval' => $plan->billing_interval, 'price_minor' => $plan->price_minor, 'currency' => $plan->currency, 'trial_days' => $plan->trial_days, 'is_featured' => (bool) $plan->is_featured, 'is_current' => $plan->id === $currentPlanId, 'features' => $features];
+            return ['public_id' => $plan->public_id, 'code' => $plan->code, 'name' => $plan->name, 'description' => $plan->description, 'billing_interval' => $plan->billing_interval, 'price_minor' => $plan->price_minor, 'price_usd_minor' => $plan->price_usd_minor, 'currency' => $plan->currency, 'trial_days' => $plan->trial_days, 'is_featured' => (bool) $plan->is_featured, 'is_current' => $plan->id === $currentPlanId, 'features' => $features];
         });
         return ApiResponse::success($plans, 'Plans loaded');
     }
@@ -37,22 +37,27 @@ class BillingController extends Controller
         return $this->endpoints->execute($request, 176);
     }
 
-    public function createBusinessesSubscriptionPreviewChange(Request $request): Response
+    public function createBusinessesSubscriptionPreviewChange(Request $request, BundleCheckout $bundle): Response
     {
-        return $this->endpoints->execute($request, 177);
+        $this->ownerAccount($request);
+        $businessId = (int) $request->attributes->get('business')->id;
+        $data = $request->validate($this->packageRules());
+        $plan = $this->packagePlan($data['plan_id']);
+        $currency = $data['currency'] ?? BillingAccount::forBusiness($businessId)->currency();
+
+        return ApiResponse::success($bundle->packagePreview($businessId, $plan->code, $currency, (array) ($data['add_ons'] ?? []), $data['coupon_code'] ?? null), 'Price calculated');
     }
 
-    public function createBusinessesSubscriptionChange(Request $request, CheckoutService $checkout): Response
+    public function createBusinessesSubscriptionChange(Request $request, CheckoutService $checkout, BundleCheckout $bundle): Response
     {
         // Monthly Bundle: the free trial starts at once (once per account). Launch, Grow and Scale are paid first,
         // in INR or USD, with optional add-ons. Empire is sold by quote only. Nothing paid is ever activated for free.
         $business = $request->attributes->get('business');
-        $data = $request->validate([
-            'plan_id' => 'required|string|max:64', 'idempotency_key' => 'nullable|string|max:100',
-            'currency' => 'nullable|in:INR,USD', 'add_ons' => 'nullable|array', 'add_ons.*' => 'nullable|integer|min:0|max:500',
+        $this->ownerAccount($request);
+        $data = $request->validate($this->packageRules() + [
+            'idempotency_key' => 'nullable|string|max:100', 'quote' => 'nullable|string|max:2048',
         ]);
-        $plan = DB::table('plans')->where(fn ($query) => $query->where('public_id', $data['plan_id'])->orWhere('code', $data['plan_id']))->where('is_active', true)->first();
-        abort_unless($plan, 422, 'Plan is unavailable.');
+        $plan = $this->packagePlan($data['plan_id']);
         if ($plan->code === PlanCatalogService::TRIAL) {
             $subscription = app(OrderSettlementService::class)->activatePlan((int) $business->id, $plan, (int) $request->user()->id, 'direct');
 
@@ -61,9 +66,9 @@ class BillingController extends Controller
         $key = (string) ($request->header('Idempotency-Key') ?: ($data['idempotency_key'] ?? ''));
         abort_if($key === '', 422, 'Idempotency-Key header is required.');
         $currency = $data['currency'] ?? BillingAccount::forBusiness((int) $business->id)->currency();
-        $built = app(BundleCheckout::class)->packageOrder((int) $business->id, (string) $plan->code, $currency, (array) ($data['add_ons'] ?? []), $key);
+        $built = $bundle->packageOrder((int) $business->id, (string) $plan->code, $currency, (array) ($data['add_ons'] ?? []), $key, $data['coupon_code'] ?? null, $data['quote'] ?? null);
         $built['order']['order_number'] = 'SUB-'.Str::upper(substr(hash('sha256', $business->id.'|'.$key), 0, 20));
-        if ($checkout->provider() === 'razorpay') {
+        if ($checkout->available()) {
             [$order, $payment] = $checkout->open((int) $business->id, (int) $request->user()->id, $key, $built['order'], $built['meta']);
 
             return ApiResponse::success([
@@ -72,18 +77,25 @@ class BillingController extends Controller
                 'checkout_url' => $checkout->url($order, $payment, $request->user(), $built['purpose']),
             ], 'Your plan changes after verified payment.', 202);
         }
-        $order = DB::transaction(function () use ($request, $business, $built) {
-            $existing = DB::table('orders')->where('order_number', $built['order']['order_number'])->lockForUpdate()->first();
-            if ($existing) {
-                return $existing;
-            }
-            DB::table('orders')->insert($built['order'] + ['public_id' => (string) Str::ulid(), 'business_id' => $business->id, 'user_id' => $request->user()->id, 'tax_minor' => 0, 'status' => 'pending_payment', 'created_at' => now(), 'updated_at' => now()]);
-
-            return DB::table('orders')->where('order_number', $built['order']['order_number'])->first();
-        });
+        $order = $checkout->request((int) $business->id, (int) $request->user()->id, $built['order']);
 
         return ApiResponse::success(['order_public_id' => $order->public_id, 'status' => $order->status, 'plan' => $plan->code, 'currency' => $order->currency, 'total_minor' => (int) $order->total_minor, 'gateway_required' => true],
             'Plan change request created. Your plan changes only after verified payment.', 202);
+    }
+
+    private function packageRules(): array
+    {
+        return ['plan_id' => 'required|string|max:64', 'coupon_code' => 'nullable|string|max:50',
+            'currency' => 'nullable|in:INR,USD', 'add_ons' => 'nullable|array:users,whatsapp_numbers,branches',
+            'add_ons.*' => 'nullable|integer|min:0|max:500'];
+    }
+
+    private function packagePlan(string $id): object
+    {
+        $plan = DB::table('plans')->where(fn ($query) => $query->where('public_id', $id)->orWhere('code', $id))->where('is_active', true)->first();
+        abort_unless($plan, 422, 'Plan is unavailable.');
+
+        return $plan;
     }
 
     public function getBusinessesCredits(Request $request): Response

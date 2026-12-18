@@ -15,6 +15,7 @@ final class CheckoutService
     public function __construct(
         private readonly InstamojoGateway $gateway,
         private readonly RazorpayGateway $razorpay,
+        private readonly CheckoutCoupons $coupons,
     ) {}
 
     public function provider(): ?string
@@ -45,20 +46,52 @@ final class CheckoutService
             if ($existing) {
                 $original = DB::table('orders')->where('id', $existing->order_id)->first();
                 $stored = json_decode($existing->provider_payload, true);
-                abort_unless((int) $original->user_id === $userId && $original->order_type === $order['order_type']
-                    && (int) $original->total_minor === (int) $order['total_minor'] && $original->currency === $order['currency']
-                    && (int) $original->plan_id === (int) ($order['plan_id'] ?? 0)
-                    && (int) $original->coupon_id === (int) ($order['coupon_id'] ?? 0)
+                abort_unless($this->matches($original, $userId, $order)
                     && ($stored['credit_pack_code'] ?? null) === ($meta['credit_pack_code'] ?? null),
                     409, 'This idempotency key belongs to another purchase.');
 
                 return [$original, $existing];
             }
-            $orderId = DB::table('orders')->insertGetId($order + ['public_id' => (string) Str::ulid(), 'business_id' => $businessId, 'user_id' => $userId, 'tax_minor' => 0, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+            $orderId = $this->createOrder($businessId, $userId, $order, 'pending');
             $paymentId = DB::table('payments')->insertGetId(['public_id' => (string) Str::ulid(), 'business_id' => $businessId, 'order_id' => $orderId, 'provider' => $provider, 'amount_minor' => $order['total_minor'], 'currency' => $order['currency'], 'status' => 'initiated', 'provider_payload' => json_encode($meta + ['idempotency_key' => $key]), 'created_at' => now(), 'updated_at' => now()]);
 
             return [DB::table('orders')->where('id', $orderId)->first(), DB::table('payments')->where('id', $paymentId)->first()];
         });
+    }
+
+    public function request(int $businessId, int $userId, array $order): object
+    {
+        return DB::transaction(function () use ($businessId, $userId, $order): object {
+            DB::table('businesses')->where('id', $businessId)->lockForUpdate()->first(['id']);
+            $existing = DB::table('orders')->where('order_number', $order['order_number'])->first();
+            if ($existing) {
+                abort_unless((int) $existing->business_id === $businessId && $this->matches($existing, $userId, $order),
+                    409, 'This idempotency key belongs to another purchase.');
+
+                return $existing;
+            }
+
+            return DB::table('orders')->find($this->createOrder($businessId, $userId, $order, 'pending_payment'));
+        });
+    }
+
+    private function createOrder(int $businessId, int $userId, array $order, string $status): int
+    {
+        $this->coupons->reserve($businessId, $order);
+
+        return DB::table('orders')->insertGetId($order + ['public_id' => (string) Str::ulid(), 'business_id' => $businessId,
+            'user_id' => $userId, 'tax_minor' => 0, 'status' => $status, 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    private function matches(object $original, int $userId, array $order): bool
+    {
+        return (int) $original->user_id === $userId && $original->order_type === $order['order_type']
+            && (int) $original->total_minor === (int) $order['total_minor'] && $original->currency === $order['currency']
+            && (int) $original->tax_minor === (int) ($order['tax_minor'] ?? 0)
+            && (int) $original->discount_minor === (int) ($order['discount_minor'] ?? 0)
+            && (int) $original->plan_id === (int) ($order['plan_id'] ?? 0)
+            && (int) $original->coupon_id === (int) ($order['coupon_id'] ?? 0)
+            && json_decode((string) ($original->line_items ?? ''), true) == json_decode((string) ($order['line_items'] ?? ''), true);
     }
 
     /** The address of the secure payment page. It is created once for each payment. */

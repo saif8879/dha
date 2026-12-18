@@ -130,12 +130,33 @@ class BillingCreditsController
     }
 
     /** Launch, Grow or Scale (with add-ons) is paid online. The free trial starts at once. Empire goes to sales. */
+    public function reviewPackage(Request $r, BundleCheckout $bundle, CheckoutService $checkout)
+    {
+        $data = $r->validate($this->packageRules());
+        $plan = DB::table('plans')->where('id', $data['plan_id'])->where('is_active', true)->firstOrFail();
+        $currency = $data['currency'] ?? $this->account()->currency();
+        $addOns = (array) ($data['add_ons'] ?? []);
+        $coupon = $data['coupon_code'] ?? null;
+        $couponError = null;
+        try {
+            $summary = $bundle->packagePreview($this->businessId(), $plan->code, $currency, $addOns, $coupon);
+        } catch (ValidationException $exception) {
+            if (! isset($exception->errors()['coupon_code'])) {
+                return redirect()->route('admin.billing-credits.plan-comparison', ['currency' => $currency])->withErrors($exception->errors());
+            }
+            $couponError = $exception->errors()['coupon_code'][0];
+            $summary = $bundle->packagePreview($this->businessId(), $plan->code, $currency, $addOns, null);
+        }
+
+        $selection = ['plan_id' => $plan->id, 'currency' => $currency, 'add_ons' => $addOns];
+        $checkoutAvailable = $checkout->available();
+
+        return view('admin.billing-credits.package-checkout', compact('selection', 'summary', 'coupon', 'couponError', 'checkoutAvailable'));
+    }
+
     public function requestPlanChange(Request $r, CheckoutService $checkout, OrderSettlementService $settlement, BundleCheckout $bundle): RedirectResponse
     {
-        $d = $r->validate([
-            'plan_id' => ['required', 'integer', 'exists:plans,id'], 'idempotency_key' => ['required', 'string', 'max:100'],
-            'currency' => ['nullable', Rule::in(MonthlyBundle::CURRENCIES)], 'add_ons' => ['nullable', 'array'], 'add_ons.*' => ['nullable', 'integer', 'min:0', 'max:500'],
-        ]);
+        $d = $r->validate($this->packageRules() + ['idempotency_key' => ['required', 'string', 'max:100'], 'quote' => ['nullable', 'string', 'max:2048']]);
         $bid = $this->businessId();
         $p = DB::table('plans')->where('id', $d['plan_id'])->where('is_active', true)->firstOrFail();
         if ($p->code === 'trial') {
@@ -143,9 +164,16 @@ class BillingCreditsController
 
             return redirect()->route('admin.billing-credits.current-plan')->with('success', 'Your '.MonthlyBundle::trialDays().'-day free trial has started with '.MonthlyBundle::credits(MonthlyBundle::trialUnits()).' credits.');
         }
-        $built = $bundle->packageOrder($bid, (string) $p->code, $d['currency'] ?? $this->account()->currency(), (array) ($d['add_ons'] ?? []), $d['idempotency_key']);
+        $built = $bundle->packageOrder($bid, (string) $p->code, $d['currency'] ?? $this->account()->currency(), (array) ($d['add_ons'] ?? []), $d['idempotency_key'], $d['coupon_code'] ?? null, $d['quote'] ?? null);
 
         return $this->checkout($r, $checkout, $bid, $d['idempotency_key'], $built, 'Your package changes after the payment is confirmed.');
+    }
+
+    private function packageRules(): array
+    {
+        return ['plan_id' => ['required', 'integer', 'exists:plans,id'], 'coupon_code' => ['nullable', 'string', 'max:50'],
+            'currency' => ['nullable', Rule::in(MonthlyBundle::CURRENCIES)], 'add_ons' => ['nullable', 'array:users,whatsapp_numbers,branches'],
+            'add_ons.*' => ['nullable', 'integer', 'min:0', 'max:500']];
     }
 
     /** Extra users, WhatsApp numbers or branches for this cycle. */
@@ -189,12 +217,7 @@ class BillingCreditsController
         if ($checkout->available()) {
             return $this->payOnline($r, $checkout, $businessId, $key, $built['order'], $built['meta'], $built['purpose']);
         }
-        DB::transaction(function () use ($r, $businessId, $built) {
-            if (DB::table('orders')->where('order_number', $built['order']['order_number'])->lockForUpdate()->exists()) {
-                return;
-            }
-            DB::table('orders')->insert($built['order'] + ['public_id' => (string) Str::ulid(), 'business_id' => $businessId, 'user_id' => $r->user()->id, 'tax_minor' => 0, 'status' => 'pending_payment', 'created_at' => now(), 'updated_at' => now()]);
-        });
+        $checkout->request($businessId, (int) $r->user()->id, $built['order']);
 
         return redirect()->route('admin.billing-credits.orders')->with('success', 'Order created. Online payment is not switched on, so our team will confirm your payment. '.$after);
     }

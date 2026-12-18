@@ -34,7 +34,6 @@ class ApiEndpointService
 
     /** Subscription changes must go through the payment flow, never through this engine. */
     // 187 and 188 (cancel and resume) are handled in BillingController with PlanChanges.
-    private const BILLING_WRITES = [177];
 
     /** Tables this engine may never insert into or update (money, identity, access control). */
     private const WRITE_BLOCKED_TABLES = [
@@ -91,9 +90,6 @@ class ApiEndpointService
         }
         if (in_array($number, self::NOT_IMPLEMENTED, true)) {
             return ApiResponse::error('This action is not available yet.', 'NOT_IMPLEMENTED', 501);
-        }
-        if (in_array($number, self::BILLING_WRITES, true)) {
-            return ApiResponse::error('Plan changes are done through checkout. Please contact support for cancellation or resume.', 'BILLING_ACTION_UNAVAILABLE', 409);
         }
         if (in_array($number, self::IDEMPOTENT, true)) {
             return $this->idempotent($request, fn () => $this->dispatch($request, $number, $endpoint));

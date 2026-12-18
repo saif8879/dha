@@ -120,6 +120,7 @@ final class InvoiceService
     {
         $saved = json_decode((string) ($order->line_items ?? ''), true) ?: [];
         if ($saved) {
+            $saved = array_values(array_filter($saved, fn (array $line) => ($line['type'] ?? '') !== 'tax'));
             return array_map(fn (array $line) => [
                 'name' => (string) $line['name'],
                 'detail' => match ($line['type'] ?? '') {
@@ -142,6 +143,13 @@ final class InvoiceService
         $amount = ((int) ($invoice->subtotal_minor ?: $invoice->total_minor ?: 0)) / 100;
 
         return [['name' => $name, 'detail' => 'Software-as-a-Service access to the Dhanode platform.', 'quantity' => 1, 'unit' => $amount, 'amount' => $amount]];
+    }
+
+    public static function taxLines(?object $order): array
+    {
+        $lines = json_decode((string) ($order->line_items ?? ''), true) ?: [];
+
+        return array_values(array_filter($lines, fn (array $line) => ($line['type'] ?? '') === 'tax'));
     }
 
     public function amountInWords(float $number, string $currency = 'INR'): string

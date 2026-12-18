@@ -658,6 +658,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Billing & Credits (138 - 149)
         Route::get('billing-credits/current-plan', [BillingCreditsController::class, 'currentPlan'])->name('billing-credits.current-plan');
         Route::get('billing-credits/plan-comparison', [BillingCreditsController::class, 'planComparison'])->name('billing-credits.plan-comparison');
+        Route::match(['get', 'post'], 'billing-credits/package-checkout', [BillingCreditsController::class, 'reviewPackage'])->name('billing-credits.package-checkout');
         Route::get('billing-credits/subscription-details', [BillingCreditsController::class, 'subscriptionDetails'])->name('billing-credits.subscription-details');
         Route::get('billing-credits/upgrade-downgrade', [BillingCreditsController::class, 'upgradeDowngrade'])->name('billing-credits.upgrade-downgrade');
         Route::post('billing-credits/subscription-change', [BillingCreditsController::class, 'requestPlanChange'])->name('billing-credits.subscription-change');

@@ -23,6 +23,7 @@ import '../../features/auth/presentation/screens/login_otp_screen.dart';
 import '../../features/more/presentation/screens/dynamic_notifications_screen.dart';
 import '../../features/more/presentation/screens/dynamic_active_sessions_screen.dart';
 import '../../features/billing/presentation/screens/dynamic_billing_screen.dart';
+import '../../features/billing/presentation/screens/package_checkout_screen.dart';
 import '../../features/marketing/presentation/screens/dynamic_campaigns_screen.dart';
 import '../../features/marketing/presentation/screens/manual_meta_ad_screen.dart';
 import '../../features/auth/presentation/screens/access_help_screen.dart';
@@ -536,11 +537,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/billing/choose-plan',
-        builder: (context, state) => const ChooseSubscriptionPlanScreen(),
+        builder: (context, state) => const PackagePlansScreen(),
       ),
       GoRoute(
         path: '/billing/checkout',
-        builder: (context, state) => const UpgradePlanCheckoutScreen(),
+        redirect: (context, state) => '/billing/choose-plan',
       ),
       GoRoute(
         path: '/billing/credit-transactions',
@@ -853,7 +854,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/billing/plans',
-        builder: (context, state) => const DynamicBillingScreen(),
+        builder: (context, state) => const PackagePlansScreen(),
       ),
       GoRoute(
         path: '/notifications',

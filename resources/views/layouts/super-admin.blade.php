@@ -140,6 +140,9 @@
             <a href="/super-admin/plans-revenue/plans" class="nav-link {{ request()->is('super-admin/plans-revenue*') ? 'active' : '' }}">
                 <i class="bi bi-cash-stack"></i> Plans & Revenue
             </a>
+            <a href="{{ route('super-admin.plans-revenue.coupons') }}" class="nav-link {{ request()->routeIs('super-admin.plans-revenue.coupons*') ? 'active' : '' }}">
+                <i class="bi bi-tag"></i> Discount Coupons
+            </a>
             <a href="/super-admin/credits/credit-wallets" class="nav-link {{ request()->is('super-admin/credits*') ? 'active' : '' }}">
                 <i class="bi bi-wallet2"></i> Credits Engine
             </a>

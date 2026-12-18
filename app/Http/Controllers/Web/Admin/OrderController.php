@@ -193,6 +193,7 @@ class OrderController extends Controller
                 'coupons.code as coupon_code',
                 'coupons.discount_type as coupon_discount_type',
                 'coupons.discount_value as coupon_discount_value',
+                'coupons.discount_basis_points as coupon_discount_basis_points',
             ])
             ->first();
 

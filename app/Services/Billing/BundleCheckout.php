@@ -2,6 +2,10 @@
 
 namespace App\Services\Billing;
 
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -11,15 +15,49 @@ use Illuminate\Validation\ValidationException;
  */
 final class BundleCheckout
 {
+    public function __construct(private readonly CheckoutCoupons $coupons, private readonly PackageGst $gst) {}
+
+    public function packagePreview(int $businessId, string $code, string $currency, array $addOns, ?string $couponCode): array
+    {
+        $at = now();
+        $built = $this->buildPackage($businessId, $code, $currency, $addOns, '', $couponCode, $at);
+
+        return $built['summary'] + ['quote' => Crypt::encryptString(json_encode([
+            'business' => $businessId, 'at' => $at->timestamp, 'price' => $this->fingerprint($built),
+        ]))];
+    }
+
     /**
      * Launch, Grow or Scale for one month, with optional add-ons. Empire is sold by quote only.
      * An upgrade during a paid cycle takes the unused value of that cycle off the price (Refund and Cancellation
      * Policy, section 2). A renewal or downgrade starts on the next billing date, so only one can wait in line.
      *
      * @param array<string, int> $addOns
-     * @return array{order: array<string, mixed>, meta: array<string, mixed>, purpose: string}
      */
-    public function packageOrder(int $businessId, string $code, string $currency, array $addOns, string $key): array
+    public function packageOrder(int $businessId, string $code, string $currency, array $addOns, string $key, ?string $couponCode = null, ?string $quote = null): array
+    {
+        $review = null;
+        if ($quote !== null) {
+            try {
+                $review = json_decode(Crypt::decryptString($quote), true);
+            } catch (DecryptException) {
+                $this->reviewAgain();
+            }
+            if (($review['business'] ?? null) !== $businessId || ($review['at'] ?? 0) < now()->subMinutes(15)->timestamp) {
+                $this->reviewAgain();
+            }
+        }
+
+        $at = $review ? Carbon::createFromTimestamp($review['at']) : now();
+        $built = $this->buildPackage($businessId, $code, $currency, $addOns, $key, $couponCode, $at);
+        if ($review && ($review['price'] ?? null) !== $this->fingerprint($built)) {
+            $this->reviewAgain();
+        }
+
+        return $built;
+    }
+
+    private function buildPackage(int $businessId, string $code, string $currency, array $addOns, string $key, ?string $couponCode, Carbon $at): array
     {
         if (! MonthlyBundle::has($code) || ! in_array($code, MonthlyBundle::checkoutCodes(), true)) {
             throw ValidationException::withMessages(['plan_id' => MonthlyBundle::has($code) && MonthlyBundle::isCustomQuote($code)
@@ -28,7 +66,7 @@ final class BundleCheckout
         $currency = $this->currency($currency);
         $items = [$this->line('base', MonthlyBundle::name($code).' monthly fee', 1, MonthlyBundle::price($code, $currency), ['code' => $code])];
         $items = array_merge($items, $this->addOnLines($addOns, $currency));
-        $plan = \Illuminate\Support\Facades\DB::table('plans')->where('code', $code)->firstOrFail();
+        $plan = DB::table('plans')->where('code', $code)->firstOrFail();
         $account = BillingAccount::forBusiness($businessId);
         $changes = app(PlanChanges::class);
         $change = $changes->kind($account, $code);
@@ -38,14 +76,44 @@ final class BundleCheckout
         }
         if ($change === PlanChanges::UPGRADE) {
             $due = array_sum(array_column($items, 'amount_minor'));
-            $credit = min($changes->unusedValue($account, $currency), max(0, $due - $this->minimumTopUp($currency)));
+            $credit = min($changes->unusedValue($account, $currency, $at), max(0, $due - $this->minimumTopUp($currency)));
             if ($credit > 0) {
                 $items[] = $this->line('credit', 'Unused value of your '.$account->packageName().' month', 1, -$credit, ['from' => $account->planCode]);
             }
         }
 
-        return $this->order($items, $currency, 'SUB-'.Str::upper($key), 'subscription_change', ['plan_id' => $plan->id], ['plan_code' => $code, 'change' => $change],
+        $built = $this->order($items, $currency, 'SUB-'.Str::upper($key), 'subscription_change', ['plan_id' => $plan->id], ['plan_code' => $code, 'change' => $change],
             'Dhanode '.MonthlyBundle::name($code).' package');
+        $order = $built['order'];
+        [$coupon, $discount] = $this->coupons->price($businessId, CheckoutCoupons::PACKAGE, $currency, $order['subtotal_minor'], $couponCode);
+        $taxable = $order['subtotal_minor'] - $discount;
+        $taxLines = $this->gst->lines($businessId, $currency, $taxable);
+        $tax = array_sum(array_column($taxLines, 'amount_minor'));
+        $total = $taxable + $tax;
+        $minimum = $currency === 'INR' && app(CheckoutService::class)->provider() === 'instamojo'
+            ? max(900, $this->minimumTopUp($currency)) : $this->minimumTopUp($currency);
+        if ($coupon && $total < $minimum) {
+            throw ValidationException::withMessages(['coupon_code' => 'The amount after discount must be at least '.MonthlyBundle::money($minimum, $currency).'.']);
+        }
+
+        $built['order'] = array_replace($order, ['coupon_id' => $coupon?->id, 'discount_minor' => $discount,
+            'tax_minor' => $tax, 'total_minor' => $total, 'line_items' => json_encode(array_merge($items, $taxLines))]);
+        $built['summary'] = ['plan' => $code, 'plan_name' => $plan->name, 'currency' => $currency, 'items' => $items,
+            'subtotal_minor' => $order['subtotal_minor'], 'discount_minor' => $discount, 'taxable_minor' => $taxable,
+            'tax_minor' => $tax, 'tax_lines' => $taxLines, 'total_minor' => $total,
+            'coupon' => $coupon ? ['code' => $coupon->code, 'discount_percent' => CheckoutCoupons::percent($coupon)] : null];
+
+        return $built;
+    }
+
+    private function fingerprint(array $built): string
+    {
+        return hash('sha256', json_encode([$built['summary'], $built['order']['coupon_id'], $built['meta']]));
+    }
+
+    private function reviewAgain(): never
+    {
+        throw ValidationException::withMessages(['quote' => 'Your payment quote changed or expired. Review the updated total before continuing.']);
     }
 
     /** Extra users, WhatsApp numbers or branches for the current cycle, in the cycle's currency. */

@@ -42,9 +42,10 @@ class PlanChangesPolicyTest extends TestCase
         $lines = json_decode($built['order']['line_items'], true);
 
         $expected = intdiv(99900 * ($start->copy()->addMonth()->getTimestamp() - now()->getTimestamp()), $start->copy()->addMonth()->getTimestamp() - $start->getTimestamp());
-        $this->assertSame(['base', 'credit'], array_column($lines, 'type'));
+        $this->assertSame(['base', 'credit', 'tax', 'tax'], array_column($lines, 'type'));
         $this->assertSame(-$expected, $lines[1]['amount_minor']);
-        $this->assertSame(249900 - $expected, $built['order']['total_minor']);
+        $this->assertSame(249900 - $expected, $built['order']['subtotal_minor']);
+        $this->assertSame($built['order']['subtotal_minor'] + $built['order']['tax_minor'], $built['order']['total_minor']);
         $this->assertSame('upgrade', $built['meta']['change']);
 
         $this->settle($built);
@@ -59,7 +60,7 @@ class PlanChangesPolicyTest extends TestCase
     {
         $id = $this->bundleSubscribe($this->business, 'grow', 'INR', Carbon::parse('2026-12-10 00:00:00'));
         $built = app(BundleCheckout::class)->packageOrder($this->business, 'launch', 'INR', [], 'down1');
-        $this->assertSame(['base'], array_column(json_decode($built['order']['line_items'], true), 'type'));
+        $this->assertSame(['base', 'tax', 'tax'], array_column(json_decode($built['order']['line_items'], true), 'type'));
         $this->assertSame('downgrade', $built['meta']['change']);
 
         $this->settle($built);

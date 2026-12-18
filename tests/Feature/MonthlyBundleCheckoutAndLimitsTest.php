@@ -46,12 +46,58 @@ class MonthlyBundleCheckoutAndLimitsTest extends TestCase
         $inr = app(BundleCheckout::class)->packageOrder($this->business, 'grow', 'INR', $extra, 'k1')['order'];
         $usd = app(BundleCheckout::class)->packageOrder($this->business, 'grow', 'USD', $extra, 'k2')['order'];
 
-        $this->assertSame([379500, 'INR'], [$inr['total_minor'], $inr['currency']]);
+        $this->assertSame([379500, 68310, 447810, 'INR'], [$inr['subtotal_minor'], $inr['tax_minor'], $inr['total_minor'], $inr['currency']]);
         $this->assertSame([4700, 'USD'], [$usd['total_minor'], $usd['currency']]);
         $lines = json_decode($inr['line_items'], true);
-        $this->assertSame([249900, 39800, 39900, 49900], array_column($lines, 'amount_minor'));
-        $this->assertSame(['base', 'add_on', 'add_on', 'add_on'], array_column($lines, 'type'));
+        $this->assertSame([249900, 39800, 39900, 49900, 34155, 34155], array_column($lines, 'amount_minor'));
+        $this->assertSame(['base', 'add_on', 'add_on', 'add_on', 'tax', 'tax'], array_column($lines, 'type'));
         $this->assertSame([3000, 600, 500, 600], array_column(json_decode($usd['line_items'], true), 'amount_minor'));
+    }
+
+    public function test_web_package_payment_reviews_gst_and_applies_a_super_admin_coupon(): void
+    {
+        $admin = $this->bundleUser('Platform administrator');
+        $admin->update(['platform_role' => 'super_admin']);
+        $this->actingAs($admin)->post(route('super-admin.plans-revenue.coupons.store'), [
+            'code' => 'launch10', 'name' => 'Launch offer', 'scope' => 'package', 'discount_value' => 10,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $coupon = DB::table('coupons')->where('code', 'LAUNCH10')->sole();
+        $this->actingAs($admin)->get(route('super-admin.plans-revenue.coupons'))->assertOk()->assertSee('LAUNCH10');
+        $planId = DB::table('plans')->where('code', 'launch')->value('id');
+        $input = ['plan_id' => $planId, 'currency' => 'INR'];
+        $review = route('admin.billing-credits.package-checkout', $input);
+
+        $this->web()->get(route('admin.billing-credits.plan-comparison'))->assertOk()->assertSee('₹999')->assertDontSee('CGST (9%)');
+        $this->web()->get($review)->assertOk()->assertSeeInOrder(['₹999', 'CGST (9%)', 'SGST (9%)', '₹1,178.82']);
+        $this->web()->post($review, ['coupon_code' => 'missing'])->assertOk()->assertSee('Coupon is invalid or expired.');
+        $response = $this->web()->post($review, ['coupon_code' => 'launch10'])->assertOk()
+            ->assertSeeInOrder(['Discount (LAUNCH10)', 'CGST (9%)', 'SGST (9%)', '₹1,060.94']);
+        $summary = $response->viewData('summary');
+
+        $this->web()->post(route('admin.billing-credits.subscription-change'), $input + [
+            'coupon_code' => 'LAUNCH10', 'quote' => $summary['quote'], 'idempotency_key' => 'discounted-launch',
+        ])->assertRedirect(route('admin.billing-credits.orders'));
+        $this->assertDatabaseHas('orders', ['coupon_id' => $coupon->id, 'subtotal_minor' => 99900,
+            'discount_minor' => 9990, 'tax_minor' => 16184, 'total_minor' => 106094, 'status' => 'pending_payment']);
+        $this->web()->from($review)->post(route('admin.billing-credits.subscription-change'), $input + [
+            'coupon_code' => 'LAUNCH10', 'quote' => $summary['quote'], 'idempotency_key' => 'second-launch',
+        ])->assertRedirect($review)->assertSessionHasErrors('coupon_code');
+    }
+
+    public function test_api_package_quote_preserves_igst_and_rejects_a_changed_selection(): void
+    {
+        DB::table('businesses')->where('id', $this->business)->update(['gst_number' => '29ABCDE1234F1Z5']);
+        $base = '/api/v1/businesses/'.DB::table('businesses')->where('id', $this->business)->value('public_id');
+        $this->actingAs($this->owner, 'sanctum');
+        $quote = $this->postJson($base.'/subscription/preview-change', ['plan_id' => 'launch'])
+            ->assertOk()->assertJsonPath('data.total_minor', 117882)->assertJsonPath('data.tax_lines.0.name', 'IGST (18%)')
+            ->assertJsonPath('data.tax_lines.0.place_of_supply', 'Karnataka')->json('data.quote');
+        $this->postJson($base.'/subscription/change', ['plan_id' => 'grow', 'quote' => $quote, 'idempotency_key' => 'changed-plan'])
+            ->assertUnprocessable();
+        $this->assertSame(0, DB::table('orders')->count());
+        $this->postJson($base.'/subscription/change', ['plan_id' => 'launch', 'quote' => $quote, 'idempotency_key' => 'original-plan'])
+            ->assertAccepted()->assertJsonPath('data.total_minor', 117882);
+        $this->assertSame('IGST (18%)', InvoiceService::taxLines(DB::table('orders')->sole())[0]['name']);
     }
 
     public function test_empire_is_never_sold_online_or_started_for_free(): void

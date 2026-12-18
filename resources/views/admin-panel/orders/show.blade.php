@@ -347,7 +347,7 @@
                         {{ $order->coupon_code }}
                     </span>
                     <span style="font-size:11px; color:var(--muted); margin-left:4px;">
-                        ({{ $order->coupon_discount_type === 'percent' ? $order->coupon_discount_value . '% off' : 'Fixed discount' }})
+                        ({{ in_array($order->coupon_discount_type, ['percentage', 'percent'], true) ? (($order->coupon_discount_basis_points ?? ($order->coupon_discount_value * 100)) / 100).'% off' : 'Fixed discount' }})
                     </span>
                 </td>
             </tr>

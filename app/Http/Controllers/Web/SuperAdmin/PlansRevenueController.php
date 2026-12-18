@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Web\SuperAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Services\Billing\CheckoutCoupons;
 use App\Services\WebParity\ListsPlatformRecords;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class PlansRevenueController extends Controller
@@ -85,33 +88,46 @@ class PlansRevenueController extends Controller
     // 213: Coupons
     public function coupons()
     {
-        $coupons = DB::table('coupons')->get();
-        return view('super-admin.plans-revenue.coupons', compact('coupons'));
+        $coupons = DB::table('coupons')->orderByDesc('id')->get();
+        $scopes = [CheckoutCoupons::PACKAGE => 'Monthly packages', CheckoutCoupons::CREDITS => 'Credit packs', CheckoutCoupons::BOTH => 'Both'];
+
+        return view('super-admin.plans-revenue.coupons', compact('coupons', 'scopes'));
     }
 
     public function storeCoupon(Request $request)
     {
+        $code = $request->input('code');
+        if (is_string($code)) {
+            $request->merge(['code' => Str::upper(trim($code))]);
+        }
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:50', Rule::unique('coupons', 'code')],
+            'code' => ['bail', 'required', 'string', 'max:50', function ($attribute, $value, $fail) {
+                if (DB::table('coupons')->whereRaw('UPPER(code) = ?', [$value])->exists()) {
+                    $fail('This coupon code is already in use.');
+                }
+            }],
             'name' => ['required', 'string', 'max:150'],
-            'discount_value' => ['required', 'numeric', 'min:0.01', 'max:100'],
+            'scope' => ['nullable', Rule::in([CheckoutCoupons::PACKAGE, CheckoutCoupons::CREDITS, CheckoutCoupons::BOTH])],
+            'discount_value' => ['required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:100'],
             'minimum_order' => ['nullable', 'numeric', 'min:0'],
             'max_discount' => ['nullable', 'numeric', 'min:0'],
             'usage_limit' => ['nullable', 'integer', 'min:1'],
             'per_business_limit' => ['nullable', 'integer', 'min:1'],
             'starts_at' => ['nullable', 'date'],
-            'expires_at' => ['nullable', 'date', 'after:starts_at'],
+            'expires_at' => ['nullable', 'date', Rule::when($request->filled('starts_at'), 'after:starts_at')],
         ]);
 
         DB::table('coupons')->insert([
-            'code' => strtoupper(trim($data['code'])), 'name' => $data['name'],
+            'code' => $data['code'], 'name' => $data['name'],
             'discount_type' => 'percentage', 'discount_value' => (int) floor((float) $data['discount_value']),
             'discount_basis_points' => (int) round(((float) $data['discount_value']) * 100),
             'minimum_order_minor' => (int) round(((float) ($data['minimum_order'] ?? 0)) * 100),
             'max_discount_minor' => filled($data['max_discount'] ?? null) ? (int) round(((float) $data['max_discount']) * 100) : null,
             'usage_limit' => $data['usage_limit'] ?? null, 'usage_count' => 0,
             'per_business_limit' => $data['per_business_limit'] ?? 1,
-            'starts_at' => $data['starts_at'] ?? null, 'expires_at' => $data['expires_at'] ?? null,
+            'starts_at' => filled($data['starts_at'] ?? null) ? Carbon::parse($data['starts_at'])->toDateTimeString() : null,
+            'expires_at' => filled($data['expires_at'] ?? null) ? Carbon::parse($data['expires_at'])->toDateTimeString() : null,
+            'config' => json_encode(['scope' => $data['scope'] ?? CheckoutCoupons::PACKAGE]),
             'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
         ]);
 

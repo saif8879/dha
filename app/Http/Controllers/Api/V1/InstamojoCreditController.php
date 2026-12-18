@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Services\Billing\CheckoutCoupons;
 use App\Services\Billing\CheckoutService;
 use App\Services\Billing\OrderSettlementService;
 use App\Services\Payments\InstamojoGateway;
@@ -15,7 +16,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class InstamojoCreditController extends Controller
 {
-    public function __construct(private readonly InstamojoGateway $gateway, private readonly CheckoutService $checkout, private readonly OrderSettlementService $settlement) {}
+    public function __construct(private readonly InstamojoGateway $gateway, private readonly CheckoutService $checkout, private readonly OrderSettlementService $settlement, private readonly CheckoutCoupons $coupons) {}
 
     public function preview(Request $request): Response
     {
@@ -78,16 +79,13 @@ final class InstamojoCreditController extends Controller
     private function price(int $businessId,string $packId,?string $code): array
     {
         $pack=DB::table('credit_packs')->where(fn($q)=>$q->where('public_id',$packId)->orWhere('code',$packId))->where('is_active',true)->first(); abort_unless($pack,422,'Credit pack is unavailable.');
-        if (!$code) return [$pack,null,0];
-        $coupon=DB::table('coupons')->whereRaw('UPPER(code) = ?',[Str::upper(trim($code))])->where('is_active',true)->where(fn($q)=>$q->whereNull('starts_at')->orWhere('starts_at','<=',now()))->where(fn($q)=>$q->whereNull('expires_at')->orWhere('expires_at','>=',now()))->first();
-        abort_unless($coupon&&$coupon->discount_type==='percentage',422,'Coupon is invalid or expired.'); abort_if($coupon->minimum_order_minor&&$pack->price_minor<(int)$coupon->minimum_order_minor,422,'This package does not meet the coupon minimum.'); abort_if($coupon->usage_limit&&(int)$coupon->usage_count>=(int)$coupon->usage_limit,422,'Coupon usage limit reached.');
-        $used=DB::table('coupon_uses')->where('coupon_id',$coupon->id)->where('business_id',$businessId)->count(); abort_if($coupon->per_business_limit&&$used>=(int)$coupon->per_business_limit,422,'Coupon already used for this business.');
-        $basisPoints = $coupon->discount_basis_points ?? ((int) $coupon->discount_value * 100);
-        $discount=(int)floor($pack->price_minor*min(10000,max(0,(int)$basisPoints))/10000); if($coupon->max_discount_minor)$discount=min($discount,(int)$coupon->max_discount_minor); return [$pack,$coupon,$discount];
+        [$coupon, $discount] = $this->coupons->price($businessId, CheckoutCoupons::CREDITS, $pack->currency, (int) $pack->price_minor, $code);
+
+        return [$pack, $coupon, $discount];
     }
 
     private function summary(object $pack,?object $coupon,int $discount): array
-    { return ['pack'=>collect((array)$pack)->except('id'),'coupon'=>$coupon?['code'=>$coupon->code,'name'=>$coupon->name,'discount_percent'=>(($coupon->discount_basis_points ?? ((int)$coupon->discount_value*100))/100)]:null,'subtotal_minor'=>(int)$pack->price_minor,'discount_minor'=>$discount,'tax_minor'=>0,'total_minor'=>max(0,(int)$pack->price_minor-$discount),'currency'=>$pack->currency]; }
+    { return ['pack'=>collect((array)$pack)->except('id'),'coupon'=>$coupon?['code'=>$coupon->code,'name'=>$coupon->name,'discount_percent'=>CheckoutCoupons::percent($coupon)]:null,'subtotal_minor'=>(int)$pack->price_minor,'discount_minor'=>$discount,'tax_minor'=>0,'total_minor'=>max(0,(int)$pack->price_minor-$discount),'currency'=>$pack->currency]; }
 
     private function fail(object $payment,array $payload): void
     { DB::table('payments')->where('id',$payment->id)->where('status','!=','paid')->update(['status'=>'failed','failed_at'=>now(),'failure_reason'=>'Payment was unsuccessful.','provider_payload'=>json_encode(array_merge(json_decode($payment->provider_payload,true)?:[],['webhook'=>$payload])),'updated_at'=>now()]);DB::table('orders')->where('id',$payment->order_id)->where('status','!=','paid')->update(['status'=>'failed','updated_at'=>now()]); }

@@ -145,14 +145,26 @@ class RazorpayCheckoutTest extends TestCase
     public function test_plan_is_activated_only_by_webhook(): void
     {
         $this->fakeGateway();
-        $plan = DB::table('plans')->where('price_minor', '>', 0)->where('is_active', true)->first();
+        $plan = DB::table('plans')->where('code', 'launch')->sole();
         DB::table('subscriptions')->where('business_id', $this->business->id)->delete();
-        $this->actingAs($this->owner, 'sanctum')->withHeader('Idempotency-Key', 'plan-change')
-            ->postJson($this->base.'/subscription/change', ['plan_id' => $plan->code])
-            ->assertStatus(202)->assertJsonPath('data.checkout_url', self::LINK);
+        DB::table('businesses')->where('id', $this->business->id)->update(['gst_number' => '27ABCDE1234F1Z5']);
+        $coupon = DB::table('coupons')->insertGetId(['code' => 'LAUNCH10', 'discount_type' => 'percentage', 'discount_value' => 10,
+            'config' => json_encode(['scope' => 'package']), 'is_active' => true, 'usage_count' => 0]);
+        $selection = ['plan_id' => $plan->code, 'coupon_code' => 'LAUNCH10'];
+        $quote = $this->actingAs($this->owner, 'sanctum')->postJson($this->base.'/subscription/preview-change', $selection)
+            ->assertOk()->assertJsonPath('data.total_minor', 106094)->json('data.quote');
+        $this->withHeader('Idempotency-Key', 'plan-change')
+            ->postJson($this->base.'/subscription/change', $selection + ['quote' => $quote])
+            ->assertAccepted()->assertJsonPath('data.checkout_url', self::LINK);
+        Http::assertSent(fn ($request) => $request['amount'] === 106094 && $request['currency'] === 'INR');
         $this->assertDatabaseMissing('subscriptions', ['business_id' => $this->business->id]);
-        $this->sendEvent($this->event())->assertOk();
+        $event = $this->event();
+        $this->sendEvent($event)->assertOk();
+        $this->sendEvent($event)->assertOk();
         $this->assertDatabaseHas('subscriptions', ['business_id' => $this->business->id, 'plan_id' => $plan->id, 'status' => 'active']);
+        $this->assertSame(1, DB::table('coupon_uses')->where('coupon_id', $coupon)->count());
+        $this->assertDatabaseHas('invoices', ['business_id' => $this->business->id, 'subtotal_minor' => 99900,
+            'tax_minor' => 16184, 'total_minor' => 106094]);
     }
 
     public function test_only_super_admins_see_gateway_configuration_without_secrets(): void
