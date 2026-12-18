@@ -219,8 +219,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const d = ov.providers[p];
             const list = d.accounts;
             const why = !d.configured ? d.setup_message : !can('manage') ? 'Your role cannot connect accounts. Ask the business owner.' : '';
+            // Instagram reuses the account already signed in there. Adding a second one asks Instagram to show its sign-in, so another account can be chosen.
+            const another = p === 'instagram' && list.some(a => a.status !== 'disconnected');
+            const note = why || (another ? 'Instagram asks you to sign in, so you can choose a different account.' : '');
             return `<section class="mkt-panel" aria-labelledby="soAcc-${p}"><div class="mkt-panel-head"><div class="d-flex gap-3 align-items-center">${pf(p, 'lg')}<div><h2 id="soAcc-${p}">${p === 'facebook' ? 'Facebook Pages' : LABEL[p] + ' accounts'}</h2><p>${esc(ACCOUNT_HELP[p])}</p></div></div>
-                <div class="text-md-end"><button class="btn btn-primary btn-sm" data-so-connect="${p}" ${why ? 'disabled' : ''} ${why ? `aria-describedby="soWhy-${p}"` : ''}><i class="bi bi-plus-lg"></i> Connect ${LABEL[p]}</button>${why ? `<p class="small text-muted mb-0 mt-1" id="soWhy-${p}">${esc(why)}</p>` : ''}</div></div>
+                <div class="text-md-end"><button class="btn btn-primary btn-sm" data-so-connect="${p}" ${another ? 'data-so-another' : ''} ${why ? 'disabled' : ''} ${note ? `aria-describedby="soWhy-${p}"` : ''}><i class="bi bi-plus-lg"></i> ${another ? `Add another ${LABEL[p]} account` : `Connect ${LABEL[p]}`}</button>${note ? `<p class="small text-muted mb-0 mt-1" id="soWhy-${p}">${esc(note)}</p>` : ''}</div></div>
                 <div class="mkt-panel-body">${list.length ? `<div class="row g-3">${list.map(a => accountCard(a)).join('')}</div>` : empty('person-plus', `No ${LABEL[p]} account connected`, d.configured ? 'Connect an account to publish and manage it here.' : d.setup_message)}</div></section>`;
         }).join('')}</div>`;
     };
@@ -246,7 +249,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     root.addEventListener('click', e => {
         const connect = e.target.closest('[data-so-connect]');
-        if (connect) busy(connect, async () => { const d = await api(`/connect/${connect.dataset.soConnect}`, {method: 'POST', body: {client: 'web'}}); dirty = false; window.location.href = d.url; });
+        if (connect) busy(connect, async () => { const d = await api(`/connect/${connect.dataset.soConnect}`, {method: 'POST', body: {client: 'web', another_account: connect.hasAttribute('data-so-another')}}); dirty = false; window.location.href = d.url; });
         const check = e.target.closest('[data-so-check]');
         if (check) busy(check, async () => { const d = await api(`/accounts/${check.dataset.soCheck}/check`, {method: 'POST'}); toast(d.result.active ? 'The account is connected and working.' : (d.result.message || 'The account needs to be reconnected.'), d.result.active ? 'success' : 'warning'); await loadOverview(); show('accounts', true); });
         const disc = e.target.closest('[data-so-disconnect]');

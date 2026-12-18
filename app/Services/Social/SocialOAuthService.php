@@ -48,14 +48,16 @@ class SocialOAuthService
         return array_values(array_unique($scopes));
     }
 
-    public function authorizationUrl(string $provider, int $businessId, int $userId, string $client): string
+    /** $anotherAccount: the person is adding a second account, so Instagram must ask them to sign in (it would otherwise reuse the account already signed in). */
+    public function authorizationUrl(string $provider, int $businessId, int $userId, string $client, bool $anotherAccount = false): string
     {
         $state = Str::random(64);
         Cache::put($this->stateKey($state), ['provider' => $provider, 'business_id' => $businessId, 'user_id' => $userId, 'client' => $client], now()->addMinutes(self::STATE_TTL_MINUTES));
         $query = ['client_id' => config($provider.'.app_id'), 'redirect_uri' => config($provider.'.redirect_uri'), 'response_type' => 'code',
             'scope' => implode(',', $this->requestedScopes($provider)), 'state' => $state];
-        if ($provider === 'instagram') {
-            // Lets the person pick another Instagram account instead of the one already signed in, so a business can add several.
+        if ($provider === 'instagram' && $anotherAccount) {
+            // Only when adding another account: Instagram then asks to sign in, so the person can pick a different account.
+            // Connecting the first account and reconnecting use the Instagram account already signed in, without the password again.
             $query['force_reauth'] = 'true';
         }
         if ($provider === 'facebook') {
