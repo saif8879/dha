@@ -2940,6 +2940,22 @@
         "methods": [
             "GET"
         ],
+        "uri": "api/v1/facebook/callback",
+        "name": "api.facebook.callback",
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialController@callback"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/facebook/pages/select",
+        "name": "api.facebook.select-page",
+        "action": "App\\Http\\Controllers\\Api\\V1\\SocialController@selectFacebookPage"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
         "uri": "api/v1/feedback/{token}",
         "name": "api.v1.135",
         "action": "App\\Http\\Controllers\\Api\\V1\\CustomerController@getFeedback"
