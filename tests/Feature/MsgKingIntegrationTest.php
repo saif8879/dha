@@ -299,9 +299,10 @@ class MsgKingIntegrationTest extends TestCase
         [, $business] = $this->tenant();
         config()->set('services.msgking.business_public_id', DB::table('businesses')->where('id', $business)->value('public_id'));
         config()->set('services.msgking.webhook_secret', 'environment-secret');
+        config()->set('services.msgking.allowed_waba_ids', ['101']);
         $timestamp = (string) now()->timestamp;
-        foreach (['waba-2', 'waba-1'] as $id) {
-            $body = json_encode(['event' => 'message.status', 'waba_id' => $id]);
+        foreach ([102, 101] as $id) {
+            $body = json_encode(['event_type' => 'message.status', 'waba' => ['id' => $id, 'phone_number_id' => '555']]);
             $headers = [
                 'CONTENT_TYPE' => 'application/json',
                 'HTTP_X_MESSAGEKING_EVENT_ID' => 'event-'.$id,
@@ -309,10 +310,14 @@ class MsgKingIntegrationTest extends TestCase
                 'HTTP_X_MESSAGEKING_SIGNATURE' => hash_hmac('sha256', $timestamp.'.'.$body, 'environment-secret'),
             ];
             $this->call('POST', '/api/v1/webhooks/msgking', [], [], [], $headers, $body)
-                ->assertStatus($id === 'waba-1' ? 200 : 401);
+                ->assertStatus($id === 101 ? 200 : 401);
         }
         $this->assertDatabaseCount('msgking_webhook_events', 1);
-        $this->assertDatabaseHas('msgking_webhook_events', ['business_id' => $business, 'waba_id' => 'waba-1']);
+        $this->assertDatabaseHas('msgking_webhook_events', [
+            'business_id' => $business,
+            'waba_id' => '101',
+            'event_type' => 'message.status',
+        ]);
     }
 
     public function test_bulk_jobs_space_sends_and_finish_after_a_failure_followed_by_success(): void
