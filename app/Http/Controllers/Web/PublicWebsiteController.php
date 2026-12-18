@@ -26,7 +26,25 @@ class PublicWebsiteController extends Controller
     {
         return Inertia::render('Website/Home', [
             'ready' => ['voice' => $ready->voice(), 'video' => $ready->video()],
+            'products' => $this->launcherProducts(),
         ] + $this->site($request));
+    }
+
+    /** @return array<string, array{name: string, description: string, logo: string, url: string|null}> */
+    private function launcherProducts(): array
+    {
+        $products = config('product_switcher.products', []);
+        foreach ($products as $key => $product) {
+            $url = $product['url'] ?? null;
+            $products[$key]['url'] = is_string($url)
+                && filter_var($url, FILTER_VALIDATE_URL)
+                && in_array(strtolower(parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true)
+                ? $url
+                : null;
+            $products[$key]['logo'] = asset($product['logo']);
+        }
+
+        return $products;
     }
 
     public function pricing(Request $request, PlanCatalogService $catalog): Response

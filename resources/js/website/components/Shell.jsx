@@ -7,7 +7,7 @@ import Nav from './Nav.jsx';
 import Footer from './Footer.jsx';
 
 /** The frame every website page shares: top bar, footer and the "Book free demo" form. `page` marks the current link in the top bar. */
-export default function Shell({ page, children }) {
+export default function Shell({ page, brandAction, children }) {
   useEffect(() => {
     // Keep old /#top links working without leaving the fragment in the address bar.
     const cleanTopLink = () => {
@@ -34,7 +34,7 @@ export default function Shell({ page, children }) {
     <DemoProvider>
       <SvgDefs />
       <a className="skip" href="#main">Skip to content</a>
-      <Nav page={page} />
+      <Nav page={page} brandAction={brandAction} />
       <main id="main" tabIndex={-1}>{children}</main>
       <Footer />
     </DemoProvider>

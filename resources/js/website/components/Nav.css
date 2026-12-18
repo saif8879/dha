@@ -36,6 +36,7 @@
 }
 
 /* The whole logo: large at the top of the page, smaller once the bar follows the reader. */
+.nav-identity { position: relative; display: flex; align-items: center; justify-self: start; gap: 4px; }
 .brand { display: block; flex: none; border-radius: 10px; }
 .brand img { display: block; width: auto; height: calc(var(--nav-top) - 16px); transition: height 0.35s var(--ease); }
 .nav.scrolled .brand img, .nav.open .brand img { height: calc(var(--nav) - 14px); }
