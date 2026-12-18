@@ -56,6 +56,9 @@ class MonthlyBundleCheckoutAndLimitsTest extends TestCase
 
     public function test_web_package_payment_reviews_gst_and_applies_a_super_admin_coupon(): void
     {
+        $this->withServerVariables([
+            'REMOTE_ADDR' => '173.245.48.1', 'HTTP_CF_CONNECTING_IP' => '49.36.1.1', 'HTTP_CF_IPCOUNTRY' => 'IN',
+        ]);
         $admin = $this->bundleUser('Platform administrator');
         $admin->update(['platform_role' => 'super_admin']);
         $this->actingAs($admin)->post(route('super-admin.plans-revenue.coupons.store'), [
@@ -228,10 +231,10 @@ class MonthlyBundleCheckoutAndLimitsTest extends TestCase
         $this->bundleSubscribe($this->business, 'grow');
 
         $this->web()->get(route('admin.billing-credits.current-plan'))->assertOk()->assertSee('Grow')->assertSee('ग्रो')->assertSee('1,000.00');
-        $this->web()->get(route('admin.billing-credits.plan-comparison', ['currency' => 'USD']))->assertOk()
+        $this->web()->get(route('admin.billing-credits.plan-comparison', ['currency' => 'INR']))->assertOk()
             ->assertSeeInOrder(['Launch', '$12', 'Grow', '$30', 'Scale', '$72', 'Empire', 'Custom quote', 'Request a quote']);
         $this->web()->get(route('admin.billing-credits.credit-wallet'))->assertOk()->assertSee('Standard AI reply')->assertSee('0.25');
-        $this->web()->get(route('admin.billing-credits.buy-credit-pack'))->assertOk()->assertSee('₹1 = 1 credit');
+        $this->web()->get(route('admin.billing-credits.buy-credit-pack'))->assertOk()->assertSee('$1 buys 80 credits')->assertDontSee('₹1 buys 1 credit');
     }
 
     private function web(): static

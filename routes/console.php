@@ -4,6 +4,7 @@ use App\Jobs\ExecuteScheduledAiGeneration;
 use App\Jobs\LaunchMsgKingBulkCampaign;
 use App\Jobs\SendLeadFollowupAutoReply;
 use App\Models\MsgKingBulkCampaign;
+use App\Services\Billing\ExchangeRate;
 use App\Services\Platform\SchedulerHeartbeat;
 use App\Services\Social\SocialVideoUpload;
 use Illuminate\Foundation\Inspiring;
@@ -73,6 +74,16 @@ Schedule::call(function (): void {
 
 Schedule::command('platform:retention --execute')->dailyAt('02:30')->when(fn (): bool => (bool) config('launch.retention_enabled'))->withoutOverlapping();
 Schedule::command('billing:expire-orders')->hourly()->withoutOverlapping();
+Artisan::command('billing:refresh-exchange-rate', function (ExchangeRate $rate): int {
+    if (! $rate->refresh()) {
+        $this->error('Could not refresh the ECB reference rate.');
+
+        return 1;
+    }
+
+    return 0;
+})->purpose('Refresh the INR to USD billing reference rate');
+Schedule::command('billing:refresh-exchange-rate')->hourlyAt(25)->withoutOverlapping();
 Schedule::call(fn () => app(SocialVideoUpload::class)->prune())->name('prune-social-video-uploads')->hourly()->withoutOverlapping();
 // Monthly Bundle: renew or end package cycles, and list accounts above their business or record limit for review.
 Schedule::command('billing:roll-cycles')->hourly()->withoutOverlapping();

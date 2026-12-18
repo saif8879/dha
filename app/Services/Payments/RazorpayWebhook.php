@@ -16,6 +16,11 @@ final class RazorpayWebhook
     {
         $event = $this->gateway->verifiedEvent($body, $signature);
         $type = $event['event'];
+        if (in_array($type, ['qr_code.credited', 'qr_code.closed'], true)) {
+            $this->handleQr($type, $event['payload'] ?? []);
+
+            return;
+        }
         if (! in_array($type, ['payment_link.paid', 'payment_link.cancelled', 'payment_link.expired'], true)) {
             return;
         }
@@ -30,14 +35,7 @@ final class RazorpayWebhook
         $status = substr($type, strlen('payment_link.'));
         abort_unless(($link['status'] ?? null) === $status, 422, 'Payment link status mismatch.');
         if ($status !== 'paid') {
-            DB::transaction(function () use ($payment, $status) {
-                $changed = DB::table('payments')->where('id', $payment->id)->where('status', 'initiated')
-                    ->update(['status' => 'cancelled', 'failed_at' => now(), 'failure_reason' => 'Razorpay link '.$status, 'updated_at' => now()]);
-                if ($changed) {
-                    DB::table('orders')->where('id', $payment->order_id)->where('status', 'pending')
-                        ->update(['status' => $status, 'updated_at' => now()]);
-                }
-            });
+            $this->closePending($payment, $status, 'Razorpay link '.$status);
 
             return;
         }
@@ -59,6 +57,50 @@ final class RazorpayWebhook
             'payment_id' => $charge['id'], 'link_id' => $link['id'], 'order_id' => $charge['order_id'],
             'amount_minor' => $amount, 'currency' => $payment->currency, 'event' => $type,
         ]);
+    }
+
+    private function handleQr(string $type, array $payload): void
+    {
+        $qr = $payload['qr_code']['entity'] ?? [];
+        abort_unless(is_string($qr['id'] ?? null) && preg_match('/^qr_[a-zA-Z0-9]+$/D', $qr['id']), 422, 'Missing QR reference.');
+        $payment = DB::table('payments')->where('provider', 'razorpay')->where('provider_order_id', $qr['id'])->first();
+        abort_unless($payment, 404, 'Payment QR not found.');
+        if ($type === 'qr_code.closed') {
+            // A single-use code also closes after a successful payment. Its capture event settles the order.
+            if (($qr['status'] ?? null) === 'closed' && ($qr['payments_count_received'] ?? null) === 0 && ($qr['close_reason'] ?? null) !== 'paid') {
+                $status = ($qr['close_by'] ?? PHP_INT_MAX) <= now()->timestamp ? 'expired' : 'cancelled';
+                $this->closePending($payment, $status, 'Razorpay QR '.$status);
+            }
+
+            return;
+        }
+
+        $charge = $payload['payment']['entity'] ?? [];
+        $amount = (int) $payment->amount_minor;
+        abort_unless($payment->currency === 'INR' && ($charge['currency'] ?? null) === 'INR'
+            && $amount > 0 && ($qr['payment_amount'] ?? null) === $amount && ($charge['amount'] ?? null) === $amount
+            && ($qr['type'] ?? null) === 'upi_qr' && ($charge['method'] ?? null) === 'upi'
+            && ($charge['status'] ?? null) === 'captured' && ($charge['captured'] ?? null) === true
+            && ($charge['amount_refunded'] ?? 0) === 0
+            && is_string($charge['id'] ?? null) && preg_match('/^pay_[a-zA-Z0-9]+$/D', $charge['id']),
+            422, 'Razorpay QR payment details do not match this order.');
+
+        $this->settlement->settleGatewayPayment((int) $payment->id, [
+            'payment_id' => $charge['id'], 'qr_id' => $qr['id'],
+            'amount_minor' => $amount, 'currency' => $payment->currency, 'event' => $type,
+        ]);
+    }
+
+    private function closePending(object $payment, string $status, string $reason): void
+    {
+        DB::transaction(function () use ($payment, $status, $reason) {
+            $changed = DB::table('payments')->where('id', $payment->id)->where('status', 'initiated')
+                ->update(['status' => 'cancelled', 'failed_at' => now(), 'failure_reason' => $reason, 'updated_at' => now()]);
+            if ($changed) {
+                DB::table('orders')->where('id', $payment->order_id)->where('status', 'pending')
+                    ->update(['status' => $status, 'updated_at' => now()]);
+            }
+        });
     }
 
     /**

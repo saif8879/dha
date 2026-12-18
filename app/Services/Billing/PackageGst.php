@@ -47,19 +47,17 @@ final class PackageGst
 
     private function placeOfSupply(int $businessId, string $currency, string $supplier): ?string
     {
+        $address = BillingAccount::billingAddress($businessId);
+        if ($address && $address->iso2 !== 'IN') {
+            return null;
+        }
+
         $gstin = strtoupper(trim((string) DB::table('businesses')->where('id', $businessId)->value('gst_number')));
         $state = substr($gstin, 0, 2);
         if (preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/D', $gstin) && isset(self::STATES[$state])) {
             return $state;
         }
 
-        $address = DB::table('business_addresses as address')->join('countries', 'countries.id', '=', 'address.country_id')
-            ->leftJoin('states', 'states.id', '=', 'address.state_id')->where('address.business_id', $businessId)
-            ->orderByRaw("CASE WHEN address.address_type = 'billing' THEN 0 ELSE 1 END")->orderByDesc('address.is_primary')->orderBy('address.id')
-            ->first(['countries.iso2', 'states.name as state', 'address.state_name']);
-        if ($address && $address->iso2 !== 'IN') {
-            return null;
-        }
         if ($address) {
             $name = Str::slug(str_replace('&', 'and', $address->state ?: ($address->state_name ?? '')));
             $state = match ($name) {

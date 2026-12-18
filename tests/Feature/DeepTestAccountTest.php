@@ -151,6 +151,9 @@ class DeepTestAccountTest extends TestCase
     // DN-44
     public function test_online_top_up_pays_through_razorpay_and_credits_the_wallet_once(): void
     {
+        $this->withServerVariables([
+            'REMOTE_ADDR' => '173.245.48.1', 'HTTP_CF_CONNECTING_IP' => '49.36.1.1', 'HTTP_CF_IPCOUNTRY' => 'IN',
+        ]);
         Http::preventStrayRequests();
         config(['app.url' => 'https://shop.example.test', 'services.payment_gateway' => 'auto',
             'services.razorpay' => ['key_id' => 'rzp_test_checkout', 'key_secret' => 'test-secret', 'webhook_secret' => 'hook-secret', 'base_url' => 'https://api.razorpay.com']]);

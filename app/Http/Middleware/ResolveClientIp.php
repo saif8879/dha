@@ -38,6 +38,7 @@ class ResolveClientIp
             $visitor = trim((string) $request->headers->get('CF-Connecting-IP', ''));
             if ($peer !== '' && $visitor !== '' && filter_var($visitor, FILTER_VALIDATE_IP) && IpUtils::checkIp($peer, self::CLOUDFLARE_RANGES)) {
                 $request->server->set('REMOTE_ADDR', $visitor);
+                $request->attributes->set('trusted_ip_country', $request->headers->get('CF-IPCountry'));
                 // Cloudflare also tells us whether the visitor used HTTPS (needed for secure cookies and HSTS
                 // when Cloudflare talks to the server over plain HTTP).
                 if (strtolower((string) $request->headers->get('X-Forwarded-Proto', '')) === 'https') {

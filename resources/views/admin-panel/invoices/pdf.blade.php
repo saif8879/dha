@@ -322,7 +322,7 @@
                         $userName = $bDetails['user_name'] ?? ($user->name ?? 'Account Owner');
                         $userEmail = $bDetails['user_email'] ?? ($business->email ?? ($user->email ?? 'N/A'));
                         $userPhone = $bDetails['user_phone'] ?? ($business->phone ?? ($user->mobile ?? 'N/A'));
-                        $gstNumber = $bDetails['gst_number'] ?? ($business->gst_number ?? null);
+                        $gstNumber = data_get($bDetails, 'gst_number', $business->gst_number ?? null);
                         $address = $bDetails['address'] ?? null;
                     @endphp
                     <div class="meta-line"><strong>{{ $bizName }}</strong> @if($legalName && $legalName !== $bizName)<span class="text-muted">({{ $legalName }})</span>@endif</div>
@@ -331,9 +331,9 @@
                     @if(!empty($address))
                         <div class="meta-line text-muted">{{ $address }}</div>
                     @endif
-                    <div class="meta-line">
-                        <strong>GSTIN:</strong> {{ $gstNumber ?: 'Unregistered / Consumer' }}
-                    </div>
+                    @if(($bDetails['country_code'] ?? 'IN') === 'IN')
+                        <div class="meta-line"><strong>GSTIN:</strong> {{ $gstNumber ?: 'Unregistered / Consumer' }}</div>
+                    @endif
                 </div>
             </td>
         </tr>
@@ -436,10 +436,12 @@
                             <td class="text-right">{{ $curr }} {{ number_format($line['amount_minor'] / 100, 2) }}</td>
                         </tr>
                     @empty
-                        <tr>
-                            <td class="text-muted">Tax (GST)</td>
-                            <td class="text-right">{{ $curr }} {{ number_format($tax, 2) }}</td>
-                        </tr>
+                        @if($tax > 0)
+                            <tr>
+                                <td class="text-muted">Tax (GST)</td>
+                                <td class="text-right">{{ $curr }} {{ number_format($tax, 2) }}</td>
+                            </tr>
+                        @endif
                     @endforelse
                     <tr class="grand-total">
                         <td>Grand Total (Paid)</td>

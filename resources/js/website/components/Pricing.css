@@ -91,10 +91,6 @@
 .pp-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; margin-bottom: 22px; }
 .pp-bar p { color: var(--mute); font-size: 15px; max-width: 640px; margin: 0; }
 .pp-bar p strong { color: var(--ink); }
-.pp-cur { display: inline-flex; padding: 4px; border-radius: 999px; background: var(--tint); border: 1px solid var(--line); }
-.pp-cur button { border: 0; background: transparent; font: 600 14.5px/1 Inter, sans-serif; color: var(--mute); min-height: 44px; padding: 0 18px; border-radius: 999px; cursor: pointer; transition: background-color 0.2s, color 0.2s; }
-.pp-cur button.on { background: #fff; color: var(--ink); box-shadow: 0 2px 8px -2px rgba(11, 27, 51, 0.25); }
-.pp-cur button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 @media (min-width: 1000px) {
   .plans.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); padding-top: 16px; }
   .plans.n4 .rec { margin-top: -16px; padding-top: 46px; }

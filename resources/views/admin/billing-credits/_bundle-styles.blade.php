@@ -24,7 +24,6 @@
     .bundle-pack li span:last-child{font-weight:700;text-align:right}
     .bundle-badge{position:absolute;top:14px;right:14px;font-size:11px;font-weight:700;border-radius:99px;padding:4px 10px;background:var(--dn-primary,#1e56f0);color:#fff}
     .bundle-badge.is-current{background:#16a34a}
-    .bundle-toggle .btn{min-width:90px}
     .bundle-note{font-size:12.5px;color:var(--dn-muted,#64748b)}
     .bundle-addons input{max-width:90px}
 </style>

@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Builds Monthly Bundle orders. Every order keeps its bill lines (base fee, add-ons, top-up) as separate amounts,
- * in one currency, using the published fee in that currency. INR totals are never converted to USD.
+ * in one currency, using the published fee in that currency.
  */
 final class BundleCheckout
 {
@@ -116,30 +116,29 @@ final class BundleCheckout
         throw ValidationException::withMessages(['quote' => 'Your payment quote changed or expired. Review the updated total before continuing.']);
     }
 
-    /** Extra users, WhatsApp numbers or branches for the current cycle, in the cycle's currency. */
-    public function addOnOrder(int $businessId, array $addOns, string $key): array
+    /** Extra users, WhatsApp numbers or branches for the current cycle. */
+    public function addOnOrder(int $businessId, array $addOns, string $key, string $currency): array
     {
         $account = BillingAccount::forBusiness($businessId);
         if (! $account->live() || $account->onTrial() || ! in_array($account->planCode, MonthlyBundle::checkoutCodes(), true)) {
             throw ValidationException::withMessages(['add_ons' => 'Add-ons can be bought on Launch, Grow or Scale. Choose a package first.']);
         }
-        $items = $this->addOnLines($addOns, $account->currency());
+        $items = $this->addOnLines($addOns, $currency);
         if (! $items) {
             throw ValidationException::withMessages(['add_ons' => 'Choose at least one extra user, WhatsApp number or branch.']);
         }
 
-        return $this->order($items, $account->currency(), 'ADD-'.Str::upper($key), 'add_on', [], ['add_ons' => array_column($items, 'quantity', 'resource')],
+        return $this->order($items, $currency, 'ADD-'.Str::upper($key), 'add_on', [], ['add_ons' => array_column($items, 'quantity', 'resource')],
             'Dhanode add-ons for '.$account->packageName());
     }
 
     /**
-     * A wallet top-up: ₹1 = 1 credit, $1 = 80 credits. During a cycle the top-up uses the cycle's currency.
+     * A wallet top-up: ₹1 = 1 credit, $1 = 80 credits.
      * The amount is never below the online payment minimum; anything above the need stays in the wallet.
      */
-    public function topUpOrder(int $businessId, int $amountMinor, ?string $currency, string $key): array
+    public function topUpOrder(int $amountMinor, string $currency, string $key): array
     {
-        $account = BillingAccount::forBusiness($businessId);
-        $currency = $account->live() && ! $account->onTrial() ? $account->currency() : $this->currency($currency ?? 'INR');
+        $currency = $this->currency($currency);
         $minimum = $this->minimumTopUp($currency);
         if ($amountMinor < $minimum) {
             throw ValidationException::withMessages(['amount' => 'The smallest online top-up is '.MonthlyBundle::money($minimum, $currency).'.']);

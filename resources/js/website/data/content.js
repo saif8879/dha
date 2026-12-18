@@ -108,7 +108,7 @@ export const TRUST = [
 /* Package names, prices, limits and add-ons are not here: they come from config/monthly-bundle.json (PlanCatalogService::forWebsite). */
 
 /* ===== Pricing page (/pricing) ===== */
-export const PRICING_TICKS = ['AI credits included every month', 'Free 14-day trial', 'Pay in ₹ or $'];
+export const PRICING_TICKS = ['AI credits included every month', 'Free 14-day trial'];
 
 export const PRICING_INCLUDES = [
   { icon: 'inbox', h: 'Every lead in one place', p: 'Leads from WhatsApp, Instagram, Meta lead ads, Google Ads, website forms, IndiaMART and Justdial land in one CRM.' },
@@ -124,11 +124,11 @@ const rateOf = (b, code) => Number(b.rates.find((r) => r.code === code)?.credits
 export const PRICING_FAQS = [
   {
     q: 'What are credits?',
-    a: (b) => `Credits pay for the work the AI does. ₹1 buys ${b.currency_rule.credits_per.INR} credit and $1 buys ${b.currency_rule.credits_per.USD} credits. A standard AI reply uses ${rateOf(b, 'ai_reply')} credit and a standard AI image uses ${rateOf(b, 'ai_image')} credits. Videos, prompt writing, captions, LinkedIn posts and brand ambassadors are listed in the AI wallet above. Replies your team types are free. Credits can be used only in Dhanode and have no cash value.`,
+    a: (b) => `Credits pay for the work the AI does. A standard AI reply uses ${rateOf(b, 'ai_reply')} credit and a standard AI image uses ${rateOf(b, 'ai_image')} credits. Videos, prompt writing, captions, LinkedIn posts and brand ambassadors are listed in the AI wallet above. Replies your team types are free. Credits can be used only in Dhanode and have no cash value.`,
   },
   {
     q: 'How are dollar prices set?',
-    a: (b) => `Dollar prices are fixed. Each package and add-on costs its rupee price at ₹${b.currency_rule.inr_per_usd} = $1, plus ${b.currency_rule.markup_percent}%, rounded up to a whole dollar. Credits have their own rate: $1 buys ${b.currency_rule.credits_per.USD} credits. An AI action uses the same number of credits whichever currency you pay in.`,
+    a: (b) => `Dollar package and add-on prices use a reference exchange rate, plus ${b.currency_rule.markup_percent}%, rounded up to a whole dollar. An AI action uses the same number of credits whichever currency you pay in.`,
   },
   { q: 'What happens to unused credits?', a: 'Your package\'s credits are used first and reset every month, so unused included credits end with the month. Credits you buy as a top-up are used after them and never expire.' },
   { q: 'What if I run out of credits?', a: 'AI replies pause and new chats go to your team until you top up. You can top up any amount, and we tell you at 80% and 100% of your monthly credits.' },
@@ -151,8 +151,8 @@ export const FAQS = [
   { q: 'What exactly does Dhanode do?', a: 'It captures leads from your ads and channels, replies instantly with trained AI, puts every lead in a CRM, assigns it to your team and keeps following up until the deal is won or lost.' },
   { q: 'How is your AI different from a normal chatbot?', a: 'We train your AI on your business: products, prices, FAQs, policies and handover rules. It starts talking to customers only when training reaches 100%, and our team helps you through it.' },
   { q: 'Which languages can the AI reply in?', a: 'English, Hindi and Hinglish today. Arabic and Urdu are coming next for UAE businesses.' },
-  { q: 'What are credits?', a: 'Every package includes AI credits each month. A standard AI reply uses 0.25 credit and an AI image uses 8 credits. The pricing page lists the price of every AI action, including videos. You can top up anytime: ₹1 buys 1 credit.' },
-  { q: 'Can my whole team use it?', a: 'Yes. Launch includes 3 users, Grow 10 and Scale 25, with the owner counted as one. Extra user logins are ₹199 a month.' },
+  { q: 'What are credits?', a: 'Every package includes AI credits each month. A standard AI reply uses 0.25 credit and an AI image uses 8 credits. The pricing page lists the price of every AI action, including videos. You can top up anytime.' },
+  { q: 'Can my whole team use it?', a: 'Yes. Launch includes 3 users, Grow 10 and Scale 25, with the owner counted as one. The pricing page lists the monthly price for extra users.' },
   { q: 'Do you run Meta ads for us?', a: 'Yes. Our in-house Dhanode Meta Experts can run your ads, and every lead flows straight into your CRM.' },
   { q: 'Is my data safe?', a: 'Other businesses on Dhanode cannot see your leads or chats. Your team logs in with a one-time code, you decide what each person can open, and important changes are kept in an activity log. You can also ask for a copy of your data, or ask us to delete your account.' },
 ];

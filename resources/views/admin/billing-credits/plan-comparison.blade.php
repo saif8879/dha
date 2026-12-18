@@ -2,20 +2,12 @@
 @section('content')
 @php($B = \App\Services\Billing\MonthlyBundle::class)
 @include('admin.billing-credits._bundle-styles')
-<x-page-header title="Choose a package" subtitle="Monthly Bundle: one subscription for your whole account. AI replies and images share the monthly credits." :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Billing'=>'#','Packages'=>'#']">
-    <x-slot:actions>
-        <div class="btn-group bundle-toggle" role="group" aria-label="Currency">
-            @foreach(['INR' => '₹ INR', 'USD' => '$ USD'] as $c => $label)
-                <a class="btn btn-sm {{ $currency === $c ? 'btn-navy' : 'btn-outline-navy' }}" href="{{ route('admin.billing-credits.plan-comparison', ['currency' => $c, 'plan' => $chosen ?? null]) }}" @if($currency === $c) aria-current="true" @endif>{{ $label }}</a>
-            @endforeach
-        </div>
-    </x-slot:actions>
-</x-page-header>
+<x-page-header title="Choose a package" subtitle="Monthly Bundle: one subscription for your whole account. AI replies and images share the monthly credits." :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Billing'=>'#','Packages'=>'#']"/>
 {{-- The package picked on the website's pricing page stands out, and its button gets the focus. --}}
 <style>.bundle-card.is-chosen{border:2px solid #f59e0b;box-shadow:0 0 0 4px rgb(245 158 11 / 18%)}.bundle-badge.is-chosen{background:#b45309}</style>
 
 @error('plan_id')<div class="alert alert-danger" role="alert">{{ $message }}</div>@enderror
-@error('billing_address')<div class="alert alert-danger" role="alert">{{ $message }} <a href="{{ route('admin.business-setup.business-profile') }}">Edit billing address</a></div>@enderror
+@error('billing_address')<div class="alert alert-danger" role="alert">{{ $message }} <a href="{{ route('admin.business-setup.business-address') }}">Edit billing address</a></div>@enderror
 @if($account->live() && ! $account->onTrial() && $account->currency() !== $currency)
     <div class="alert alert-info">Your current cycle is billed in {{ $account->currency() }}. A package paid in {{ $currency }} starts a new cycle in {{ $currency }}.</div>
 @endif
@@ -63,7 +55,7 @@
             </ul>
             @if($plan)
             <form method="get" action="{{ route('admin.billing-credits.package-checkout') }}" class="mt-auto bundle-addons">
-                <input type="hidden" name="plan_id" value="{{ $plan->id }}"><input type="hidden" name="currency" value="{{ $currency }}">
+                <input type="hidden" name="plan_id" value="{{ $plan->id }}">
                 <details class="mb-2"><summary class="small fw-semibold">Add extra users, numbers or branches</summary>
                     @foreach($addOns as $resource => $addOn)
                         @php($held = $isCurrent ? ($renewalAddOns[$resource] ?? 0) : 0)
@@ -87,10 +79,10 @@
 <div class="row g-4 mt-1">
     <div class="col-lg-6"><div class="bundle-card h-100"><div class="card-header">Add-ons (per month)</div><table class="table mb-0"><tbody>
         @foreach($addOns as $resource => $addOn)<tr><td>{{ $addOn['name'] }}</td><td class="text-end fw-bold">{{ $B::money($B::addOnPrice($resource, $currency), $currency) }}</td></tr>@endforeach
-    </tbody></table><p class="bundle-note px-3 py-2 mb-0">Charged only for resources above the package. Example: Grow with 12 users, 4 numbers and 4 branches adds {{ $currency === 'USD' ? '$17' : '₹1,296' }} a month.</p></div></div>
-    <div class="col-lg-6"><div class="bundle-card h-100"><div class="card-header">Wallet · ₹1 = 1 credit · $1 = 80 credits</div><table class="table mb-0"><tbody>
+    </tbody></table><p class="bundle-note px-3 py-2 mb-0">Charged only for resources above the package. Example: Grow with 12 users, 4 numbers and 4 branches adds {{ $B::money($B::growExampleAddOns($currency), $currency) }} a month.</p></div></div>
+    <div class="col-lg-6"><div class="bundle-card h-100"><div class="card-header">Wallet · {{ $B::money(100, $currency) }} buys {{ $B::unitsPerMinor($currency) }} {{ $currency === 'INR' ? 'credit' : 'credits' }}</div><table class="table mb-0"><tbody>
         @foreach($B::usageRates() as $code => $rate)<tr><td>{{ $rate['name'] }}</td><td class="text-end fw-bold">{{ $B::credits($B::rateUnits($code)) }} credits</td></tr>@endforeach
     </tbody></table><p class="bundle-note px-3 py-2 mb-0">Included credits are used first and end with the cycle. Bought credits carry forward.</p></div></div>
 </div>
-<p class="bundle-note mt-3">Prices are before taxes and Meta delivery. USD prices use ₹92 per $1 plus 10%, rounded up to whole dollars. Monthly Bundle v{{ $B::version() }}.</p>
+<p class="bundle-note mt-3">Prices are before taxes and Meta delivery. @if($currency === 'USD')Dollar package and add-on prices use a reference exchange rate, plus {{ $B::data()['usd_rule']['markup_percent'] }}%, rounded up to a whole dollar. @endif Monthly Bundle v{{ $B::version() }}.</p>
 @endsection

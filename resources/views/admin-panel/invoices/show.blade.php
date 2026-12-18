@@ -467,7 +467,7 @@
                     $userName = $bDetails['user_name'] ?? ($user->name ?? 'Account Owner');
                     $userEmail = $bDetails['user_email'] ?? ($business->email ?? ($user->email ?? 'N/A'));
                     $userPhone = $bDetails['user_phone'] ?? ($business->phone ?? ($user->mobile ?? 'N/A'));
-                    $gstNumber = $bDetails['gst_number'] ?? ($business->gst_number ?? null);
+                    $gstNumber = data_get($bDetails, 'gst_number', $business->gst_number ?? null);
                     $address = $bDetails['address'] ?? null;
                 @endphp
                 <div style="font-size:12.5px; font-weight:700; color:#0f172a; margin-bottom:3px;">
@@ -482,9 +482,9 @@
                         {{ $address }}
                     </div>
                 @endif
-                <div style="font-size:11.5px; color:#334155;">
-                    <strong>GSTIN:</strong> {{ $gstNumber ?: 'Unregistered / Consumer' }}
-                </div>
+                @if(($bDetails['country_code'] ?? 'IN') === 'IN')
+                    <div style="font-size:11.5px; color:#334155;"><strong>GSTIN:</strong> {{ $gstNumber ?: 'Unregistered / Consumer' }}</div>
+                @endif
             </div>
         </div>
 
@@ -561,25 +561,19 @@
                     <span>Subtotal (Taxable Value)</span>
                     <strong>{{ $curr }} {{ number_format($subtotal, 2) }}</strong>
                 </div>
-                @php
-                    $cgst = $tax > 0 ? $tax / 2 : 0;
-                    $sgst = $tax > 0 ? $tax / 2 : 0;
-                @endphp
-                @if($tax > 0)
+                @forelse(\App\Services\Billing\InvoiceService::taxLines($order) as $line)
                     <div class="totals-row">
-                        <span>CGST (9%)</span>
-                        <span>{{ $curr }} {{ number_format($cgst, 2) }}</span>
+                        <span>{{ $line['name'] }}</span>
+                        <span>{{ $curr }} {{ number_format($line['amount_minor'] / 100, 2) }}</span>
                     </div>
-                    <div class="totals-row">
-                        <span>SGST (9%)</span>
-                        <span>{{ $curr }} {{ number_format($sgst, 2) }}</span>
-                    </div>
-                @else
-                    <div class="totals-row">
-                        <span>Tax (GST)</span>
-                        <span>{{ $curr }} 0.00</span>
-                    </div>
-                @endif
+                @empty
+                    @if($tax > 0)
+                        <div class="totals-row">
+                            <span>Tax (GST)</span>
+                            <span>{{ $curr }} {{ number_format($tax, 2) }}</span>
+                        </div>
+                    @endif
+                @endforelse
                 <div class="totals-row grand">
                     <span>Grand Total (Paid)</span>
                     <span>{{ $curr }} {{ number_format($total, 2) }}</span>

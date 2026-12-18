@@ -47,7 +47,7 @@ class DeepTestWebsiteTest extends TestCase
 
         $this->actingAs($owner)->withSession(['active_business_id' => $business])->get(route('admin.billing-credits.plan-comparison', ['plan' => 'grow']))->assertOk()
             ->assertSee('You picked Grow on our website.')->assertSee('Your pick')
-            ->assertSee('href="'.e(route('admin.billing-credits.plan-comparison', ['currency' => 'USD', 'plan' => 'grow'])).'"', false);
+            ->assertSee('$30')->assertDontSee('₹2,499');
         $this->actingAs($owner)->withSession(['active_business_id' => $business])->get(route('admin.billing-credits.plan-comparison', ['plan' => 'trial']))->assertOk()
             ->assertSee('You picked the free trial on our website.');
     }
@@ -65,9 +65,11 @@ class DeepTestWebsiteTest extends TestCase
         $this->assertStringContainsString("href={startLink('trial')}", $pricing);
     }
 
-    /** DN-03 and DN-04: one explanation of rupees and dollars, and a price for every paid AI action. */
-    public function test_the_pricing_page_explains_both_currencies_and_prices_every_paid_action(): void
+    /** DN-03 and DN-04: currency-specific prices for every paid AI action. */
+    public function test_the_pricing_page_prices_every_paid_ai_action(): void
     {
+        config(['services.apimart.key' => null, 'services.apimart.keys' => [],
+            'services.gemini.api_key' => null, 'services.seedance.api_key' => null, 'services.minimax.api_key' => null]);
         $this->seed(DatabaseSeeder::class);
         foreach ([[300, 'available'], [500, 'available'], [900, 'sold']] as $i => [$credits, $status]) {
             DB::table('brand_ambassadors')->insert(['public_id' => (string) Str::ulid(), 'name' => "Ambassador $i", 'appearance_prompt' => 'Friendly', 'image_url' => 'https://example.test/a.png',
@@ -82,7 +84,7 @@ class DeepTestWebsiteTest extends TestCase
         $response->assertInertia(fn ($page) => $page->component('Website/Pricing')
             ->where('bundle.currency_rule.credits_per.INR', '1')->where('bundle.currency_rule.credits_per.USD', '80')
             ->where('bundle.currency_rule.credit_price.INR', '₹1')->where('bundle.currency_rule.credit_price.USD', '$0.0125')
-            ->where('bundle.currency_rule.inr_per_usd', 92)->where('bundle.currency_rule.markup_percent', 10));
+            ->where('bundle.currency', 'USD')->where('bundle.currency_rule.markup_percent', 10));
 
         $rates = collect($response->viewData('page')['props']['bundle']['more_rates'])->keyBy('code');
         $this->assertSame(['ai_video', 'ai_prompt', 'social_caption', 'linkedin_post', 'brand_ambassador'], $rates->keys()->all());
@@ -93,7 +95,7 @@ class DeepTestWebsiteTest extends TestCase
         $this->assertSame('per month', $rates['brand_ambassador']['unit']);
 
         $pricing = file_get_contents(resource_path('js/website/components/Pricing.jsx'));
-        $this->assertStringNotContainsString('₹92', $pricing, 'The dollar rule comes from config/monthly-bundle.json.');
+        $this->assertStringNotContainsString('₹92', $pricing, 'The backend supplies the converted prices.');
         $this->assertStringContainsString('bundle.more_rates.map', $pricing);
     }
 

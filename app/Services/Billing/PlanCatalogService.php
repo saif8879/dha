@@ -89,23 +89,25 @@ final class PlanCatalogService
     }
 
     /** @return array<string, mixed> Everything the public pricing page shows, in both currencies. */
-    public function forWebsite(): array
+    public function forWebsite(string $currency): array
     {
-        $both = fn (?array $minor) => $minor === null ? null : ['INR' => MonthlyBundle::money($minor['INR'], 'INR'), 'USD' => MonthlyBundle::money($minor['USD'], 'USD')];
+        $both = fn (callable $price) => array_combine(MonthlyBundle::CURRENCIES, array_map(fn ($cur) => MonthlyBundle::money($price($cur), $cur), MonthlyBundle::CURRENCIES));
         $replies = intdiv(MonthlyBundle::trialUnits(), MonthlyBundle::rateUnits('ai_reply'));
 
         return [
             'version' => MonthlyBundle::version(),
+            'currency' => $currency,
             'packages' => array_map(fn (array $p) => [
                 'code' => $p['code'], 'name' => $p['name'], 'name_hi' => $p['name_hi'], 'tagline' => $p['tagline'],
                 'featured' => (bool) ($p['featured'] ?? false), 'custom_quote' => (bool) ($p['custom_quote'] ?? false), 'self_checkout' => (bool) $p['self_checkout'],
-                'price' => $both($p['price_minor']),
+                'price' => $p['price_minor'] === null ? null : $both(fn ($cur) => MonthlyBundle::price($p['code'], $cur)),
                 'credits' => $p['included_credits'] === null ? null : MonthlyBundle::count(intdiv(MonthlyBundle::includedUnits($p['code']), 100)),
                 'limits' => $p['limits'] === null ? null : array_map(fn ($v) => MonthlyBundle::count((int) $v), $p['limits']),
                 'team_access' => MonthlyBundle::label('team_access', $p['team_access']), 'support' => MonthlyBundle::label('support', $p['support']),
                 'image' => '/assets/pricing/'.$p['code'].'.webp',
             ], MonthlyBundle::packages()),
-            'add_ons' => array_values(array_map(fn (string $code, array $a) => ['code' => $code, 'name' => $a['name'], 'price' => $both($a['price_minor'])], array_keys(MonthlyBundle::addOns()), MonthlyBundle::addOns())),
+            'add_ons' => array_values(array_map(fn (string $code, array $a) => ['code' => $code, 'name' => $a['name'], 'price' => $both(fn ($cur) => MonthlyBundle::addOnPrice($code, $cur))], array_keys(MonthlyBundle::addOns()), MonthlyBundle::addOns())),
+            'add_on_example' => MonthlyBundle::money(MonthlyBundle::growExampleAddOns($currency), $currency),
             'rates' => array_values(array_map(fn (string $code, array $r) => [
                 'code' => $code, 'name' => $r['name'], 'credits' => MonthlyBundle::credits(MonthlyBundle::rateUnits($code)),
                 'price' => ['INR' => $this->exact(MonthlyBundle::rateUnits($code), 'INR'), 'USD' => $this->exact(MonthlyBundle::rateUnits($code), 'USD')],
@@ -118,7 +120,6 @@ final class PlanCatalogService
             'currency_rule' => [
                 'credits_per' => ['INR' => MonthlyBundle::count(MonthlyBundle::unitsPerMinor('INR')), 'USD' => MonthlyBundle::count(MonthlyBundle::unitsPerMinor('USD'))],
                 'credit_price' => ['INR' => CreditPriceList::price(MonthlyBundle::UNITS_PER_CREDIT, 'INR'), 'USD' => CreditPriceList::price(MonthlyBundle::UNITS_PER_CREDIT, 'USD')],
-                'inr_per_usd' => (int) MonthlyBundle::data()['usd_rule']['inr_per_usd'],
                 'markup_percent' => (int) MonthlyBundle::data()['usd_rule']['markup_percent'],
             ],
         ];

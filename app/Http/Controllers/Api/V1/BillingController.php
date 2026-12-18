@@ -9,6 +9,7 @@ use App\Services\Billing\PlanCatalogService;
 use App\Services\Billing\OrderSettlementService;
 use App\Services\Billing\BundleCheckout;
 use App\Services\Billing\BillingAccount;
+use App\Services\Billing\MonthlyBundle;
 use App\Services\Billing\PlanChanges;
 use App\Services\Payments\RazorpayWebhook;
 use App\Support\ApiResponse;
@@ -27,7 +28,10 @@ class BillingController extends Controller
         $currentPlanId = $business ? DB::table('subscriptions')->where('business_id', $business->id)->whereIn('status', ['active', 'trialing'])->latest('id')->value('plan_id') : null;
         $plans = DB::table('plans')->where('is_active', true)->orderBy('sort_order')->get()->map(function ($plan) use ($currentPlanId) {
             $features = DB::table('plan_features')->join('features', 'features.id', '=', 'plan_features.feature_id')->where('plan_features.plan_id', $plan->id)->get(['features.code', 'features.name', 'features.unit', 'plan_features.is_enabled', 'plan_features.limit_value', 'plan_features.config']);
-            return ['public_id' => $plan->public_id, 'code' => $plan->code, 'name' => $plan->name, 'description' => $plan->description, 'billing_interval' => $plan->billing_interval, 'price_minor' => $plan->price_minor, 'price_usd_minor' => $plan->price_usd_minor, 'currency' => $plan->currency, 'trial_days' => $plan->trial_days, 'is_featured' => (bool) $plan->is_featured, 'is_current' => $plan->id === $currentPlanId, 'features' => $features];
+            $priceUsd = in_array($plan->code, MonthlyBundle::checkoutCodes(), true)
+                ? MonthlyBundle::price($plan->code, 'USD') : $plan->price_usd_minor;
+
+            return ['public_id' => $plan->public_id, 'code' => $plan->code, 'name' => $plan->name, 'description' => $plan->description, 'billing_interval' => $plan->billing_interval, 'price_minor' => $plan->price_minor, 'price_usd_minor' => $priceUsd, 'currency' => $plan->currency, 'trial_days' => $plan->trial_days, 'is_featured' => (bool) $plan->is_featured, 'is_current' => $plan->id === $currentPlanId, 'features' => $features];
         });
         return ApiResponse::success($plans, 'Plans loaded');
     }

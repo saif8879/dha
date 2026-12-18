@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Google\DemoCalendar;
 use App\Services\Billing\PlanCatalogService;
+use App\Services\Billing\VisitorCurrency;
 use App\Services\Platform\FeatureReadiness;
 use App\Services\Website\ContactMessageService;
 use App\Services\Website\DemoRequestService;
@@ -47,9 +48,10 @@ class PublicWebsiteController extends Controller
         return $products;
     }
 
-    public function pricing(Request $request, PlanCatalogService $catalog): Response
+    public function pricing(Request $request, PlanCatalogService $catalog, VisitorCurrency $visitor): \Symfony\Component\HttpFoundation\Response
     {
-        return Inertia::render('Website/Pricing', ['bundle' => $catalog->forWebsite()] + $this->site($request));
+        return Inertia::render('Website/Pricing', ['bundle' => $catalog->forWebsite($visitor->for($request))] + $this->site($request))
+            ->toResponse($request)->header('Cache-Control', 'private, no-store');
     }
 
     public function contact(Request $request): Response

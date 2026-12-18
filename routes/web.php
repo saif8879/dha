@@ -662,6 +662,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('billing-credits/subscription-details', [BillingCreditsController::class, 'subscriptionDetails'])->name('billing-credits.subscription-details');
         Route::get('billing-credits/upgrade-downgrade', [BillingCreditsController::class, 'upgradeDowngrade'])->name('billing-credits.upgrade-downgrade');
         Route::post('billing-credits/subscription-change', [BillingCreditsController::class, 'requestPlanChange'])->name('billing-credits.subscription-change');
+        Route::get('billing-credits/orders/{order}/upi-qr', [BillingCreditsController::class, 'upiQr'])->name('billing-credits.upi-qr');
         Route::get('billing-credits/credit-wallet', [BillingCreditsController::class, 'creditWallet'])->name('billing-credits.credit-wallet');
         Route::get('billing-credits/credit-transactions', [BillingCreditsController::class, 'creditTransactions'])->name('billing-credits.credit-transactions');
         Route::get('billing-credits/buy-credit-pack', [BillingCreditsController::class, 'buyCreditPack'])->name('billing-credits.buy-credit-pack');

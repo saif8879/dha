@@ -7,7 +7,7 @@
 <x-page-header title="My Plan" subtitle="One package for your whole account: every business, branch and team member" :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','My Plan'=>'#']">
     <x-slot:actions>
         <a class="btn btn-outline-navy btn-sm" href="{{ route('admin.billing-credits.credit-wallet') }}">Wallet</a>
-        <a class="btn btn-navy btn-sm" href="{{ route('admin.billing-credits.plan-comparison', ['currency' => $account->currency()]) }}">{{ $code ? 'Change or renew package' : 'Choose a package' }}</a>
+        <a class="btn btn-navy btn-sm" href="{{ route('admin.billing-credits.plan-comparison') }}">{{ $code ? 'Change or renew package' : 'Choose a package' }}</a>
     </x-slot:actions>
 </x-page-header>
 
@@ -39,7 +39,8 @@
             <p class="bundle-name">{{ $account->packageName() }}@if($code && $code !== 'trial')<span class="bundle-hi" lang="hi">{{ $B::package($code)['name_hi'] }}</span>@endif</p>
             @if($code && $code !== 'trial')<p class="bundle-tagline">“{{ $B::package($code)['tagline'] }}”</p>@endif
             @if($live)
-                <p class="bundle-note mb-0 mt-2">Cycle {{ \App\Support\IndiaTime::show($subscription->current_period_start, '—', 'd M Y') }} – {{ \App\Support\IndiaTime::show($subscription->current_period_end, '—', 'd M Y') }} · Billed in {{ $account->currency() }}@if($code && $code !== 'trial' && $code !== 'empire') · {{ $B::money($B::price($code, $account->currency()), $account->currency()) }} a month before taxes @endif</p>
+                <p class="bundle-note mb-0 mt-2">Cycle {{ \App\Support\IndiaTime::show($subscription->current_period_start, '—', 'd M Y') }} – {{ \App\Support\IndiaTime::show($subscription->current_period_end, '—', 'd M Y') }} · Billed in {{ $account->currency() }}</p>
+                @if($code && in_array($code, $B::checkoutCodes(), true))<p class="bundle-note mb-0">Current package price {{ $B::money($B::price($code, $purchaseCurrency), $purchaseCurrency) }} a month before taxes</p>@endif
             @endif
             @if($live && $changes->paidCycle($account) && ! $cancelled && ! $nextPlan)<p class="bundle-note mb-0">Paid month by month: nothing is charged automatically. Renew before {{ \App\Support\IndiaTime::show($subscription->current_period_end, '—', 'd M Y') }} to keep the package.</p>@endif
             @if($nextPlan)<p class="bundle-note mb-0 text-success"><i class="bi bi-check2-circle"></i> Next cycle already paid: {{ $nextPlan }} in {{ $nextCurrency }}, starting {{ \App\Support\IndiaTime::show($subscription->current_period_end, '—', 'd M Y') }}.</p>@endif
@@ -76,11 +77,14 @@
 </div>
 
 @if($canBuyAddOns && $isOwner)
-    @php($cur = $account->currency())
+    @php($cur = $purchaseCurrency)
     <div class="bundle-card mb-4 bundle-addons">
         <div class="card-header">Add more for this cycle</div>
         <form method="post" action="{{ route('admin.billing-credits.add-ons') }}" class="p-3" data-addon-form>
             @csrf <input type="hidden" name="idempotency_key" value="{{ (string) Illuminate\Support\Str::ulid() }}">
+            <input type="hidden" name="currency" value="{{ $cur }}">
+            <input type="hidden" name="total_minor">
+            @error('add_ons')<p class="alert alert-danger" role="alert">{{ $message }}</p>@enderror
             <div class="row g-3">
                 @foreach($B::addOns() as $resource => $addOn)
                     @php($unit = $B::addOnPrice($resource, $cur))
@@ -98,10 +102,12 @@
     <script>
         document.querySelectorAll('[data-addon-form]').forEach(function (form) {
             var out = form.querySelector('[data-addon-total]'), symbol = @json($B::symbol($cur)), indian = @json($cur === 'INR');
+            var totalInput = form.elements.namedItem('total_minor');
             function money(minor) { var whole = Math.floor(minor / 100), cents = minor % 100;
                 return symbol + whole.toLocaleString(indian ? 'en-IN' : 'en-US') + (cents ? '.' + String(cents).padStart(2, '0') : ''); }
             form.addEventListener('input', function () { var total = 0;
                 form.querySelectorAll('[data-unit]').forEach(function (i) { total += Math.max(0, parseInt(i.value || '0', 10)) * parseInt(i.dataset.unit, 10); });
+                totalInput.value = total;
                 out.textContent = money(total); });
         });
     </script>

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\Billing\CheckoutService;
+use App\Services\Billing\ExchangeRate;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\WebParityStagingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -134,12 +135,122 @@ class RazorpayCheckoutTest extends TestCase
     public function test_web_checkout_redirects_to_razorpay_and_expiry_closes_the_order(): void
     {
         $this->fakeGateway();
-        $this->actingAs($this->owner)->withSession(['active_business_id' => $this->business->id])
+        $this->webInCountry('IN')
             ->post(route('admin.billing-credits.buy-credit-pack.store'), [
                 'credit_pack_id' => DB::table('credit_packs')->where('code', 'topup_500')->value('id'), 'idempotency_key' => 'web-1',
             ])->assertRedirect(self::LINK);
         $this->sendEvent($this->event('expired'))->assertOk();
         $this->assertDatabaseHas('orders', ['order_number' => 'CR-WEB-1', 'status' => 'expired']);
+    }
+
+    public function test_indian_package_checkout_displays_and_downloads_an_in_place_qr_and_settles_once(): void
+    {
+        $image = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxYQAAAAASUVORK5CYII=');
+        $qrEndpoint = 'https://api.razorpay.com/v1/payments/qr_codes';
+        Http::fake([
+            $qrEndpoint => fn ($request) => Http::response([
+                'id' => 'qr_123', 'status' => 'active', 'type' => 'upi_qr', 'usage' => 'single_use', 'fixed_amount' => true,
+                'image_url' => self::LINK, 'payment_amount' => $request['payment_amount'], 'close_by' => $request['close_by'],
+            ]),
+            self::LINK => Http::response($image, 200, ['Content-Type' => 'image/png']),
+        ]);
+        DB::table('subscriptions')->where('business_id', $this->business->id)->delete();
+        $planId = DB::table('plans')->where('code', 'launch')->value('id');
+        $this->webInCountry('IN')->get('/pricing')->assertInertia(fn ($page) => $page->where('bundle.currency', 'INR'));
+        $review = $this->get(route('admin.billing-credits.package-checkout', ['plan_id' => $planId, 'currency' => 'USD']))
+            ->assertOk()->assertSee('Show UPI QR code')->assertSee('₹999')->viewData('summary');
+        $this->assertSame(117882, $review['total_minor']);
+        $input = ['plan_id' => $planId, 'quote' => $review['quote'], 'idempotency_key' => 'qr-checkout'];
+        $change = route('admin.billing-credits.subscription-change');
+        $qr = $this->postJson($change, $input + ['payment_method' => 'upi_qr'])->assertOk()->json();
+        $this->postJson($change, $input + ['payment_method' => 'upi_qr'])->assertOk()->assertExactJson($qr);
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request->url() === $qrEndpoint && $request['payment_amount'] === 117882
+            && $request['fixed_amount'] === true && $request['usage'] === 'single_use' && $request['type'] === 'upi_qr');
+        $this->getJson($qr['status_url'])->assertOk()->assertJsonPath('status', 'pending');
+        $this->get($qr['image_url'])->assertOk()->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('Content-Disposition', 'inline; filename="dhanode-upi-qr.png"')->assertContent($image);
+        $this->post($change, $input)->assertRedirect(route('admin.billing-credits.orders'));
+        Http::assertSentCount(2);
+        $this->assertDatabaseMissing('subscriptions', ['business_id' => $this->business->id]);
+
+        $event = ['event' => 'qr_code.credited', 'payload' => [
+            'qr_code' => ['entity' => ['id' => 'qr_123', 'type' => 'upi_qr', 'payment_amount' => 117882]],
+            'payment' => ['entity' => ['id' => 'pay_QR123', 'currency' => 'INR', 'amount' => 117882, 'method' => 'upi',
+                'status' => 'captured', 'captured' => true]],
+        ]];
+        $this->sendEvent($event, 'wrong-key')->assertUnauthorized();
+        $wrongAmount = $event;
+        $wrongAmount['payload']['payment']['entity']['amount'] = 1;
+        $this->sendEvent($wrongAmount)->assertUnprocessable();
+        $this->sendEvent($event)->assertOk();
+        $this->sendEvent($event)->assertOk();
+        $this->getJson($qr['status_url'])->assertOk()->assertJsonPath('status', 'paid');
+        $this->get($qr['image_url'])->assertGone();
+        $this->assertDatabaseHas('subscriptions', ['business_id' => $this->business->id, 'plan_id' => $planId, 'currency' => 'INR']);
+        $this->assertSame(1, DB::table('invoices')->where('currency', 'INR')->where('total_minor', 117882)->count());
+    }
+
+    public function test_international_checkout_uses_one_usd_rate_for_the_catalog_quote_gateway_and_invoice(): void
+    {
+        $this->fakeGateway();
+        Http::fake(['https://api.frankfurter.dev/v2/providers/ecb/rates*' => Http::response([
+            ['date' => now()->toDateString(), 'base' => 'EUR', 'quote' => 'INR', 'rate' => 110],
+            ['date' => now()->toDateString(), 'base' => 'EUR', 'quote' => 'USD', 'rate' => 1],
+        ])]);
+        $this->assertTrue(app(ExchangeRate::class)->refresh());
+        DB::table('subscriptions')->where('business_id', $this->business->id)->delete();
+        DB::table('businesses')->where('id', $this->business->id)->update(['gst_number' => '27ABCDE1234F1Z5']);
+        $india = DB::table('countries')->where('iso2', 'IN')->value('id');
+        $usa = DB::table('countries')->where('iso2', 'US')->value('id');
+        $this->assertNotNull($usa);
+        DB::table('business_addresses')->insert([
+            ['business_id' => $this->business->id, 'address_type' => 'registered', 'is_primary' => true, 'country_id' => $india,
+                'line1' => 'Registered office', 'city_name' => 'Mumbai', 'state_name' => 'Maharashtra'],
+            ['business_id' => $this->business->id, 'address_type' => 'billing', 'is_primary' => false, 'country_id' => $india,
+                'line1' => 'Billing office', 'city_name' => 'Mumbai', 'state_name' => 'Maharashtra'],
+        ]);
+        $planId = DB::table('plans')->where('code', 'launch')->value('id');
+        $this->webInCountry('US')->get('/pricing')->assertInertia(fn ($page) => $page
+            ->where('bundle.currency', 'USD')->where('bundle.packages.0.price.USD', '$10'));
+        $this->get(route('admin.billing-credits.plan-comparison', ['currency' => 'INR']))->assertOk()->assertSee('$10')->assertDontSee('₹999');
+        $reviewUrl = route('admin.billing-credits.package-checkout', ['plan_id' => $planId]);
+        $addressUrl = route('admin.business-setup.business-address');
+        $domestic = $this->get($reviewUrl)->assertOk()->assertSee('CGST (9%)')->assertSee('$11.80')->viewData('summary');
+        $this->get($addressUrl)->assertOk()->assertSee('United States of America')->assertSee('Billing office');
+        $this->post($addressUrl, ['country_id' => $usa, 'line1' => 'US billing office', 'city_name' => 'Austin', 'state_name' => 'Texas'])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('business_addresses', ['business_id' => $this->business->id, 'address_type' => 'billing', 'country_id' => $usa]);
+        $this->assertDatabaseHas('business_addresses', ['business_id' => $this->business->id, 'address_type' => 'registered', 'country_id' => $india]);
+        $review = $this->get($reviewUrl)->assertOk()->assertSee('$10')->assertDontSee('Show UPI QR code')
+            ->assertDontSee('CGST (9%)')->viewData('summary');
+        $this->assertSame([], $review['tax_lines']);
+        $input = ['plan_id' => $planId, 'quote' => $review['quote'], 'currency' => 'INR', 'idempotency_key' => 'usd-checkout'];
+        $change = route('admin.billing-credits.subscription-change');
+        $this->postJson($change, $input + ['payment_method' => 'upi_qr'])->assertUnprocessable();
+        $this->postJson($change, array_replace($input, ['quote' => $domestic['quote']]))->assertUnprocessable()->assertJsonValidationErrors('quote');
+        $this->post($change, $input)->assertRedirect(self::LINK);
+        Http::assertSent(fn ($request) => $request->url() === self::URL && $request['currency'] === 'USD' && $request['amount'] === 1000);
+        $event = $this->event();
+        $event['payload']['payment_link']['entity']['currency'] = 'USD';
+        $event['payload']['payment']['entity']['currency'] = 'USD';
+        $this->sendEvent($event)->assertOk();
+        $this->assertDatabaseHas('subscriptions', ['business_id' => $this->business->id, 'plan_id' => $planId, 'currency' => 'USD']);
+        $this->assertDatabaseHas('orders', ['business_id' => $this->business->id, 'currency' => 'USD', 'total_minor' => 1000, 'tax_minor' => 0]);
+        $invoice = DB::table('invoices')->where('business_id', $this->business->id)->sole();
+        $this->assertEquals(['USD', 1000, 0], [$invoice->currency, $invoice->total_minor, $invoice->tax_minor]);
+        $billing = json_decode($invoice->billing_details, true);
+        $this->assertNull($billing['gst_number']);
+        $this->assertSame('US', $billing['country_code']);
+        $this->assertStringContainsString('United States of America', $billing['address']);
+    }
+
+    private function webInCountry(string $country): static
+    {
+        $this->withoutVite();
+
+        return $this->actingAs($this->owner)->withSession(['active_business_id' => $this->business->id])
+            ->withServerVariables(['REMOTE_ADDR' => '173.245.48.1', 'HTTP_CF_CONNECTING_IP' => '8.8.8.8', 'HTTP_CF_IPCOUNTRY' => $country]);
     }
 
     public function test_plan_is_activated_only_by_webhook(): void

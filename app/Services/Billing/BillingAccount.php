@@ -46,6 +46,16 @@ final class BillingAccount
             && ($subscription->current_period_end === null || Carbon::parse($subscription->current_period_end)->isFuture());
     }
 
+    public static function billingAddress(int $businessId): ?object
+    {
+        return DB::table('business_addresses as address')->join('countries', 'countries.id', '=', 'address.country_id')
+            ->leftJoin('states', 'states.id', '=', 'address.state_id')
+            ->where('address.business_id', $businessId)
+            ->orderByRaw("CASE WHEN address.address_type = 'billing' THEN 0 ELSE 1 END")
+            ->orderByDesc('address.is_primary')->orderBy('address.id')
+            ->first(['address.*', 'countries.iso2', 'countries.name as country', 'states.name as state']);
+    }
+
     public function live(): bool
     {
         return self::isLive($this->subscription);
@@ -71,7 +81,7 @@ final class BillingAccount
         return $this->live() && MonthlyBundle::has($this->planCode) ? MonthlyBundle::name($this->planCode) : 'No active package';
     }
 
-    /** The currency of the current billing cycle. Add-ons and top-ups in this cycle use it too. */
+    /** The currency recorded for the current billing cycle. */
     public function currency(): string
     {
         $currency = strtoupper((string) ($this->subscription->currency ?? ''));

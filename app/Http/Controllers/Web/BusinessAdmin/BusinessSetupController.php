@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web\BusinessAdmin;
 use App\Actions\Tenant\CreateBusinessAction;
 use App\Rules\MobileNumber;
 use App\Services\Auth\WebTenantAccessService;
+use App\Services\Billing\BillingAccount;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -106,7 +107,7 @@ class BusinessSetupController
     public function showAddress(Request $r)
     {
         $c = $this->access->authorize($r->user(), 'business.view');
-        $address = DB::table('business_addresses')->where('business_id', $c->business_id)->where('is_primary', true)->first();
+        $address = BillingAccount::billingAddress((int) $c->business_id);
 
         $countries = DB::table('countries')->orderBy('name')->get(['id', 'name']);
 
@@ -117,7 +118,18 @@ class BusinessSetupController
     {
         $c = $this->access->authorize($r->user(), 'business.update');
         $d = $r->validate(['line1' => ['required', 'string', 'max:255'], 'line2' => ['nullable', 'string', 'max:255'], 'city_name' => ['required', 'string', 'max:150'], 'state_name' => ['required', 'string', 'max:150'], 'country_id' => ['required', 'integer', 'exists:countries,id'], 'postal_code' => ['nullable', 'string', 'max:20']]);
-        DB::table('business_addresses')->updateOrInsert(['business_id' => $c->business_id, 'is_primary' => true], $d + ['address_type' => 'registered', 'created_at' => now(), 'updated_at' => now()]);
+        $address = BillingAccount::billingAddress((int) $c->business_id);
+        $values = $d + ['updated_at' => now()];
+        if ($address) {
+            $sameCountry = (int) $d['country_id'] === (int) $address->country_id;
+            $values['city_id'] = $sameCountry && $d['city_name'] === $address->city_name ? $address->city_id : null;
+            $values['state_id'] = $sameCountry && $d['state_name'] === ($address->state_name ?? $address->state) ? $address->state_id : null;
+            DB::table('business_addresses')->where('id', $address->id)->update($values);
+        } else {
+            DB::table('business_addresses')->insert($values + [
+                'business_id' => $c->business_id, 'address_type' => 'registered', 'is_primary' => true, 'created_at' => now(),
+            ]);
+        }
 
         return back()->with('success', 'Address updated.');
     }

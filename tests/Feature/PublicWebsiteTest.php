@@ -35,6 +35,7 @@ class PublicWebsiteTest extends TestCase
     public function test_the_pricing_page_shows_the_monthly_bundle_in_both_currencies(): void
     {
         $this->withoutVite()->get('/pricing')->assertOk()->assertInertia(fn ($page) => $page->component('Website/Pricing')
+            ->where('bundle.currency', 'USD')
             ->has('bundle.packages', 4)
             ->where('bundle.packages.0.code', 'launch')->where('bundle.packages.0.name_hi', 'लॉन्च')
             ->where('bundle.packages.0.price.INR', '₹999')->where('bundle.packages.0.price.USD', '$12')->where('bundle.packages.0.credits', '250')
@@ -43,6 +44,29 @@ class PublicWebsiteTest extends TestCase
             ->where('bundle.add_ons.0.price.INR', '₹199')->where('bundle.add_ons.2.price.USD', '$6')
             ->where('bundle.rates.0.credits', '0.25')->where('bundle.rates.0.price.USD', '$0.003125')->where('bundle.rates.1.price.USD', '$0.10')
             ->where('bundle.trial.credits', '62.50')->where('bundle.trial.replies', 250));
+    }
+
+    public function test_public_pricing_uses_country_from_a_trusted_proxy_or_ip_lookup(): void
+    {
+        Http::fake([
+            'https://ipapi.co/8.8.8.8/country/' => Http::response('US'),
+            'https://ipapi.co/49.36.1.1/country/' => Http::response('IN'),
+            'https://ipapi.co/1.1.1.1/country/' => Http::failedConnection(),
+        ]);
+        Http::preventStrayRequests();
+        $this->withoutVite()->withHeaders(['Accept-Language' => 'hi-IN']);
+
+        $this->withServerVariables(['REMOTE_ADDR' => '173.245.48.1', 'HTTP_CF_CONNECTING_IP' => '49.36.1.1', 'HTTP_CF_IPCOUNTRY' => 'IN'])
+            ->get('/pricing')->assertOk()->assertHeaderContains('Cache-Control', 'no-store')
+            ->assertInertia(fn ($page) => $page->where('bundle.currency', 'INR'));
+        $this->withServerVariables(['REMOTE_ADDR' => '8.8.8.8', 'HTTP_CF_IPCOUNTRY' => 'IN'])
+            ->get('/pricing?currency=INR')->assertInertia(fn ($page) => $page->where('bundle.currency', 'USD'));
+        $this->withServerVariables(['REMOTE_ADDR' => '49.36.1.1'])
+            ->get('/pricing')->assertInertia(fn ($page) => $page->where('bundle.currency', 'INR'));
+        $this->get('/pricing')->assertInertia(fn ($page) => $page->where('bundle.currency', 'INR'));
+        $this->withServerVariables(['REMOTE_ADDR' => '1.1.1.1'])
+            ->get('/pricing')->assertInertia(fn ($page) => $page->where('bundle.currency', 'USD'));
+        Http::assertSentCount(3);
     }
 
     public function test_the_home_page_no_longer_carries_the_price_list(): void

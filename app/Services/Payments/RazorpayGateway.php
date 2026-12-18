@@ -10,6 +10,7 @@ use Illuminate\Support\Str;
 final class RazorpayGateway
 {
     private const LINKS = 'https://api.razorpay.com/v1/payment_links';
+    private const QR_CODES = 'https://api.razorpay.com/v1/payments/qr_codes';
 
     public function mode(): ?string
     {
@@ -73,7 +74,7 @@ final class RazorpayGateway
     public function createLink(object $payment, string $purpose): array
     {
         abort_unless($this->configured(), 503, 'Razorpay is unavailable.');
-        $link = $this->post('', [
+        $link = $this->post(self::LINKS, [
             'amount' => (int) $payment->amount_minor,
             'currency' => $payment->currency,
             'reference_id' => $payment->public_id,
@@ -97,22 +98,88 @@ final class RazorpayGateway
         return ['id' => $link['id'], 'short_url' => $link['short_url']];
     }
 
-    public function cancelLink(string $id): void
+    public function createQr(object $payment, string $purpose): array
     {
-        $link = $this->post('/'.rawurlencode($id).'/cancel', []);
-        abort_unless(($link['id'] ?? null) === $id && ($link['status'] ?? null) === 'cancelled',
+        abort_unless($this->configured() && $payment->currency === 'INR', 422, 'UPI QR requires an INR payment.');
+        $expires = now()->addMinutes(15)->timestamp;
+        $qr = $this->post(self::QR_CODES, [
+            'type' => 'upi_qr', 'usage' => 'single_use', 'fixed_amount' => true,
+            'payment_amount' => (int) $payment->amount_minor, 'close_by' => $expires,
+            'name' => 'Dhanode', 'description' => Str::limit($purpose, 180, ''),
+            'notes' => ['payment_reference' => $payment->public_id],
+        ]);
+        $imageUrl = $qr['image_url'] ?? null;
+        if (is_string($imageUrl) && str_starts_with($imageUrl, 'http://rzp.io/')) {
+            $imageUrl = 'https://'.substr($imageUrl, strlen('http://'));
+        }
+        $closeBy = $qr['close_by'] ?? null;
+        abort_unless(is_string($qr['id'] ?? null) && preg_match('/^qr_[a-zA-Z0-9]+$/D', $qr['id'])
+            && ($qr['status'] ?? null) === 'active' && ($qr['type'] ?? null) === 'upi_qr'
+            && ($qr['usage'] ?? null) === 'single_use' && ($qr['fixed_amount'] ?? null) === true
+            && ($qr['payment_amount'] ?? null) === (int) $payment->amount_minor
+            && is_int($closeBy) && $closeBy > now()->timestamp && $closeBy <= now()->addHours(2)->timestamp
+            && is_string($imageUrl) && $this->validImageUrl($imageUrl),
+            502, 'Invalid Razorpay QR response.');
+
+        return ['id' => $qr['id'], 'image_url' => $imageUrl, 'expires_at' => $closeBy];
+    }
+
+    public function qrImage(string $url): array
+    {
+        abort_unless($this->validImageUrl($url), 502, 'Invalid Razorpay QR image address.');
+        try {
+            $response = Http::withOptions(['allow_redirects' => [
+                'max' => 3, 'protocols' => ['https'],
+                'on_redirect' => function ($request, $response, $uri): void {
+                    abort_unless($this->validImageUrl((string) $uri), 502, 'Invalid Razorpay QR image address.');
+                },
+            ]])->connectTimeout(3)->timeout(8)->withHeaders(['Accept' => 'image/png,image/jpeg'])->get($url);
+        } catch (ConnectionException) {
+            abort(503, 'The QR image could not be loaded. Please try again.');
+        }
+        $body = $response->body();
+        $mime = strlen($body) <= 1000000 ? (@getimagesizefromstring($body)['mime'] ?? null) : null;
+        abort_unless($response->successful() && in_array($mime, ['image/png', 'image/jpeg'], true), 502, 'Invalid Razorpay QR image.');
+
+        return [$body, $mime];
+    }
+
+    private function validImageUrl(string $url): bool
+    {
+        $parts = parse_url($url);
+        $host = $parts['host'] ?? '';
+
+        return ($parts['scheme'] ?? null) === 'https' && ! isset($parts['user']) && ! isset($parts['pass'])
+            && ($parts['port'] ?? 443) === 443
+            && (in_array($host, ['rzp.io', 'rzp.in', 'razorpay.com'], true)
+                || str_ends_with($host, '.razorpay.com')
+                || preg_match('/^(?:razorpay|rzp)[a-z0-9-]*\.s3(?:[.-][a-z0-9-]+)*\.amazonaws\.com$/D', $host));
+    }
+
+    public function cancelCheckout(string $id): void
+    {
+        $isQr = str_starts_with($id, 'qr_');
+        $endpoint = $isQr ? self::QR_CODES : self::LINKS;
+        $result = $this->post($endpoint.'/'.rawurlencode($id).($isQr ? '/close' : '/cancel'), []);
+        if ($isQr) {
+            abort_unless(($result['id'] ?? null) === $id && ($result['status'] ?? null) === 'closed'
+                && ($result['payments_count_received'] ?? null) === 0, 409, 'Check the payment status before cancelling this order.');
+
+            return;
+        }
+        abort_unless(($result['id'] ?? null) === $id && ($result['status'] ?? null) === 'cancelled',
             409, 'Check the payment status before cancelling this order.');
     }
 
-    private function post(string $path, array $data): array
+    private function post(string $url, array $data): array
     {
         try {
-            $response = $this->client()->post(self::LINKS.$path, $data);
+            $response = $this->client()->post($url, $data);
         } catch (ConnectionException) {
             abort(503, 'Razorpay could not be reached. Please check your orders before retrying.');
         }
         if (! $response->successful() || ! is_array($response->json())) {
-            logger()->warning('Razorpay payment link request failed', ['status' => $response->status()]);
+            logger()->warning('Razorpay checkout request failed', ['status' => $response->status()]);
             abort(502, 'Razorpay could not complete the request. Please check your orders.');
         }
 

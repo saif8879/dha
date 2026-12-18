@@ -65,7 +65,7 @@ final class InstamojoCreditController extends Controller
         $link = DB::table('payments')->where('order_id', $row->id)->where('provider', 'razorpay')
             ->where('status', 'initiated')->value('provider_order_id');
         if ($link) {
-            $razorpay->cancelLink($link);
+            $razorpay->cancelCheckout($link);
         }
         DB::transaction(function () use ($row) {
             DB::table('payments')->where('order_id', $row->id)->where('status', '!=', 'paid')

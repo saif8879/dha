@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useReveal } from '../lib/hooks.js';
 import { PRICING_FAQS, PRICING_INCLUDES, PRICING_TICKS } from '../data/content.js';
 import { DemoButton } from './DemoContext.jsx';
@@ -24,18 +23,6 @@ const spotlight = (e) => {
 
 /** "₹2,499" -> ["₹", "2,499"], so the symbol can be styled apart from the number. */
 const split = (price) => [price.slice(0, 1), price.slice(1)];
-
-function CurrencySwitch({ currency, onChange }) {
-  return (
-    <div className="pp-cur" role="radiogroup" aria-label="Currency">
-      {[['INR', '₹ INR'], ['USD', '$ USD']].map(([code, label]) => (
-        <button key={code} type="button" role="radio" aria-checked={currency === code} className={currency === code ? 'on' : ''} onClick={() => onChange(code)}>
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function Package({ p, currency, i }) {
   const [ref, rv] = useReveal();
@@ -84,13 +71,12 @@ function Package({ p, currency, i }) {
   );
 }
 
-function Packages({ bundle, currency, setCurrency }) {
+function Packages({ bundle, currency }) {
   return (
     <section className="pp-plans" aria-label="Packages">
       <div className="wrap">
         <div className="pp-bar">
           <p><strong>One subscription per account.</strong> AI replies and images share the monthly credits. The owner counts as one user.</p>
-          <CurrencySwitch currency={currency} onChange={setCurrency} />
         </div>
         <div className="plans n4">
           {bundle.packages.map((p, i) => <Package key={p.code} p={p} currency={currency} i={i} />)}
@@ -115,7 +101,7 @@ function Packages({ bundle, currency, setCurrency }) {
           </ul>
         </Reveal>
         <p className="pp-fine">
-          Example: Grow with 12 users, 4 WhatsApp numbers and 4 branches adds {currency === 'USD' ? '$6 + $5 + $6 = $17, so $47' : '₹398 + ₹399 + ₹499 = ₹1,296, so ₹3,795'} a month.
+          Example: Grow with 12 users, 4 WhatsApp numbers and 4 branches adds {bundle.add_on_example} a month.
           Above the business or customer-record limit, we review the account with you. No extra fee is set for these.
         </p>
       </div>
@@ -134,7 +120,7 @@ function MoneyRule({ rule, currency }) {
   if (currency !== 'USD') return <>You pay in rupees, and ₹1 buys {credits(rule.credits_per.INR)}.</>;
   return (
     <>
-      Paying in dollars: each package and add-on costs its rupee price at ₹{rule.inr_per_usd} = $1, plus {rule.markup_percent}%, rounded up to a whole dollar.
+      Dollar package and add-on prices use an exchange reference rate, plus {rule.markup_percent}%, rounded up to a whole dollar.
       Credits have their own rate: $1 buys {credits(rule.credits_per.USD)}, so 1 credit costs {rule.credit_price.USD}.
     </>
   );
@@ -221,7 +207,7 @@ function Includes({ bundle }) {
 
 /** The /pricing page: the Monthly Bundle in INR or USD. */
 export default function Pricing({ bundle }) {
-  const [currency, setCurrency] = useState('INR');
+  const { currency } = bundle;
   return (
     <>
       <PageHero
@@ -230,7 +216,7 @@ export default function Pricing({ bundle }) {
         lede="One package for your whole business: CRM, WhatsApp lead capture, follow-ups and AI replies. Start small and add users, numbers or branches when you need them."
         ticks={PRICING_TICKS}
       />
-      <Packages bundle={bundle} currency={currency} setCurrency={setCurrency} />
+      <Packages bundle={bundle} currency={currency} />
       <Wallet bundle={bundle} currency={currency} />
       <Includes bundle={bundle} />
       <Faq items={PRICING_FAQS.map((f) => ({ q: f.q, a: typeof f.a === 'function' ? f.a(bundle) : f.a }))} id="pricing-faq" title={<>Pricing, <span className="s">explained</span></>} lede={<>Have another question? <a href="/contact?topic=sales">Talk to our team</a>, or <DemoButton className="pp-link">book a free demo</DemoButton>.</>} />

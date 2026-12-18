@@ -71,12 +71,12 @@ final class MonthlyBundle
 
     public static function price(string $code, string $currency): int
     {
-        $price = self::package($code)['price_minor'][self::currency($currency)] ?? null;
+        $price = self::package($code)['price_minor']['INR'] ?? null;
         if ($price === null) {
             throw new InvalidArgumentException("The {$code} package has no published price. It is sold by custom quote.");
         }
 
-        return (int) $price;
+        return self::currency($currency) === 'USD' ? self::usdFromInr($price) : $price;
     }
 
     public static function includedUnits(string $code): int
@@ -115,7 +115,16 @@ final class MonthlyBundle
     {
         $addOn = self::data()['add_ons'][$resource] ?? throw new InvalidArgumentException("No add-on for [$resource].");
 
-        return (int) $addOn['price_minor'][self::currency($currency)];
+        $price = $addOn['price_minor']['INR'];
+
+        return self::currency($currency) === 'USD' ? self::usdFromInr($price) : $price;
+    }
+
+    public static function growExampleAddOns(string $currency): int
+    {
+        return 2 * self::addOnPrice('users', $currency)
+            + self::addOnPrice('whatsapp_numbers', $currency)
+            + self::addOnPrice('branches', $currency);
     }
 
     /** Usage rate in wallet units: an AI reply is 25 units (0.25 credit), an AI image is 800 units (8 credits). */
@@ -174,13 +183,13 @@ final class MonthlyBundle
         return intdiv($gapUnits + $per - 1, $per);
     }
 
-    /** Fixed USD prices: ₹ price at ₹92 per $1, plus 10%, rounded up to the next whole dollar. Returns cents. */
+    /** Converts INR catalog prices with the reference rate, published markup and whole-dollar rounding. */
     public static function usdFromInr(int $inrMinor): int
     {
         $rule = self::data()['usd_rule'];
         // Whole numbers only: dollars = ceil(inr * (100 + markup) / (100 * rate)).
-        $numerator = $inrMinor * (100 + (int) $rule['markup_percent']);
-        $denominator = 100 * 100 * (int) $rule['inr_per_usd'];
+        $numerator = $inrMinor * (100 + (int) $rule['markup_percent']) * ExchangeRate::SCALE;
+        $denominator = 100 * 100 * app(ExchangeRate::class)->inrPerUsd();
 
         return intdiv($numerator + $denominator - 1, $denominator) * 100;
     }
@@ -230,6 +239,16 @@ final class MonthlyBundle
         $fraction = $minor % 100 ? '.'.str_pad((string) ($minor % 100), 2, '0', STR_PAD_LEFT) : '';
 
         return $sign.self::symbol($currency).$whole.$fraction;
+    }
+
+    /** A booked amount is displayed in the currency recorded on the transaction. */
+    public static function recordedMoney(int $minor, string $currency): string
+    {
+        $currency = strtoupper($currency);
+
+        return in_array($currency, self::CURRENCIES, true)
+            ? self::money($minor, $currency)
+            : $currency.' '.number_format($minor / 100, 2);
     }
 
     /** 100000 -> "1,00,000" in Indian groups, "100,000" otherwise. */

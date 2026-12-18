@@ -49,7 +49,7 @@ final class InvoiceService
         }
         $business = DB::table('businesses')->where('id', $payment->business_id)->first();
         $user = DB::table('users')->where('id', $order->user_id ?? $business->owner_user_id ?? 0)->first();
-        $address = DB::table('business_addresses')->where('business_id', $payment->business_id)->orderByDesc('is_primary')->first();
+        $address = BillingAccount::billingAddress((int) $payment->business_id);
 
         $prefix = 'INV-'.now()->format('Ym').'-';
         $latest = DB::table('invoices')->where('invoice_number', 'like', $prefix.'%')->orderByDesc('id')->value('invoice_number');
@@ -70,10 +70,11 @@ final class InvoiceService
             'billing_details' => json_encode([
                 'business_name' => $business->name ?? 'Valued Business Customer',
                 'legal_name' => $business->legal_name ?? null,
-                'gst_number' => $business->gst_number ?? null,
+                'gst_number' => ($address && $address->iso2 !== 'IN') ? null : ($business->gst_number ?? null),
+                'country_code' => $address?->iso2,
                 'email' => $business->email ?? ($user->email ?? null),
                 'phone' => ($countryCode ? '+'.ltrim($countryCode, '+').' ' : '').($business->phone ?? ($user->mobile ?? '')),
-                'address' => $address ? implode(', ', array_filter([$address->line1, $address->line2, $address->city_name, trim(($address->state_name ?? '').' '.($address->postal_code ?? ''))])) : null,
+                'address' => $address ? implode(', ', array_filter([$address->line1, $address->line2, $address->city_name, trim(($address->state_name ?? $address->state ?? '').' '.($address->postal_code ?? '')), $address->country])) : null,
                 'user_name' => $user->name ?? 'Account Owner',
                 'user_email' => $user->email ?? null,
                 'user_phone' => $user->mobile ?? null,

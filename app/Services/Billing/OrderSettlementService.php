@@ -30,7 +30,7 @@ final class OrderSettlementService
             if ($payment->provider === 'razorpay') {
                 abort_unless(($payload['amount_minor'] ?? null) === (int) $order->total_minor
                     && ($payload['currency'] ?? null) === $order->currency
-                    && $payload['link_id'] === $payment->provider_order_id
+                    && ($payload['qr_id'] ?? $payload['link_id'] ?? null) === $payment->provider_order_id
                     && $payment->business_id === $order->business_id, 422, 'Razorpay order mismatch.');
                 abort_if($order->status === 'paid', 409, 'Order already settled by another payment.');
             } else {
@@ -41,7 +41,8 @@ final class OrderSettlementService
                 $this->deliver($order, $meta, (string) ($payload['payment_id'] ?? $payment->id), $payment->provider);
             }
             DB::table('payments')->where('id', $payment->id)->update([
-                'provider_payment_id' => $payload['payment_id'] ?? null, 'status' => 'paid', 'paid_at' => now(), 'failed_at' => null, 'failure_reason' => null,
+                'provider_payment_id' => $payload['payment_id'] ?? null, 'method' => isset($payload['qr_id']) ? 'upi' : $payment->method,
+                'status' => 'paid', 'paid_at' => now(), 'failed_at' => null, 'failure_reason' => null,
                 'provider_payload' => json_encode(array_merge($meta, ['webhook' => $payload])), 'updated_at' => now(),
             ]);
             DB::table('orders')->where('id', $order->id)->update(['status' => 'paid', 'updated_at' => now()]);

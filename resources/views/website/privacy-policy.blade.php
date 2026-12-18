@@ -39,6 +39,7 @@
         <thead><tr><th>Type of data</th><th>What it includes</th><th>Where it comes from</th></tr></thead>
         <tbody>
             <tr><td>Account</td><td>Name, email, mobile number, role, sign-in history, device details and IP address</td><td>You</td></tr>
+            <tr><td>Website visit</td><td>IP address and estimated country for pricing</td><td>Your network and our IP geolocation providers</td></tr>
             <tr><td>Demo request</td><td>Name, business name, mobile number and industry</td><td>You</td></tr>
             <tr><td>Business</td><td>Business profile, branches, team members, products, prices, and the answers and files you give to train the AI</td><td>You and your team</td></tr>
             <tr><td>Leads and customers</td><td>Names, phone numbers, enquiries, notes, follow-ups, and WhatsApp, Instagram and Messenger messages with their media</td><td>Your connected channels, forms, imports and your team</td></tr>
@@ -58,6 +59,7 @@
             <tr><td>Capture leads, send and receive messages, and prepare AI replies for your business</td><td>Business, leads, connected accounts, AI use</td></tr>
             <tr><td>Generate images, videos and captions you ask for, and post them where you choose</td><td>Business, AI use, connected accounts</td></tr>
             <tr><td>Take payments, issue invoices and keep tax records</td><td>Payments, account</td></tr>
+            <tr><td>Display prices in the currency for your location</td><td>Estimated country</td></tr>
             <tr><td>Reply to your demo request and give support</td><td>Demo request, account</td></tr>
             <tr><td>Find and stop fraud, spam and misuse</td><td>Account, device and security data</td></tr>
             <tr><td>Follow the law and answer lawful requests from authorities</td><td>Only what the request needs</td></tr>
@@ -85,6 +87,7 @@
             <tr><td>SMS and email providers</td><td>To send one-time codes, alerts and notices</td></tr>
             <tr><td>Our payment gateway, currently Razorpay</td><td>To take payments. Card, UPI and bank details stay with the gateway.</td></tr>
             <tr><td>Hosting and security providers, including DigitalOcean and Cloudflare</td><td>To store the service and protect it from attacks</td></tr>
+            <tr><td>Cloudflare and ipapi.co</td><td>To estimate your country from your IP address for pricing</td></tr>
             <tr><td>Government bodies and courts</td><td>Only when the law requires it</td></tr>
         </tbody>
     </table></div>

@@ -2,7 +2,7 @@
 @section('content')
 @php($B = \App\Services\Billing\MonthlyBundle::class)
 @include('admin.billing-credits._bundle-styles')
-<x-page-header title="Wallet" subtitle="One wallet for the whole account. AI replies, images, videos and other AI work share it. ₹1 = 1 credit · $1 = 80 credits." :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Wallet'=>'#']">
+<x-page-header title="Wallet" subtitle="One wallet for the whole account. AI replies, images, videos and other AI work share it." :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Wallet'=>'#']">
     <x-slot:actions>
         <a class="btn btn-outline-navy btn-sm" href="{{ route('admin.billing-credits.current-plan') }}">My Plan</a>
         <a class="btn btn-navy btn-sm" href="{{ route('admin.billing-credits.buy-credit-pack') }}">Top up</a>
