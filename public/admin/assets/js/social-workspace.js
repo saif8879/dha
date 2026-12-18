@@ -15,9 +15,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const FORMAT_LABEL = {image: 'Photo', carousel: 'Carousel', reel: 'Reel', story: 'Story', text: 'Text', video: 'Video'};
     const STATUS_LABEL = {draft: 'Draft', scheduled: 'Scheduled', queued: 'Queued', processing: 'Processing', publishing: 'Publishing', published: 'Published',
         partially_published: 'Partially published', failed: 'Failed', cancelled: 'Cancelled', pending: 'Not sent', verification_required: 'Check needed'};
-    const STATUS_CLASS = {draft: 'secondary', scheduled: 'primary', queued: 'info', processing: 'info', publishing: 'info', published: 'success',
-        partially_published: 'warning', failed: 'danger', cancelled: 'secondary', pending: 'secondary', verification_required: 'warning'};
-    const HEALTH = {healthy: ['success', 'Connected'], expiring: ['warning', 'Expires soon'], warning: ['warning', 'Check needed'], reconnect_required: ['danger', 'Reconnect required'], disconnected: ['secondary', 'Disconnected']};
+    // Status pills (dhanode-marketing.css): ok, warn, bad, info, or '' for neutral.
+    const STATUS_CLASS = {draft: '', scheduled: 'info', queued: 'info', processing: 'info', publishing: 'info', published: 'ok',
+        partially_published: 'warn', failed: 'bad', cancelled: '', pending: '', verification_required: 'warn'};
+    const HEALTH = {healthy: ['ok', 'Connected'], expiring: ['warn', 'Expires soon'], warning: ['warn', 'Check needed'], reconnect_required: ['bad', 'Reconnect required'], disconnected: ['', 'Disconnected']};
+    // Account permissions in plain words instead of API scope names.
+    const SCOPE_LABEL = {instagram_business_basic: 'Profile', instagram_business_content_publish: 'Publishing', instagram_business_manage_messages: 'Messages',
+        instagram_business_manage_comments: 'Comments', instagram_business_manage_insights: 'Insights', threads_basic: 'Profile', threads_content_publish: 'Publishing',
+        threads_manage_replies: 'Manage replies', threads_read_replies: 'Read replies', threads_manage_insights: 'Insights', threads_manage_mentions: 'Mentions', threads_keyword_search: 'Search'};
     const LIMIT = {instagram: 2200, threads: 500};
     const VIDEO_CHUNK_BYTES = 16 * 1024 * 1024;
     const MIN_VIDEO_CHUNK_BYTES = 512 * 1024;
@@ -46,26 +51,33 @@ document.addEventListener('DOMContentLoaded', () => {
         try { return new Intl.NumberFormat('en-IN', {style: 'currency', currency: currency || 'INR'}).format(minor / 100); } catch { return `${(minor / 100).toFixed(2)} ${currency || ''}`.trim(); }
     }
     const num = value => value === null || value === undefined ? '<span class="text-muted small" title="Not provided by the platform">Not available</span>' : esc(Number(value).toLocaleString('en-IN'));
-    const badge = status => `<span class="badge text-bg-${STATUS_CLASS[status] || 'secondary'}">${esc(STATUS_LABEL[status] || status)}</span>`;
+    const pill = (tone, text) => `<span class="mkt-status${tone ? ` is-${tone}` : ''}">${esc(text)}</span>`;
+    const badge = status => pill(STATUS_CLASS[status] ?? '', STATUS_LABEL[status] || status);
+    const health = a => pill(...(HEALTH[a.health] || ['', a.health]));
+    const pf = (provider, size = 'sm') => `<span class="mkt-pf ${size ? `is-${size}` : ''}" data-pf="${esc(provider)}" title="${esc(LABEL[provider] || provider)}"><i class="bi bi-${esc(provider)}" aria-hidden="true"></i></span>`;
+    const scopeNames = scopes => [...new Set((scopes || []).map(s => SCOPE_LABEL[s] || s.replace(/^(instagram_business_|threads_|pages_)/, '').replaceAll('_', ' ')))];
+    // Time zone of the business: calendar days and times are shown in it, the same zone posts are scheduled in.
+    const tzDay = (iso, tz = ov?.timezone) => new Intl.DateTimeFormat('en-CA', {timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(iso));
+    const tzTime = (iso, tz = ov?.timezone) => new Date(iso).toLocaleTimeString('en-IN', {timeZone: tz || undefined, hour: '2-digit', minute: '2-digit'});
     const initials = name => esc(String(name || '?').replace(/^@/, '').split(/\s+/).map(p => p[0]).slice(0, 2).join('').toUpperCase());
     const avatar = (url, name, size = 40) => /^https:\/\//.test(url || '') ? `<img src="${esc(url)}" alt="" class="so-avatar" style="width:${size}px;height:${size}px" referrerpolicy="no-referrer">`
         : `<span class="so-avatar" style="width:${size}px;height:${size}px">${initials(name)}</span>`;
     const safeLink = url => typeof url === 'string' && /^https:\/\/(www\.)?(instagram\.com|threads\.net|threads\.com)\//.test(url) ? url : null;
     const can = action => !!ov?.permissions?.[action];
     const accounts = (provider = null) => PROVIDERS.flatMap(p => ov?.providers?.[p]?.accounts || []).filter(a => !provider || a.provider === provider);
-    const empty = (icon, title, text, action = '') => `<div class="text-center text-muted py-5"><i class="bi bi-${icon} fs-1 d-block mb-2"></i><p class="fw-semibold mb-1 text-body">${esc(title)}</p><p class="small mb-3">${esc(text)}</p>${action}</div>`;
-    const errorBox = (error, retry) => `<div class="alert alert-danger d-flex justify-content-between align-items-center gap-2"><span>${esc(error.message)}</span>${retry ? `<button class="btn btn-sm btn-outline-danger" data-so-reload="${retry}">Try again</button>` : ''}</div>`;
+    const empty = (icon, title, text, action = '') => `<div class="mkt-empty"><span class="mkt-empty-icon"><i class="bi bi-${icon}" aria-hidden="true"></i></span><p class="mkt-empty-title">${esc(title)}</p><p class="mkt-empty-text">${esc(text)}</p>${action}</div>`;
+    const errorBox = (error, retry) => `<div class="mkt-callout is-bad align-items-center" role="alert"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i><span class="flex-grow-1">${esc(error.message)}</span>${retry ? `<button class="btn btn-sm btn-outline-danger" data-so-reload="${retry}">Try again</button>` : ''}</div>`;
     /** A plan limit such as "/ 300", or a link to choose a plan when the business has no active plan. */
     const planLimit = (plan, value) => plan?.has_plan === false
-        ? ' <a class="fs-6 fw-normal" href="/admin/billing-credits/current-plan">Needs a plan</a>'
-        : `<small class="fs-6 text-muted"> / ${esc(value ?? 'Unlimited')}</small>`;
-    const loading = () => '<div class="placeholder-glow" aria-busy="true"><span class="placeholder col-5"></span><span class="placeholder col-8 d-block mt-2"></span><span class="placeholder col-6 d-block mt-2"></span></div>';
+        ? ' <a class="small fw-bold" href="/admin/billing-credits/current-plan">Needs a plan</a>'
+        : `<small> / ${esc(value ?? 'Unlimited')}</small>`;
+    const loading = () => '<div aria-busy="true" aria-label="Loading"><div class="mkt-skel-grid mb-3"><span class="mkt-skel is-block"></span><span class="mkt-skel is-block"></span><span class="mkt-skel is-block"></span></div><span class="mkt-skel" style="width:40%"></span><span class="mkt-skel" style="width:75%"></span><span class="mkt-skel" style="width:60%"></span></div>';
 
     function toast(message, type = 'success') {
         const el = document.createElement('div');
         el.className = `toast align-items-center text-bg-${type} border-0`;
         el.setAttribute('role', type === 'danger' ? 'alert' : 'status');
-        el.innerHTML = `<div class="d-flex"><div class="toast-body">${esc(message)}</div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button></div>`;
+        el.innerHTML = `<div class="d-flex"><div class="toast-body">${esc(message)}</div><button type="button" class="btn-close ${type === 'warning' ? '' : 'btn-close-white'} me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button></div>`;
         $('soToasts').appendChild(el);
         const t = new bootstrap.Toast(el, {delay: type === 'danger' ? 9000 : 5000});
         el.addEventListener('hidden.bs.toast', () => el.remove());
@@ -90,37 +102,42 @@ document.addEventListener('DOMContentLoaded', () => {
     const confirmThen = (title, text, label, run, danger = false) => open(title, `<p class="mb-0">${esc(text)}</p>`, run, label, danger);
     async function busy(button, run) {
         if (button?.disabled) return;
-        if (button) { button.disabled = true; button.dataset.label = button.innerHTML; button.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span>'; }
-        try { return await run(); } catch (error) { fail(error); } finally { if (button) { button.disabled = false; button.innerHTML = button.dataset.label; } }
+        // The button keeps its text (and so its accessible name) while the spinner shows.
+        if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); button.dataset.label = button.innerHTML; button.innerHTML = `<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>${button.textContent.trim() || '<span class="visually-hidden">Working</span>'}`; }
+        try { return await run(); } catch (error) { fail(error); } finally { if (button) { button.disabled = false; button.removeAttribute('aria-busy'); button.innerHTML = button.dataset.label; } }
     }
 
     // ---- loading and tabs ----------------------------------------------------------------------
     async function loadOverview() {
         ov = await api('');
-        for (const p of PROVIDERS) {
-            const s = ov.providers[p].summary;
-            setCount('failed', s.failed + s.verification_required);
-            if (p === 'instagram') setCount('messages', s.unread_messages || 0);
-            setCount('comments', s.new_comments);
-        }
+        const sum = key => PROVIDERS.reduce((n, p) => n + (ov.providers[p]?.summary?.[key] || 0), 0);
+        // Counts on the tabs: failed posts on Publishing History, unread messages, new comments (every platform of this page), drafts and scheduled.
+        setCount('history', sum('failed') + sum('verification_required'), 'danger', 'need attention');
+        setCount('messages', ov.providers.instagram?.summary?.unread_messages || 0, 'primary', 'unread');
+        setCount('comments', sum('new_comments'), 'primary', 'new');
+        if (PROVIDER === 'all') { setCount('drafts', ov.posts?.drafts || 0, 'secondary', 'drafts'); setCount('scheduled', ov.posts?.scheduled || 0, 'secondary', 'scheduled'); }
         const missing = PROVIDERS.filter(p => !ov.providers[p].configured);
         const alerts = [];
         if (missing.length) alerts.push(missing.map(p => esc(ov.providers[p].setup_message)).join(' '));
         if (!ov.scheduler.running) alerts.push('Scheduled posts are paused right now and will go out when this is fixed. If this message stays, please contact support.');
-        root.querySelector('[data-so-notice]').innerHTML = alerts.map(html => `<div class="alert alert-warning">${html}</div>`).join('');
+        root.querySelector('[data-so-notice]').innerHTML = alerts.map(html => `<div class="mkt-callout is-warn mb-3"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>${html}</span></div>`).join('');
     }
-    function setCount(tab, value) {
+    function setCount(tab, value, tone = 'primary', what = '') {
         const el = root.querySelector(`[data-so-count="${tab}"]`);
         if (!el) return;
-        el.textContent = value; el.classList.toggle('d-none', !value); el.className = `badge rounded-pill ms-1 ${value ? '' : 'd-none'} text-bg-${tab === 'failed' ? 'danger' : 'primary'}`;
+        el.innerHTML = value ? `${esc(value)}${what ? `<span class="visually-hidden"> ${esc(what)}</span>` : ''}` : '';
+        el.className = `badge rounded-pill ms-1 ${value ? '' : 'd-none'} text-bg-${tone}`;
     }
     const RENDER = {};
     async function show(tab, force = false) {
         if (!RENDER[tab] || (loaded.has(tab) && !force)) return;
         loaded.add(tab);
         const el = panel(tab);
-        if (!el.dataset.ready) el.innerHTML = loading();
-        try { await RENDER[tab](el); el.dataset.ready = '1'; } catch (error) { el.innerHTML = errorBox(error, tab); loaded.delete(tab); }
+        // First load: a skeleton. Reloading a panel (filters, pages, after an action): the old content dims until the new one arrives.
+        if (!el.dataset.ready) el.innerHTML = loading(); else el.classList.add('is-refreshing');
+        el.setAttribute('aria-busy', 'true');
+        try { await RENDER[tab](el); el.dataset.ready = '1'; } catch (error) { el.innerHTML = errorBox(error, tab); loaded.delete(tab); delete el.dataset.ready; }
+        finally { el.classList.remove('is-refreshing'); el.removeAttribute('aria-busy'); }
     }
     const activeTab = () => root.querySelector('[data-so-tab].active')?.dataset.soTab;
     const goto = tab => { const b = root.querySelector(`[data-so-tab="${tab}"]`); if (b) bootstrap.Tab.getOrCreateInstance(b).show(); };
@@ -137,71 +154,90 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             goto(target);
         }
-        const reload = e.target.closest('[data-so-reload]'); if (reload) show(reload.dataset.soReload, true);
+        const reload = e.target.closest('[data-so-reload]');
+        if (reload) { if (reload.dataset.soReload === 'boot') busy(reload, boot); else show(reload.dataset.soReload, true); }
     });
     document.querySelector('[data-so-refresh]')?.addEventListener('click', e => busy(e.currentTarget, async () => { await loadOverview(); loaded.clear(); await show(activeTab(), true); }));
     window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
     // ---- overview ------------------------------------------------------------------------------
     RENDER.overview = async el => {
-        const stat = (label, value, icon, hint = '') => `<div class="col-6 col-xl-3"><div class="card card-body so-stat h-100"><div class="text-muted small"><i class="bi bi-${icon}"></i> ${esc(label)}</div><div class="so-num mt-1">${value}</div>${hint ? `<div class="small text-muted">${hint}</div>` : ''}</div></div>`;
-        let html = '';
-        for (const p of PROVIDERS) {
-            const d = ov.providers[p], s = d.summary, usage = d.usage || {}, plan = d.plan || {};
-            const healthy = d.accounts.filter(a => a.health === 'healthy').length;
-            html += `<h2 class="h6 text-muted text-uppercase mt-2 mb-3"><i class="bi bi-${p}"></i> ${LABEL[p]}${d.configured ? '' : ' <span class="badge text-bg-secondary ms-1">Not available yet</span>'}</h2><div class="row g-3 mb-4">
-                ${stat('Connected accounts', `${d.accounts.length}${planLimit(plan, plan.accounts)}`, 'person-badge', `${healthy} healthy`)}
-                ${stat('Published', esc(s.published), 'check2-circle', 'By Dhanode')}
-                ${stat('Scheduled', esc(s.scheduled), 'clock')}
-                ${stat('Failed or to check', esc(s.failed + s.verification_required), 'exclamation-triangle')}
-                ${p === 'instagram' ? stat('Unread messages', esc(s.unread_messages ?? 0), 'chat-dots') : ''}
-                ${stat(p === 'threads' ? 'New replies' : 'New comments', esc(s.new_comments), 'chat-left-text')}
-                ${stat('Posts this month', `${esc(usage.monthly_posts ?? 0)}${planLimit(plan, plan.monthly_posts)}`, 'calendar-check', plan.has_plan === false ? 'No active plan' : 'Plan limit')}
-                ${stat('Success rate', s.published + s.failed ? `${Math.round(s.published * 100 / (s.published + s.failed))}%` : '<span class="text-muted small">No posts yet</span>', 'graph-up')}
-            </div>`;
+        const kpi = (label, value, icon, hint = '', {alert = false, go = null} = {}) => {
+            const body = `<p class="mkt-kpi-label"><i class="bi bi-${icon}" aria-hidden="true"></i>${esc(label)}</p><p class="mkt-kpi-value">${value}</p>${hint ? `<p class="mkt-kpi-hint">${hint}</p>` : ''}`;
+            return go && panel(go) ? `<a href="#so-${go}" class="mkt-kpi ${alert ? 'is-alert' : ''}" data-so-goto="${go}">${body}</a>` : `<div class="mkt-kpi ${alert ? 'is-alert' : ''}">${body}</div>`;
+        };
+        const sum = key => PROVIDERS.reduce((n, p) => n + (ov.providers[p].summary[key] || 0), 0);
+        const all = accounts().filter(a => a.status !== 'disconnected');
+        const attention = all.filter(a => a.health !== 'healthy');
+        const published = sum('published'), failed = sum('failed'), toCheck = failed + sum('verification_required');
+        const single = PROVIDERS.length === 1 ? ov.providers[PROVIDERS[0]] : null;
+        const posting = single ? `${esc(single.usage?.monthly_posts ?? 0)}${planLimit(single.plan, single.plan?.monthly_posts)}` : esc(PROVIDERS.reduce((n, p) => n + (ov.providers[p].usage?.monthly_posts || 0), 0));
+        let html = `<div class="mkt-kpis mb-4">
+            ${kpi('Connected accounts', `${all.length}${single ? planLimit(single.plan, single.plan?.accounts) : ''}`, 'person-badge', attention.length ? `<span class="text-danger fw-bold">${attention.length} need attention</span>` : (all.length ? 'All working' : 'None yet'), {go: 'accounts'})}
+            ${kpi('Scheduled', esc(sum('scheduled')), 'clock', 'Waiting to go out', {go: panel('calendar') ? 'calendar' : 'scheduled'})}
+            ${kpi('Published', esc(published), 'check2-circle', 'Sent by Dhanode')}
+            ${kpi('Failed or to check', esc(toCheck), 'exclamation-triangle', toCheck ? 'Open to retry or confirm' : 'Nothing to fix', {alert: toCheck > 0, go: panel('history') ? 'history' : null})}
+            ${panel('messages') ? kpi('Unread messages', esc(ov.providers.instagram?.summary?.unread_messages ?? 0), 'chat-dots', '', {go: 'messages'}) : ''}
+            ${panel('comments') ? kpi(PROVIDER === 'threads' ? 'New replies' : 'New comments', esc(sum('new_comments')), 'chat-left-text', '', {go: 'comments'}) : ''}
+            ${kpi('Posts this month', posting, 'calendar-check', single?.plan?.has_plan === false ? 'No active plan' : 'Counts toward your plan')}
+            ${kpi('Success rate', published + failed ? `${Math.round(published * 100 / (published + failed))}%` : '<span class="mkt-na">No posts yet</span>', 'graph-up', published + failed ? `${esc(published)} of ${esc(published + failed)} sent` : '')}
+        </div>`;
+        // The Social Media page covers several platforms: one row each, so a weak platform is easy to spot.
+        if (PROVIDERS.length > 1) {
+            html += `<section class="mkt-panel mb-4" aria-labelledby="soByPlatform"><div class="mkt-panel-head"><h2 id="soByPlatform">By platform</h2></div><div class="table-responsive"><table class="table mkt-table">
+                <thead><tr><th scope="col">Platform</th><th scope="col" class="mkt-num">Accounts</th><th scope="col" class="mkt-num">Scheduled</th><th scope="col" class="mkt-num">Published</th><th scope="col" class="mkt-num">Failed or to check</th><th scope="col" class="mkt-num">Posts this month</th><th scope="col">Status</th></tr></thead><tbody>
+                ${PROVIDERS.map(p => { const d = ov.providers[p], s = d.summary; const bad = d.accounts.filter(a => a.status !== 'disconnected' && a.health !== 'healthy').length;
+                    return `<tr><th scope="row"><span class="mkt-pf-text">${pf(p)} ${LABEL[p]}</span></th><td class="mkt-num">${esc(d.accounts.filter(a => a.status !== 'disconnected').length)}${planLimit(d.plan, d.plan?.accounts)}</td>
+                        <td class="mkt-num">${esc(s.scheduled)}</td><td class="mkt-num">${esc(s.published)}</td><td class="mkt-num ${s.failed + s.verification_required ? 'text-danger fw-bold' : ''}">${esc(s.failed + s.verification_required)}</td>
+                        <td class="mkt-num">${esc(d.usage?.monthly_posts ?? 0)}${planLimit(d.plan, d.plan?.monthly_posts)}</td>
+                        <td>${!d.configured ? pill('', 'Not available yet') : !d.accounts.length ? pill('', 'Not connected') : bad ? pill('warn', `${bad} need attention`) : pill('ok', 'Working')}</td></tr>`; }).join('')}
+                </tbody></table></div></section>`;
         }
-        const upcoming = await api(`/posts?status=scheduled,queued,processing&per_page=5${PROVIDER === 'all' ? '' : `&provider=${PROVIDER}`}`);
-        html += `<div class="row g-3"><div class="col-lg-7"><div class="card h-100"><div class="card-header d-flex justify-content-between align-items-center"><h2 class="h6 mb-0">Coming up</h2>${panel('calendar') ? '<button class="btn btn-sm btn-link" data-so-goto="calendar">Calendar</button>' : ''}</div>
-            <div class="list-group list-group-flush">${upcoming.items.length ? upcoming.items.map(p => `<div class="list-group-item d-flex justify-content-between gap-2"><span class="text-truncate">${esc(p.title || p.caption || 'Untitled')}</span><span class="text-nowrap small">${fmt(p.scheduled_at)} ${badge(p.status)}</span></div>`).join('')
-                : `<div class="list-group-item text-muted small">Nothing scheduled.</div>`}</div></div></div>
-            <div class="col-lg-5"><div class="card h-100"><div class="card-header"><h2 class="h6 mb-0">Health</h2></div><div class="card-body small">
-                <p class="mb-2"><i class="bi bi-${ov.scheduler.running ? 'check-circle text-success' : 'x-circle text-danger'}"></i> Scheduled posts ${ov.scheduler.running ? 'are going out' : 'are paused'}</p>
-                ${accounts().map(a => `<p class="mb-2">${avatar(a.picture_url, a.username, 24)} @${esc(a.username)} <span class="badge text-bg-${HEALTH[a.health][0]}">${HEALTH[a.health][1]}</span>${a.expires_in_days !== null && a.expires_in_days <= 10 ? ` <span class="text-muted">· access ends in ${esc(a.expires_in_days)} days</span>` : ''}</p>`).join('') || '<p class="text-muted mb-0">No accounts connected yet.</p>'}
-                <p class="text-muted mb-0 mt-2">Times shown in ${esc(ov.timezone)}.</p>
-            </div></div></div></div>`;
+        const upcoming = await api(`/posts?status=scheduled,queued,processing&per_page=6${PROVIDER === 'all' ? '' : `&provider=${PROVIDER}`}`);
+        const providersOf = p => [...new Set(p.destinations.map(d => d.provider))];
+        html += `<div class="row g-3"><div class="col-xl-7"><section class="mkt-panel h-100" aria-labelledby="soComing"><div class="mkt-panel-head"><div><h2 id="soComing">Coming up</h2><p>Next posts in ${esc(ov.timezone)}</p></div>${panel('calendar') ? '<button class="btn btn-sm btn-outline-secondary" data-so-goto="calendar"><i class="bi bi-calendar3"></i> Open calendar</button>' : ''}</div>
+            ${upcoming.items.length ? `<ul class="mkt-rows">${upcoming.items.map(p => `<li class="mkt-row"><span class="d-flex gap-1">${providersOf(p).map(x => pf(x)).join('')}</span><span class="mkt-row-main"><span class="mkt-row-title">${esc(p.title || (p.caption || '').split('\n')[0] || 'Untitled')}</span><span class="mkt-row-meta">${fmt(p.scheduled_at)}</span></span><span class="mkt-row-side">${badge(p.status)}<button class="btn btn-sm btn-link p-0" data-post-details="${esc(p.id)}">Details</button></span></li>`).join('')}</ul>`
+                : `<div class="mkt-panel-body">${empty('calendar-plus', 'Nothing scheduled', 'Schedule a post and it appears here with the time it goes out.', can('create') && (panel('compose') || panel('posts')) ? `<button class="btn btn-primary btn-sm" data-so-goto="${panel('compose') ? 'compose' : 'posts'}" data-so-create><i class="bi bi-pencil-square"></i> Create a post</button>` : '')}</div>`}</section></div>
+            <div class="col-xl-5"><section class="mkt-panel h-100" aria-labelledby="soHealth"><div class="mkt-panel-head"><h2 id="soHealth">Account health</h2>${pill(ov.scheduler.running ? 'ok' : 'bad', ov.scheduler.running ? 'Scheduler running' : 'Scheduler paused')}</div>
+                ${all.length ? `<ul class="mkt-rows">${all.map(a => `<li class="mkt-row"><span class="position-relative">${avatar(a.picture_url, a.username, 34)}</span><span class="mkt-row-main"><span class="mkt-row-title">${esc(a.name || a.username)}</span><span class="mkt-row-meta">${pf(a.provider)} @${esc(a.username)}${a.expires_in_days !== null && a.expires_in_days <= 10 ? ` · <span class="${a.expires_in_days <= 3 ? 'text-danger fw-bold' : ''}">access ends in ${esc(a.expires_in_days)} days</span>` : ''}</span></span><span class="mkt-row-side">${health(a)}${a.health !== 'healthy' && can('manage') ? `<button class="btn btn-sm btn-outline-secondary" data-so-connect="${esc(a.provider)}">Reconnect</button>` : ''}</span></li>`).join('')}</ul>`
+                    : `<div class="mkt-panel-body">${empty('person-plus', 'No accounts connected', 'Connect an account to publish, schedule and see results here.', '<button class="btn btn-outline-primary btn-sm" data-so-goto="accounts">Connect an account</button>')}</div>`}
+            </section></div></div>`;
         el.innerHTML = html;
     };
 
     // ---- accounts ------------------------------------------------------------------------------
     RENDER.accounts = async el => {
-        el.innerHTML = PROVIDERS.map(p => {
+        const HELP = {instagram: 'Business and Creator (professional) accounts only. Personal Instagram accounts cannot be connected through the official API.',
+            threads: 'Connect the Threads profile you publish with. Instagram access does not include Threads: Threads asks for its own permission.'};
+        el.innerHTML = `<div class="mkt-gap">${PROVIDERS.map(p => {
             const d = ov.providers[p];
             const list = d.accounts;
-            return `<div class="card mb-3"><div class="card-body d-flex flex-wrap gap-3 justify-content-between align-items-center">
-                <div><h2 class="h5 mb-1"><i class="bi bi-${p}"></i> ${LABEL[p]} accounts</h2><p class="text-muted small mb-0">${p === 'instagram' ? 'Business and Creator (professional) accounts only. Personal Instagram accounts cannot be connected through the official API.' : 'Connect the Threads profile you publish with. Instagram access does not include Threads: Threads asks for its own permission.'}</p></div>
-                <button class="btn btn-primary so-brand" data-so-connect="${p}" ${d.configured && can('manage') ? '' : 'disabled'} title="${d.configured ? (can('manage') ? '' : 'Your role cannot connect accounts') : esc(d.setup_message)}"><i class="bi bi-plus-lg"></i> Connect ${LABEL[p]}</button>
-            </div></div>
-            <div class="row g-3 mb-4">${list.length ? list.map(a => accountCard(a)).join('') : `<div class="col-12">${empty(p, `No ${LABEL[p]} account connected`, d.configured ? 'Connect an account to publish and manage it here.' : d.setup_message)}</div>`}</div>`;
-        }).join('');
+            const why = !d.configured ? d.setup_message : !can('manage') ? 'Your role cannot connect accounts. Ask the business owner.' : '';
+            return `<section class="mkt-panel" aria-labelledby="soAcc-${p}"><div class="mkt-panel-head"><div class="d-flex gap-3 align-items-center">${pf(p, 'lg')}<div><h2 id="soAcc-${p}">${LABEL[p]} accounts</h2><p>${esc(HELP[p] || '')}</p></div></div>
+                <div class="text-md-end"><button class="btn btn-primary btn-sm" data-so-connect="${p}" ${why ? 'disabled' : ''} ${why ? `aria-describedby="soWhy-${p}"` : ''}><i class="bi bi-plus-lg"></i> Connect ${LABEL[p]}</button>${why ? `<p class="small text-muted mb-0 mt-1" id="soWhy-${p}">${esc(why)}</p>` : ''}</div></div>
+                <div class="mkt-panel-body">${list.length ? `<div class="row g-3">${list.map(a => accountCard(a)).join('')}</div>` : empty('person-plus', `No ${LABEL[p]} account connected`, d.configured ? 'Connect an account to publish and manage it here.' : d.setup_message)}</div></section>`;
+        }).join('')}</div>`;
     };
-    const accountCard = a => `<div class="col-md-6 col-xl-4"><div class="card h-100"><div class="card-body">
-        <div class="d-flex gap-3 align-items-center mb-3"><span class="${a.provider === 'instagram' ? 'so-ig-ring' : ''}">${avatar(a.picture_url, a.username, 52)}</span>
-            <div class="min-w-0"><div class="fw-semibold text-truncate">${esc(a.name || a.username)}</div><div class="text-muted small">@${esc(a.username)}${a.account_type ? ` · ${esc(a.account_type)}` : ''}</div>
-            <span class="badge text-bg-${HEALTH[a.health][0]}">${HEALTH[a.health][1]}</span></div></div>
-        <dl class="row small mb-0">
-            <dt class="col-5 fw-normal text-muted">Followers</dt><dd class="col-7">${num(a.followers)}</dd>
-            <dt class="col-5 fw-normal text-muted">Access until</dt><dd class="col-7">${a.expires_at ? fmt(a.expires_at) : '—'}</dd>
-            ${a.provider === 'instagram' ? `<dt class="col-5 fw-normal text-muted">Messages & comments</dt><dd class="col-7">${a.webhooks === 'subscribed' ? 'Receiving' : a.webhooks === 'error' ? `<span class="text-danger">Not receiving</span>` : 'Not yet'}</dd>` : ''}
-            <dt class="col-5 fw-normal text-muted">Permissions</dt><dd class="col-7">${a.scopes.map(s => `<span class="badge text-bg-light border me-1 mb-1">${esc(s.replace(/^(instagram_business_|threads_)/, ''))}</span>`).join('')}</dd>
-            <dt class="col-5 fw-normal text-muted">Last check</dt><dd class="col-7">${fmt(a.last_checked_at)}</dd>
+    const accountCard = a => {
+        const perms = scopeNames(a.scopes);
+        return `<div class="col-md-6 col-xxl-4"><article class="mkt-panel h-100 d-flex flex-column" aria-label="${esc(LABEL[a.provider])} account @${esc(a.username)}"><div class="mkt-panel-body flex-grow-1">
+        <div class="d-flex gap-3 align-items-center mb-3"><span class="${a.provider === 'instagram' ? 'so-ig-ring' : ''}">${avatar(a.picture_url, a.username, 48)}</span>
+            <div class="min-w-0 flex-grow-1"><div class="fw-bold text-truncate">${esc(a.name || a.username)}</div><div class="mkt-muted small text-truncate">@${esc(a.username)}${a.account_type ? ` · ${esc(a.account_type)}` : ''}</div></div>${health(a)}</div>
+        <dl class="mkt-dl">
+            <dt>Followers</dt><dd class="mkt-num">${num(a.followers)}</dd>
+            <dt>Access until</dt><dd>${a.expires_at ? `${fmt(a.expires_at)}${a.expires_in_days !== null && a.expires_in_days <= 10 ? ` <span class="${a.expires_in_days <= 3 ? 'text-danger' : 'text-warning-emphasis'} fw-bold">(${esc(a.expires_in_days)} days left)</span>` : ''}` : '—'}</dd>
+            ${a.provider === 'instagram' ? `<dt>Messages & comments</dt><dd>${a.webhooks === 'subscribed' ? 'Receiving' : a.webhooks === 'error' ? '<span class="text-danger fw-bold">Not receiving</span>' : 'Not yet'}</dd>` : ''}
+            <dt>Permissions</dt><dd>${perms.length ? esc(perms.join(', ')) : '—'}</dd>
+            <dt>Last check</dt><dd>${fmt(a.last_checked_at)}</dd>
         </dl>
-        ${a.last_error ? `<div class="alert alert-warning small mt-2 mb-0">${esc(a.last_error)}</div>` : ''}
-        ${a.webhook_error ? `<div class="alert alert-warning small mt-2 mb-0">${esc(a.webhook_error)}</div>` : ''}
-    </div><div class="card-footer d-flex flex-wrap gap-2">
-        ${a.status === 'disconnected' ? '' : `<button class="btn btn-sm btn-outline-primary" data-so-check="${esc(a.id)}" ${can('manage') ? '' : 'disabled'}><i class="bi bi-heart-pulse"></i> Check</button>`}
-        ${a.health !== 'healthy' ? `<button class="btn btn-sm btn-outline-warning" data-so-connect="${esc(a.provider)}" ${can('manage') ? '' : 'disabled'}><i class="bi bi-arrow-repeat"></i> Reconnect</button>` : ''}
+        ${a.last_error ? `<div class="mkt-callout is-warn mt-3"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>${esc(a.last_error)}</span></div>` : ''}
+        ${a.webhook_error ? `<div class="mkt-callout is-warn mt-2"><i class="bi bi-broadcast" aria-hidden="true"></i><span>${esc(a.webhook_error)}</span></div>` : ''}
+    </div><div class="mkt-panel-foot">
+        ${a.status === 'disconnected' ? '' : `<button class="btn btn-sm btn-outline-secondary" data-so-check="${esc(a.id)}" ${can('manage') ? '' : 'disabled'}><i class="bi bi-heart-pulse"></i> Check</button>`}
+        ${a.health !== 'healthy' ? `<button class="btn btn-sm btn-primary" data-so-connect="${esc(a.provider)}" ${can('manage') ? '' : 'disabled'}><i class="bi bi-arrow-repeat"></i> Reconnect</button>` : ''}
         ${a.status === 'disconnected' ? '' : `<button class="btn btn-sm btn-outline-danger ms-auto" data-so-disconnect="${esc(a.id)}" data-name="@${esc(a.username)}" ${can('manage') ? '' : 'disabled'}><i class="bi bi-x-circle"></i> Disconnect</button>`}
-    </div></div></div>`;
+    </div></article></div>`;
+    };
     root.addEventListener('click', e => {
         const connect = e.target.closest('[data-so-connect]');
         if (connect) busy(connect, async () => { const d = await api(`/connect/${connect.dataset.soConnect}`, {method: 'POST', body: {client: 'web'}}); dirty = false; window.location.href = d.url; });
@@ -214,7 +250,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // ---- composer ------------------------------------------------------------------------------
-    let post = null, composerTab = null, postsMode = null;
+    let post = null, composerTab = null, postsMode = null, prefillWhen = null;
     function resetComposer() { post = null; dirty = false; ['compose', 'reels', 'stories', 'posts'].forEach(t => { if (panel(t)) { loaded.delete(t); delete panel(t).dataset.ready; } }); }
     async function edit(id) {
         post = await api(`/posts/${id}`);
@@ -239,49 +275,54 @@ document.addEventListener('DOMContentLoaded', () => {
             const defaultFormat = a => fixedFormat || (a.provider === 'threads' ? 'text' : 'image');
             const opts = p.options || {};
             const editable = !post || ['draft', 'scheduled'].includes(post.status);
-            el.innerHTML = `<div class="row g-4"><div class="col-xl-7"><form class="card" data-so-form novalidate>
-                <div class="card-header d-flex justify-content-between align-items-center"><h2 class="h6 mb-0">${post ? (editable ? 'Edit post' : 'Post') : fixedFormat === 'reel' ? 'New Reel' : fixedFormat === 'story' ? 'New Story' : PROVIDER === 'threads' ? 'New thread' : 'New post'}</h2><span data-so-status>${post ? badge(post.status) : '<span class="badge text-bg-light">Not saved</span>'}</span></div>
-                <div class="card-body"><fieldset ${editable ? '' : 'disabled'}>
-                <div class="mb-3"><label class="form-label" for="soTitle">Internal title <span class="text-muted small">(only you see this)</span></label><input class="form-control" id="soTitle" name="title" maxlength="150" value="${esc(p.title || '')}"></div>
-                <div class="mb-3"><span class="form-label d-block">Publish to</span>
+            // A day picked on the calendar ("+" on a day) arrives here as the suggested schedule time.
+            const when = p.scheduled_local || (!post && prefillWhen) || '';
+            prefillWhen = null;
+            let step = 0;
+            const group = (title, body, aside = '') => `<div class="mkt-field-group"><div class="mkt-field-label"><span><span class="mkt-step-no" aria-hidden="true">${++step}</span>${title}</span>${aside}</div>${body}</div>`;
+            el.innerHTML = `<div class="mkt-composer"><form class="mkt-panel" data-so-form novalidate>
+                <div class="mkt-panel-head"><h2>${post ? (editable ? 'Edit post' : 'Post') : fixedFormat === 'reel' ? 'New Reel' : fixedFormat === 'story' ? 'New Story' : PROVIDER === 'threads' ? 'New thread' : 'New post'}</h2><span data-so-status>${post ? badge(post.status) : pill('', 'Not saved')}</span></div>
+                <div class="mkt-panel-body"><fieldset ${editable ? '' : 'disabled'}>
+                ${group('Where to publish', `<div class="mkt-dest-list" role="group" aria-label="Accounts to publish to">
                     ${list.map(a => { const d = chosen[a.id]; const formats = ov.providers[a.provider].formats.filter(f => !fixedFormat || f === fixedFormat);
-                        return `<div class="d-flex flex-wrap align-items-center gap-2 border rounded p-2 mb-2"><div class="form-check mb-0 flex-grow-1"><input class="form-check-input" type="checkbox" id="soDest${esc(a.id)}" data-dest="${esc(a.id)}" data-provider="${a.provider}" ${d || (!post && list.length === 1) ? 'checked' : ''} ${a.health === 'reconnect_required' ? 'disabled' : ''}>
-                        <label class="form-check-label" for="soDest${esc(a.id)}"><i class="bi bi-${a.provider}"></i> @${esc(a.username)}${a.health === 'reconnect_required' ? ' <span class="badge text-bg-danger">Reconnect required</span>' : ''}</label></div>
-                        <select class="form-select form-select-sm w-auto" data-format="${esc(a.id)}" aria-label="Format for @${esc(a.username)}" ${fixedFormat ? 'disabled' : ''}>${formats.map(f => `<option value="${f}" ${(d?.format || defaultFormat(a)) === f ? 'selected' : ''}>${FORMAT_LABEL[f]}</option>`).join('')}</select>
-                        ${fixedFormat === 'story' ? '' : `<button type="button" class="btn btn-sm btn-link p-0" data-dcap-toggle="${esc(a.id)}" aria-expanded="${d?.caption ? 'true' : 'false'}">Own caption</button>
-                        <textarea class="form-control form-control-sm w-100 ${d?.caption ? '' : 'd-none'}" rows="2" maxlength="${LIMIT[a.provider]}" data-dcap="${esc(a.id)}" aria-label="Caption only for @${esc(a.username)}" placeholder="Caption only for @${esc(a.username)}. Leave empty to use the main caption.">${esc(d?.caption || '')}</textarea>`}</div>`; }).join('')}
-                    ${(p.destinations || []).filter(d => !providers.includes(d.provider)).map(d => `<div class="small text-muted"><i class="bi bi-${d.provider}"></i> Also goes to @${esc(d.account?.username)} (${LABEL[d.provider]}). Edit it on the Social Media page.</div>`).join('')}
-                </div>
-                <div class="mb-3"><div class="d-flex justify-content-between align-items-end"><label class="form-label" for="soCaption">${fixedFormat === 'story' ? 'Note (Stories show no caption)' : 'Caption'}</label>
-                    <button type="button" class="btn btn-sm btn-outline-primary mb-1" data-so-ai ${ov.providers[providers[0]].plan?.ai_content ? '' : 'disabled title="AI captions are not part of your plan"'}><i class="bi bi-stars"></i> Write with AI</button></div>
-                    <textarea class="form-control" id="soCaption" name="caption" rows="7" maxlength="5000">${esc(p.caption || '')}</textarea>
-                    <div class="d-flex justify-content-between small mt-1"><span class="text-muted">Hashtags, emojis, Hindi and line breaks are kept as written.</span><span data-so-counter></span></div>
-                </div>
-                ${providers.includes('threads') ? `<div class="mb-3" data-so-threadparts><span class="form-label d-block">More posts in this thread <span class="text-muted small">(Threads only, each up to 500 characters)</span></span>
-                    <div data-parts>${(opts.thread_parts || []).map((t, i) => partRow(t, i)).join('')}</div>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" data-add-part><i class="bi bi-plus"></i> Add a post to the thread</button></div>
-                    <div class="row g-2 mb-3"><div class="col-md-4"><label class="form-label small" for="soTopic">Topic tag</label><input class="form-control form-control-sm" id="soTopic" maxlength="50" value="${esc(opts.topic_tag || '')}"></div>
-                    <div class="col-md-4"><label class="form-label small" for="soReplyCtl">Who can reply</label><select class="form-select form-select-sm" id="soReplyCtl">${['everyone', 'accounts_you_follow', 'mentioned_only', 'followers_only'].map(v => `<option value="${v}" ${opts.reply_control === v ? 'selected' : ''}>${v.replaceAll('_', ' ')}</option>`).join('')}</select></div>
-                    <div class="col-md-4"><label class="form-label small" for="soLink">Link card (text posts)</label><input class="form-control form-control-sm" id="soLink" type="url" placeholder="https://" value="${esc(opts.link_attachment || '')}"></div></div>` : ''}
-                ${providers.includes('instagram') ? `<div class="row g-2 mb-3"><div class="col-md-8"><label class="form-label small" for="soAlt">Alt text for photos</label><input class="form-control form-control-sm" id="soAlt" maxlength="1000" value="${esc(opts.alt_text || '')}"></div>
-                    <div class="col-md-4 d-flex align-items-end"><div class="form-check"><input class="form-check-input" type="checkbox" id="soShareFeed" ${opts.share_to_feed === false ? '' : 'checked'}><label class="form-check-label small" for="soShareFeed">Also show Reels in the feed</label></div></div></div>` : ''}
-                <div class="mb-2"><span class="form-label d-block">Photos and videos</span>
-                    <label class="so-drop d-block p-3 text-center small text-muted" data-so-drop><input type="file" class="visually-hidden" data-so-file multiple accept="image/jpeg,image/png,video/mp4,video/quicktime">
-                        <i class="bi bi-cloud-arrow-up fs-4 d-block"></i>Drop files or <span class="text-primary">choose</span>. JPEG photos (PNG for Threads) up to 8 MB; MP4 or MOV videos. ${post ? '' : 'The draft is saved first.'}</label>
+                        return `<div class="mkt-dest"><div class="form-check"><input class="form-check-input" type="checkbox" id="soDest${esc(a.id)}" data-dest="${esc(a.id)}" data-provider="${a.provider}" ${d || (!post && list.length === 1) ? 'checked' : ''} ${a.health === 'reconnect_required' ? 'disabled' : ''}>
+                        <label class="form-check-label" for="soDest${esc(a.id)}">${pf(a.provider)}${avatar(a.picture_url, a.username, 22)}<span>@${esc(a.username)}</span></label></div>
+                        ${a.health === 'reconnect_required' ? `<div>${pill('bad', 'Reconnect required')}</div>` : ''}
+                        <div class="mkt-dest-opts"><select class="form-select form-select-sm" data-format="${esc(a.id)}" aria-label="Format for @${esc(a.username)}" ${fixedFormat ? 'disabled' : ''}>${formats.map(f => `<option value="${f}" ${(d?.format || defaultFormat(a)) === f ? 'selected' : ''}>${FORMAT_LABEL[f]}</option>`).join('')}</select>
+                        ${fixedFormat === 'story' ? '' : `<button type="button" class="btn btn-sm btn-link px-1" data-dcap-toggle="${esc(a.id)}" aria-expanded="${d?.caption ? 'true' : 'false'}"><i class="bi bi-pencil"></i> Own caption</button>`}</div>
+                        ${fixedFormat === 'story' ? '' : `<textarea class="form-control form-control-sm ${d?.caption ? '' : 'd-none'}" rows="2" maxlength="${LIMIT[a.provider]}" data-dcap="${esc(a.id)}" aria-label="Caption only for @${esc(a.username)}" placeholder="Caption only for @${esc(a.username)}. Leave empty to use the main caption.">${esc(d?.caption || '')}</textarea>`}</div>`; }).join('')}</div>
+                    ${(p.destinations || []).filter(d => !providers.includes(d.provider)).map(d => `<div class="small mkt-muted mt-2">${pf(d.provider)} Also goes to @${esc(d.account?.username)} (${LABEL[d.provider]}). Edit it on the Social Media page.</div>`).join('')}`,
+                    list.length > 1 ? '<span class="small mkt-muted fw-semibold">One post, many accounts</span>' : '')}
+                ${group(fixedFormat === 'story' ? 'Note' : 'Caption', `<label class="visually-hidden" for="soCaption">${fixedFormat === 'story' ? 'Note (Stories show no caption)' : 'Caption'}</label>
+                    <textarea class="form-control" id="soCaption" name="caption" rows="7" maxlength="5000" placeholder="${fixedFormat === 'story' ? 'Stories show no caption. Keep a note for your team.' : 'Write your caption. Hashtags, emojis, Hindi and line breaks are kept as written.'}">${esc(p.caption || '')}</textarea>
+                    <div class="d-flex justify-content-between small mt-1"><span class="mkt-muted">${fixedFormat === 'story' ? 'Stories show no caption.' : 'Each account can have its own caption: use "Own caption" above.'}</span><span data-so-counter aria-live="polite"></span></div>
+                    ${providers.includes('threads') ? `<div class="mt-3" data-so-threadparts><span class="form-label d-block small fw-bold">More posts in this thread <span class="mkt-muted fw-normal">(Threads only, each up to 500 characters)</span></span>
+                        <div data-parts>${(opts.thread_parts || []).map((t, i) => partRow(t, i)).join('')}</div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-add-part><i class="bi bi-plus"></i> Add a post to the thread</button></div>
+                        <div class="row g-2 mt-1"><div class="col-md-4"><label class="form-label small" for="soTopic">Topic tag</label><input class="form-control form-control-sm" id="soTopic" maxlength="50" value="${esc(opts.topic_tag || '')}"></div>
+                        <div class="col-md-4"><label class="form-label small" for="soReplyCtl">Who can reply</label><select class="form-select form-select-sm" id="soReplyCtl">${['everyone', 'accounts_you_follow', 'mentioned_only', 'followers_only'].map(v => `<option value="${v}" ${opts.reply_control === v ? 'selected' : ''}>${v.replaceAll('_', ' ')}</option>`).join('')}</select></div>
+                        <div class="col-md-4"><label class="form-label small" for="soLink">Link card (text posts)</label><input class="form-control form-control-sm" id="soLink" type="url" placeholder="https://" value="${esc(opts.link_attachment || '')}"></div></div>` : ''}`,
+                    `<button type="button" class="btn btn-sm btn-outline-primary" data-so-ai ${ov.providers[providers[0]].plan?.ai_content ? '' : 'disabled aria-describedby="soAiOff"'}><i class="bi bi-stars"></i> Write with AI</button>${ov.providers[providers[0]].plan?.ai_content ? '' : '<span class="visually-hidden" id="soAiOff">AI captions are not part of your plan</span>'}`)}
+                ${group('Photos and videos', `<label class="so-drop d-block p-3 text-center small mkt-muted" data-so-drop><input type="file" class="visually-hidden" data-so-file multiple accept="image/jpeg,image/png,video/mp4,video/quicktime">
+                        <i class="bi bi-cloud-arrow-up fs-4 d-block" aria-hidden="true"></i><strong class="text-body">Drop files here or <span class="text-primary">choose</span></strong><br>JPEG photos (PNG for Threads) up to 8 MB; MP4 or MOV videos up to 1 GB. ${post ? '' : 'The draft is saved first.'}</label>
                     <div class="progress mt-2 d-none" role="progressbar" aria-label="Upload progress" data-so-progress><div class="progress-bar" style="width:0%"></div></div>
                     <div class="so-media-list mt-2" data-so-media>${(p.media || []).map(mediaTile).join('')}</div>
                     ${fixedFormat === 'reel' || p.media?.some(m => m.kind === 'video') ? `<label class="btn btn-sm btn-outline-secondary mt-2"><input type="file" class="visually-hidden" data-so-cover accept="image/jpeg"><i class="bi bi-image"></i> ${p.media?.some(m => m.role === 'cover') ? 'Replace' : 'Add'} Reel cover (JPEG)</label>` : ''}
-                </div>
-                <div class="text-danger small" data-so-form-error role="alert"></div>
+                    ${providers.includes('instagram') ? `<div class="row g-2 mt-2"><div class="col-md-8"><label class="form-label small" for="soAlt">Alt text for photos</label><input class="form-control form-control-sm" id="soAlt" maxlength="1000" value="${esc(opts.alt_text || '')}" placeholder="Describe the photo for people who use screen readers"></div>
+                        <div class="col-md-4 d-flex align-items-end"><div class="form-check"><input class="form-check-input" type="checkbox" id="soShareFeed" ${opts.share_to_feed === false ? '' : 'checked'}><label class="form-check-label small" for="soShareFeed">Also show Reels in the feed</label></div></div></div>` : ''}`)}
+                ${group('Details', `<label class="form-label small" for="soTitle">Internal title <span class="mkt-muted">(only your team sees this)</span></label><input class="form-control" id="soTitle" name="title" maxlength="150" value="${esc(p.title || '')}" placeholder="e.g. Diwali offer, week 2">`)}
+                <div class="text-danger small mt-3 fw-semibold" data-so-form-error role="alert"></div>
                 </fieldset></div>
-                <div class="card-footer d-flex flex-wrap gap-2 align-items-center">
+                <div class="mkt-actionbar">
                     ${editable ? `<button type="button" class="btn btn-outline-secondary" data-so-save><i class="bi bi-save"></i> Save draft</button>
-                    <div class="input-group input-group-sm w-auto"><input type="datetime-local" class="form-control" data-so-when value="${esc(p.scheduled_local || '')}" aria-label="Schedule date and time (${esc(ov.timezone)})"><button type="button" class="btn btn-outline-primary" data-so-schedule><i class="bi bi-clock"></i> ${post?.status === 'scheduled' ? 'Reschedule' : 'Schedule'}</button></div>
-                    <button type="button" class="btn btn-primary so-brand ms-auto" data-so-publish><i class="bi bi-send"></i> Publish now</button>` : `<span class="text-muted small">This post was already sent and cannot be edited. Duplicate it to reuse the content.</span>`}
-                    ${post ? `<button type="button" class="btn btn-outline-secondary" data-so-new>New post</button>` : ''}
-                </div></form></div>
-                <div class="col-xl-5"><div class="position-sticky" style="top:1rem"><h2 class="h6 text-muted">Preview</h2><div data-so-preview></div>
-                ${post?.destinations?.length ? `<div class="card mt-3"><div class="card-header"><h3 class="h6 mb-0">Destinations</h3></div><ul class="list-group list-group-flush" data-so-dests>${post.destinations.map(destRow).join('')}</ul></div>` : ''}</div></div></div>`;
+                    <div class="mkt-when"><label class="visually-hidden" for="soWhen${composerTab}">Schedule date and time (${esc(ov.timezone)})</label><input type="datetime-local" class="form-control form-control-sm" id="soWhen${composerTab}" data-so-when value="${esc(when)}" aria-describedby="soTz${composerTab}"><span class="small mkt-muted text-nowrap" id="soTz${composerTab}">${esc(ov.timezone)}</span><button type="button" class="btn btn-sm btn-outline-primary text-nowrap" data-so-schedule><i class="bi bi-clock"></i> ${post?.status === 'scheduled' ? 'Reschedule' : 'Schedule'}</button></div>
+                    <button type="button" class="btn btn-primary ms-auto" data-so-publish><i class="bi bi-send"></i> Publish now</button>` : `<span class="mkt-muted small">This post was already sent and cannot be edited. Duplicate it to reuse the content.</span>`}
+                    ${post ? `<button type="button" class="btn btn-outline-secondary ${editable ? '' : 'ms-auto'}" data-so-new><i class="bi bi-plus-lg"></i> New post</button>` : ''}
+                </div></form>
+                <aside class="mkt-composer-side" aria-label="Preview">
+                    <section class="mkt-panel"><div class="mkt-panel-head"><div><h2>Preview</h2><p>How it looks on each platform you picked</p></div></div><div class="mkt-panel-body" data-so-preview></div></section>
+                    ${post?.destinations?.length ? `<section class="mkt-panel"><div class="mkt-panel-head"><h3>Destinations</h3></div><ul class="list-group list-group-flush" data-so-dests>${post.destinations.map(destRow).join('')}</ul></section>` : ''}
+                </aside></div>`;
             wireComposer(el, fixedFormat);
         };
     }
@@ -289,7 +330,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const mediaTile = m => `<div class="so-media-item" data-media="${esc(m.id)}"><div class="so-thumb">${m.kind === 'image' ? `<img src="${esc(m.url)}" alt="${esc(m.name)}" loading="lazy">` : '<i class="bi bi-camera-video"></i>'}</div>
         <div class="p-1 d-flex justify-content-between align-items-center gap-1"><span class="text-truncate" title="${esc(m.name)}">${m.role === 'cover' ? '<span class="badge text-bg-dark">Cover</span> ' : ''}${esc(m.width && m.height ? `${m.width}×${m.height}` : m.name)}${m.duration_seconds ? ` · ${Math.round(m.duration_seconds)}s` : ''}</span>
         <button type="button" class="btn btn-sm btn-link text-danger p-0" data-remove-media="${esc(m.id)}" aria-label="Remove ${esc(m.name)}"><i class="bi bi-trash"></i></button></div></div>`;
-    const destRow = d => `<li class="list-group-item small"><div class="d-flex justify-content-between gap-2"><span><i class="bi bi-${d.provider}"></i> @${esc(d.account?.username)} · ${FORMAT_LABEL[d.format] || d.format}</span>${badge(d.status)}</div>
+    const destRow = d => `<li class="list-group-item small"><div class="d-flex justify-content-between align-items-center gap-2"><span class="mkt-pf-text">${pf(d.provider)} @${esc(d.account?.username)} · ${esc(FORMAT_LABEL[d.format] || d.format)}</span>${badge(d.status)}</div>
         ${d.error ? `<div class="text-danger mt-1">${esc(d.error)}</div>` : ''}${d.next_attempt_at && ['queued', 'processing', 'publishing'].includes(d.status) ? `<div class="text-muted">Next step ${fmt(d.next_attempt_at)}</div>` : ''}
         ${safeLink(d.permalink) ? `<a href="${esc(d.permalink)}" target="_blank" rel="noopener noreferrer">View on ${LABEL[d.provider]} <i class="bi bi-box-arrow-up-right"></i></a>` : ''}</li>`;
 
@@ -331,17 +372,17 @@ document.addEventListener('DOMContentLoaded', () => {
             } catch (error) { formError.textContent = error.message; throw error; }
         };
         const rerender = () => { delete el.dataset.ready; show(composerTab, true); };
-        el.querySelector('[data-so-save]')?.addEventListener('click', e => busy(e.currentTarget, async () => { await save(); toast('Draft saved.'); rerender(); loaded.delete('drafts'); }));
+        el.querySelector('[data-so-save]')?.addEventListener('click', e => busy(e.currentTarget, async () => { await save(); toast('Draft saved.'); rerender(); loaded.delete('drafts'); loadOverview().catch(() => {}); }));
         el.querySelector('[data-so-new]')?.addEventListener('click', () => { if (dirty && !confirm('Discard unsaved changes?')) return; resetComposer(); show(composerTab, true); });
         el.querySelector('[data-so-publish]')?.addEventListener('click', () => {
             const dests = selected();
             if (!dests.length) { formError.textContent = 'Choose at least one account.'; return; }
-            open('Publish now', `<p>This post is approved by you and sent now to:</p><ul>${dests.map(d => `<li><i class="bi bi-${d.provider}"></i> @${esc(accounts().find(a => a.id === d.connection_id)?.username)} · ${FORMAT_LABEL[d.format]}</li>`).join('')}</ul><p class="small text-muted mb-0">${(() => { const apps = [...new Set(dests.map(d => LABEL[d.provider]))]; return `Dhanode shows "Published" only after ${apps.join(' and ')} ${apps.length > 1 ? 'confirm' : 'confirms'} it.`; })()}</p>`, async () => {
+            open('Publish now', `<p>This post is approved by you and sent now to:</p><ul>${dests.map(d => `<li><i class="bi bi-${d.provider}"></i> @${esc(accounts().find(a => a.id === d.connection_id)?.username)} · ${esc(FORMAT_LABEL[d.format] || d.format)}</li>`).join('')}</ul><p class="small text-muted mb-0">${(() => { const apps = [...new Set(dests.map(d => LABEL[d.provider]))]; return `Dhanode shows "Published" only after ${apps.join(' and ')} ${apps.length > 1 ? 'confirm' : 'confirms'} it.`; })()}</p>`, async () => {
                 await save();
                 post = await api(`/posts/${post.id}/publish`, {method: 'POST'});
                 toast('Sent for publishing. Status updates appear below.', 'info');
                 ['drafts', 'scheduled', 'history', 'calendar', 'overview'].forEach(t => loaded.delete(t));
-                rerender(); pollPost(post.id);
+                rerender(); pollPost(post.id); loadOverview().catch(() => {});
             }, 'Publish');
         });
         el.querySelector('[data-so-schedule]')?.addEventListener('click', e => {
@@ -352,7 +393,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 post = await api(`/posts/${post.id}/schedule`, {method: 'POST', body: {scheduled_at: when, timezone: ov.timezone}});
                 toast(`Scheduled for ${fmt(post.scheduled_at)}.`);
                 ['drafts', 'scheduled', 'calendar', 'overview'].forEach(t => loaded.delete(t));
-                rerender();
+                rerender(); loadOverview().catch(() => {});
             });
         });
         el.querySelector('[data-add-part]')?.addEventListener('click', () => {
@@ -370,7 +411,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (opening) area.focus(); else { area.value = ''; dirty = true; update(); }
             }
             const rmMedia = e.target.closest('[data-remove-media]');
-            if (rmMedia && post) busy(rmMedia, async () => { await api(`/posts/${post.id}/media/${rmMedia.dataset.removeMedia}`, {method: 'DELETE'}); post = await api(`/posts/${post.id}`); rerender(); });
+            // Unsaved text is saved first: the form is drawn again from the saved post afterwards.
+            if (rmMedia && post) busy(rmMedia, async () => { if (dirty) await save(); await api(`/posts/${post.id}/media/${rmMedia.dataset.removeMedia}`, {method: 'DELETE'}); post = await api(`/posts/${post.id}`); rerender(); });
             if (e.target.closest('[data-so-ai]')) aiDialog(caption, selected()[0]?.provider || PROVIDERS[0], fixedFormat || selected()[0]?.format, update);
         });
         const drop = el.querySelector('[data-so-drop]');
@@ -382,7 +424,8 @@ document.addEventListener('DOMContentLoaded', () => {
         async function upload(files, role) {
             if (!files.length) return;
             try {
-                if (!post) await save();
+                // New post: the draft is saved first. Changed post: the changes are saved first, so the redraw after the upload keeps them.
+                if (!post || dirty) await save();
                 const postId = post.id;
                 const bar = el.querySelector('[data-so-progress]');
                 for (const [i, file] of files.entries()) {
@@ -469,9 +512,13 @@ document.addEventListener('DOMContentLoaded', () => {
     function preview(box, dests, data) {
         const providers = [...new Set(dests.map(d => d.provider))];
         const media = (post?.media || []).filter(m => m.role === 'item');
-        if (!providers.length) { box.innerHTML = '<p class="text-muted small">Choose an account to see the preview.</p>'; return; }
+        if (!providers.length) { box.innerHTML = empty('eye', 'Nothing to preview yet', 'Pick at least one account under "Where to publish" to see how the post will look.'); return; }
         box.innerHTML = providers.map(p => {
-            const d = dests.find(x => x.provider === p), a = accounts(p).find(x => x.id === d.connection_id) || {}, text = d.caption || data.caption;
+            const d = dests.find(x => x.provider === p);
+            return `<p class="small fw-bold mb-2 d-flex align-items-center gap-2">${pf(p)} ${LABEL[p]} · ${esc(FORMAT_LABEL[d.format] || d.format)}${dests.filter(x => x.provider === p).length > 1 ? ` <span class="mkt-muted fw-semibold">(+${dests.filter(x => x.provider === p).length - 1} more account${dests.filter(x => x.provider === p).length > 2 ? 's' : ''})</span>` : ''}</p>${previewCard(p, d)}`;
+        }).join('');
+        function previewCard(p, d) {
+            const a = accounts(p).find(x => x.id === d.connection_id) || {}, text = d.caption || data.caption;
             const mediaHtml = media.length ? `<div class="so-preview-media ${d.format === 'story' || d.format === 'reel' ? 'so-story' : ''}" style="${d.format === 'story' || d.format === 'reel' ? '' : 'aspect-ratio:4/5'}">${media[0].kind === 'image' ? `<img src="${esc(media[0].url)}" alt="">` : '<i class="bi bi-play-circle text-white fs-1"></i>'}${media.length > 1 ? `<span class="so-count">1/${media.length}</span>` : ''}</div>` : '';
             if (p === 'threads') {
                 const parts = [text, ...(data.thread_parts || [])].filter(Boolean);
@@ -479,10 +526,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="so-preview-text">${esc(parts[0] || 'Your text appears here.')}${data.link_attachment && !media.length ? `<div class="border rounded p-2 mt-2 small text-muted text-truncate"><i class="bi bi-link-45deg"></i> ${esc(data.link_attachment)}</div>` : ''}</div>${media.length ? `<div class="px-3 pb-2">${mediaHtml}</div>` : ''}
                     ${parts.slice(1).map(t => `<div class="so-thread-line"><div class="so-preview-text">${esc(t)}</div></div>`).join('')}</div>`;
             }
-            return `<div class="so-preview mb-3"><div class="so-preview-head"><span class="so-ig-ring">${avatar(a.picture_url, a.username, 32)}</span><strong>${esc(a.username || 'your.account')}</strong><span class="text-muted small ms-auto">${FORMAT_LABEL[d.format]}</span></div>
+            return `<div class="so-preview mb-3"><div class="so-preview-head"><span class="so-ig-ring">${avatar(a.picture_url, a.username, 32)}</span><strong>${esc(a.username || 'your.account')}</strong><span class="text-muted small ms-auto">${esc(FORMAT_LABEL[d.format] || d.format)}</span></div>
                 ${mediaHtml || `<div class="so-preview-media text-white-50 small" style="aspect-ratio:${d.format === 'story' || d.format === 'reel' ? '9/16;max-height:320px' : '1/1'}">Add ${d.format === 'reel' ? 'a video' : d.format === 'story' ? 'a photo or video' : 'a photo'}</div>`}
                 ${d.format === 'story' ? '' : `<div class="so-preview-text"><i class="bi bi-heart"></i> <i class="bi bi-chat ms-2"></i> <i class="bi bi-send ms-2"></i><br><strong>${esc(a.username || '')}</strong> ${esc(text || 'Your caption appears here.')}</div>`}</div>`;
-        }).join('');
+        }
     }
     function aiDialog(target, provider, format, after) {
         open('Write with AI', `<div class="row g-2">
@@ -518,7 +565,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const list = el?.querySelector('[data-so-dests]');
                 if (list) list.innerHTML = fresh.destinations.map(destRow).join('');
             }
-            if (['queued', 'processing'].includes(fresh.status)) pollPost(id, tries + 1);
+            if (['queued', 'processing', 'publishing'].includes(fresh.status)) pollPost(id, tries + 1);
             else { toast(fresh.status === 'published' ? 'Published.' : fresh.status === 'partially_published' ? 'Published on some accounts; see the failed ones.' : `Status: ${STATUS_LABEL[fresh.status] || fresh.status}`, fresh.status === 'published' ? 'success' : 'warning'); await loadOverview(); }
         } catch { /* the next refresh shows the status */ }
     }
@@ -536,19 +583,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const LISTS = {drafts: 'draft', scheduled: 'scheduled,queued,processing', history: 'published,partially_published,failed,cancelled,processing',
         mine: 'draft,scheduled,queued,processing,published,partially_published,failed,cancelled'};
     const pages = {drafts: 1, scheduled: 1, history: 1, mine: 1};
-    const filters = {history: '', mine: '', q: ''};
+    const filters = {history: '', mine: ''};
+    const query = {drafts: '', scheduled: '', history: '', mine: ''};
     const postCard = p => {
         const thumb = p.media?.find(m => m.kind === 'image' && m.role === 'item');
         const needsCheck = p.destinations.filter(d => d.status === 'verification_required');
-        return `<div class="card"><div class="card-body d-flex gap-3">
-            <div class="flex-none" style="width:64px">${thumb ? `<img src="${esc(thumb.url)}" alt="" class="rounded w-100" style="aspect-ratio:1/1;object-fit:cover" loading="lazy">` : `<div class="rounded bg-body-tertiary d-flex align-items-center justify-content-center" style="aspect-ratio:1/1"><i class="bi bi-${p.media?.length ? 'camera-video' : 'fonts'} fs-4 text-muted"></i></div>`}</div>
-            <div class="flex-grow-1 min-w-0"><div class="d-flex justify-content-between gap-2"><strong class="text-truncate">${esc(p.title || (p.caption || '').split('\n')[0] || 'Untitled')}</strong>${badge(p.status)}</div>
-                <div class="small text-muted text-truncate">${esc(p.caption || '')}</div>
-                <div class="small mt-1">${p.destinations.map(d => `<span class="me-2 text-nowrap"><i class="bi bi-${d.provider}"></i> @${esc(d.account?.username)} ${FORMAT_LABEL[d.format] || ''} ${badge(d.status)}${safeLink(d.permalink) ? ` <a href="${esc(d.permalink)}" target="_blank" rel="noopener noreferrer" aria-label="View on ${LABEL[d.provider]}"><i class="bi bi-box-arrow-up-right"></i></a>` : ''}</span>`).join('')}</div>
-                ${p.destinations.filter(d => d.error).map(d => `<div class="small text-danger mt-1">${LABEL[d.provider]}: ${esc(d.error)}</div>`).join('')}
-                <div class="small text-muted mt-1">${p.scheduled_at && ['scheduled', 'queued'].includes(p.status) ? `Goes out ${fmt(p.scheduled_at)}` : p.published_at ? `Published ${fmt(p.published_at)}` : `Updated ${fmt(p.updated_at)}`}</div>
+        return `<article class="mkt-panel"><div class="mkt-panel-body d-flex gap-3">
+            <div class="so-post-thumb">${thumb ? `<img src="${esc(thumb.url)}" alt="" loading="lazy">` : `<div><i class="bi bi-${p.media?.length ? 'camera-video' : 'fonts'}" aria-hidden="true"></i></div>`}</div>
+            <div class="flex-grow-1 min-w-0"><div class="d-flex justify-content-between align-items-start gap-2"><h3 class="h6 fw-bold mb-0 text-truncate">${esc(p.title || (p.caption || '').split('\n')[0] || 'Untitled')}</h3>${badge(p.status)}</div>
+                <div class="small mkt-muted text-truncate">${esc(p.caption || '')}</div>
+                <div class="d-flex flex-wrap gap-2 mt-2 small">${p.destinations.map(d => `<span class="d-inline-flex align-items-center gap-1 text-nowrap">${pf(d.provider)} @${esc(d.account?.username)} <span class="mkt-muted">${esc(FORMAT_LABEL[d.format] || d.format || '')}</span> ${p.destinations.length > 1 || d.status !== p.status ? badge(d.status) : ''}${safeLink(d.permalink) ? ` <a href="${esc(d.permalink)}" target="_blank" rel="noopener noreferrer" aria-label="View on ${LABEL[d.provider]}"><i class="bi bi-box-arrow-up-right"></i></a>` : ''}</span>`).join('')}</div>
+                ${p.destinations.filter(d => d.error).map(d => `<div class="small text-danger mt-1"><strong>${LABEL[d.provider]}:</strong> ${esc(d.error)}</div>`).join('')}
+                <div class="small mkt-muted mt-1"><i class="bi bi-${p.scheduled_at && ['scheduled', 'queued'].includes(p.status) ? 'clock' : p.published_at ? 'check2-circle' : 'pencil'}" aria-hidden="true"></i> ${p.scheduled_at && ['scheduled', 'queued'].includes(p.status) ? `Goes out ${fmt(p.scheduled_at)}` : p.published_at ? `Published ${fmt(p.published_at)}` : `Updated ${fmt(p.updated_at)}`}</div>
             </div></div>
-            <div class="card-footer d-flex flex-wrap gap-2">
+            <div class="mkt-panel-foot">
                 ${['draft', 'scheduled'].includes(p.status) && can('update') ? `<button class="btn btn-sm btn-outline-primary" data-post-edit="${esc(p.id)}"><i class="bi bi-pencil"></i> Edit</button>` : ''}
                 ${p.status === 'scheduled' && can('update') ? `<button class="btn btn-sm btn-outline-secondary" data-post-act="unschedule" data-id="${esc(p.id)}">Back to draft</button>` : ''}
                 ${p.destinations.some(d => d.can_cancel) && can('delete') && p.status !== 'draft' ? `<button class="btn btn-sm btn-outline-warning" data-post-act="cancel" data-id="${esc(p.id)}">Cancel</button>` : ''}
@@ -557,25 +605,41 @@ document.addEventListener('DOMContentLoaded', () => {
                 ${can('create') ? `<button class="btn btn-sm btn-outline-secondary" data-post-act="duplicate" data-id="${esc(p.id)}"><i class="bi bi-copy"></i> Duplicate</button>` : ''}
                 <button class="btn btn-sm btn-outline-secondary" data-post-details="${esc(p.id)}">Details</button>
                 ${['draft', 'cancelled', 'failed'].includes(p.status) && can('delete') ? `<button class="btn btn-sm btn-outline-danger ms-auto" data-post-act="delete" data-id="${esc(p.id)}"><i class="bi bi-trash"></i> Delete</button>` : ''}
-            </div></div>`;
+            </div></article>`;
+    };
+    /** Page links: first, last and two either side of the current page, so 40 pages do not print 40 buttons. */
+    const pager = (page, pages) => {
+        if (pages <= 1) return '';
+        const want = [...new Set([1, pages, page - 2, page - 1, page, page + 1, page + 2])].filter(n => n >= 1 && n <= pages).sort((a, b) => a - b);
+        const items = [];
+        want.forEach((n, i) => { if (i && n - want[i - 1] > 1) items.push('<li class="page-item disabled"><span class="page-link">…</span></li>'); items.push(`<li class="page-item ${n === page ? 'active' : ''}"><button class="page-link" data-page="${n}" ${n === page ? 'aria-current="page"' : ''} aria-label="Page ${n}">${n}</button></li>`); });
+        return `<nav class="mt-3 d-flex align-items-center gap-3" aria-label="Pages"><ul class="pagination pagination-sm mb-0">
+            <li class="page-item ${page <= 1 ? 'disabled' : ''}"><button class="page-link" data-page="${page - 1}" ${page <= 1 ? 'disabled' : ''} aria-label="Previous page"><i class="bi bi-chevron-left"></i></button></li>${items.join('')}
+            <li class="page-item ${page >= pages ? 'disabled' : ''}"><button class="page-link" data-page="${page + 1}" ${page >= pages ? 'disabled' : ''} aria-label="Next page"><i class="bi bi-chevron-right"></i></button></li></ul><span class="small mkt-muted">Page ${page} of ${pages}</span></nav>`;
     };
     // key: drafts | scheduled | history, or "mine" (every post of this page, shown inside the Posts tab).
     const listRenderer = key => async el => {
         const tab = key === 'mine' ? 'posts' : key, filtered = key === 'history' || key === 'mine';
         const status = filtered && filters[key] ? filters[key] : LISTS[key];
-        const data = await api(`/posts?status=${status}&per_page=15&page=${pages[key]}${PROVIDER === 'all' ? '' : `&provider=${PROVIDER}`}${filters.q ? `&q=${encodeURIComponent(filters.q)}` : ''}`);
-        if (key === 'drafts') setCount('drafts', data.total);
-        if (key === 'scheduled') setCount('scheduled', data.total);
+        const data = await api(`/posts?status=${status}&per_page=15&page=${pages[key]}${PROVIDER === 'all' ? '' : `&provider=${PROVIDER}`}${query[key] ? `&q=${encodeURIComponent(query[key])}` : ''}`);
+        if (key === 'drafts' && !query[key]) setCount('drafts', data.total, 'secondary', 'drafts');
+        if (key === 'scheduled' && !query[key]) setCount('scheduled', data.total, 'secondary', 'scheduled');
         const bulk = key === 'drafts' && can('create') && data.items.length > 1;
         const options = [['', 'All'], ...(key === 'mine' ? [['draft', 'Drafts'], ['scheduled,queued', 'Scheduled']] : []), ['published', 'Published'], ['partially_published', 'Partially published'], ['failed', 'Failed'], ['processing', 'Processing'], ['cancelled', 'Cancelled']];
-        el.innerHTML = `<div class="d-flex flex-wrap gap-2 mb-3"><input type="search" class="form-control w-auto" placeholder="Search captions" aria-label="Search" data-list-q value="${esc(filters.q)}">
+        const searching = query[key] || (filtered && filters[key]);
+        el.innerHTML = `<div class="mkt-toolbar"><input type="search" class="form-control" placeholder="Search captions, then press Enter" aria-label="Search captions" data-list-q value="${esc(query[key])}">
             ${filtered ? `<select class="form-select w-auto" data-list-status aria-label="Status">${options.map(([v, l]) => `<option value="${v}" ${filters[key] === v ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}
-            ${bulk ? `<button class="btn btn-outline-primary ms-auto" data-bulk><i class="bi bi-calendar-plus"></i> Schedule selected</button>` : ''}</div>
+            <span class="mkt-grow small mkt-muted" aria-live="polite">${esc(data.total)} post${data.total === 1 ? '' : 's'}</span>
+            ${bulk ? `<button class="btn btn-outline-primary" data-bulk><i class="bi bi-calendar-plus"></i> Schedule selected</button>` : ''}
+            ${key !== 'mine' && can('create') && panel('compose') ? '<button class="btn btn-primary" data-so-goto="compose" data-so-create><i class="bi bi-plus-lg"></i> New post</button>' : ''}</div>
+            ${bulk ? '<p class="small mkt-muted mb-2"><i class="bi bi-info-circle"></i> Tick drafts, then "Schedule selected" to spread them out over days or hours.</p>' : ''}
             ${data.items.length ? `<div class="vstack gap-2">${data.items.map(p => bulk ? `<div class="d-flex gap-2 align-items-start"><input class="form-check-input mt-4" type="checkbox" data-pick="${esc(p.id)}" aria-label="Select ${esc(p.title || 'post')}"><div class="flex-grow-1 min-w-0">${postCard(p)}</div></div>` : postCard(p)).join('')}</div>`
-                : empty(key === 'drafts' ? 'file-earmark-text' : key === 'scheduled' ? 'clock' : 'clock-history', key === 'drafts' ? 'No drafts' : key === 'scheduled' ? 'Nothing scheduled' : key === 'mine' ? 'No posts yet' : 'Nothing published yet', 'Posts you create appear here.',
-                    can('create') && panel('compose') ? '<button class="btn btn-primary so-brand" data-so-goto="compose">Create a post</button>' : '')}
-            ${data.pages > 1 ? `<nav class="mt-3" aria-label="Pages"><ul class="pagination pagination-sm">${Array.from({length: data.pages}, (_, i) => `<li class="page-item ${i + 1 === data.page ? 'active' : ''}"><button class="page-link" data-page="${i + 1}" ${i + 1 === data.page ? 'aria-current="page"' : ''}>${i + 1}</button></li>`).join('')}</ul></nav>` : ''}`;
-        el.querySelector('[data-list-q]').addEventListener('change', e => { filters.q = e.target.value; pages[key] = 1; show(tab, true); });
+                : searching ? empty('funnel', 'Nothing matches', 'Change the search or the status filter to see more posts.')
+                : empty(key === 'drafts' ? 'file-earmark-text' : key === 'scheduled' ? 'clock' : 'clock-history', key === 'drafts' ? 'No drafts' : key === 'scheduled' ? 'Nothing scheduled' : key === 'mine' ? 'No posts yet' : 'Nothing published yet',
+                    key === 'drafts' ? 'Save a post as a draft to finish it later.' : key === 'scheduled' ? 'Scheduled posts wait here until they go out.' : 'Posts you publish appear here with their results.',
+                    can('create') && panel('compose') ? '<button class="btn btn-primary" data-so-goto="compose" data-so-create>Create a post</button>' : '')}
+            ${pager(data.page, data.pages)}`;
+        el.querySelector('[data-list-q]').addEventListener('change', e => { query[key] = e.target.value.trim(); pages[key] = 1; show(tab, true); });
         el.querySelector('[data-list-status]')?.addEventListener('change', e => { filters[key] = e.target.value; pages[key] = 1; show(tab, true); });
         el.querySelectorAll('[data-page]').forEach(b => b.addEventListener('click', () => { pages[key] = Number(b.dataset.page); show(tab, true); }));
         el.querySelector('[data-bulk]')?.addEventListener('click', () => {
@@ -625,41 +689,155 @@ document.addEventListener('DOMContentLoaded', () => {
             toast('Saved.'); await loadOverview(); show(activeTab(), true);
         });
         const details = e.target.closest('[data-post-details]');
-        if (details) busy(details, async () => {
+        if (details) postDetails(details);
+    });
+    function postDetails(details) {
+        busy(details, async () => {
             const p = await api(`/posts/${details.dataset.postDetails}`);
-            open('Post details', `<p style="white-space:pre-wrap">${esc(p.caption || '')}</p>${p.destinations.map(d => `<h3 class="h6 mt-3"><i class="bi bi-${d.provider}"></i> @${esc(d.account?.username)} · ${FORMAT_LABEL[d.format]} ${badge(d.status)}</h3>
+            const editable = ['draft', 'scheduled'].includes(p.status) && can('update');
+            open('Post details', `<div class="d-flex flex-wrap align-items-center gap-2 mb-2">${badge(p.status)}<span class="small mkt-muted">${p.scheduled_at && ['scheduled', 'queued'].includes(p.status) ? `Goes out ${fmt(p.scheduled_at)}` : p.published_at ? `Published ${fmt(p.published_at)}` : `Updated ${fmt(p.updated_at)}`}</span>
+                ${editable ? `<button type="button" class="btn btn-sm btn-outline-primary ms-auto" data-post-edit="${esc(p.id)}"><i class="bi bi-pencil"></i> ${p.status === 'scheduled' ? 'Edit or reschedule' : 'Edit'}</button>` : ''}</div>
+                <p style="white-space:pre-wrap">${esc(p.caption || '')}</p>${p.destinations.map(d => `<h3 class="h6 mt-3 d-flex flex-wrap align-items-center gap-2">${pf(d.provider)} @${esc(d.account?.username)} · ${esc(FORMAT_LABEL[d.format] || d.format)} ${badge(d.status)}</h3>
                 ${d.provider_post_id ? `<div class="small">Post ID ${esc(d.provider_post_id)}</div>` : ''}${d.error ? `<div class="small text-danger">${esc(d.error)}</div>` : ''}
                 <table class="table table-sm small mt-2"><thead><tr><th>When</th><th>Step</th><th>Result</th><th>Message</th></tr></thead><tbody>${(d.attempts_log || []).map(a => `<tr><td class="text-nowrap">${fmt(a.at)}</td><td>${esc(a.stage)}</td><td>${esc(a.outcome)}${a.http_status ? ` (${esc(a.http_status)})` : ''}</td><td>${esc(a.message || '')}</td></tr>`).join('') || '<tr><td colspan="4" class="text-muted">No attempts recorded yet.</td></tr>'}</tbody></table>`).join('')}`, null);
         });
-    });
+    }
 
     // ---- calendar ------------------------------------------------------------------------------
-    let calMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1), calView = 'month';
+    // Days are "YYYY-MM-DD" keys in the business time zone (the zone posts are scheduled in), not the browser's.
+    const dayUTC = k => { const [y, m, d] = k.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d, 12)); };
+    const addDays = (k, n) => { const d = dayUTC(k); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const weekday = k => (dayUTC(k).getUTCDay() + 6) % 7; // Monday = 0
+    const monthStart = k => `${k.slice(0, 8)}01`;
+    const addMonths = (k, n) => { const d = dayUTC(monthStart(k)); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
+    const dayLabel = (k, opts) => dayUTC(k).toLocaleDateString('en-IN', {timeZone: 'UTC', ...opts});
+    const CAL_STATE = {published: 'check2-circle', partially_published: 'exclamation-circle', failed: 'x-circle', verification_required: 'question-circle',
+        scheduled: 'clock', queued: 'hourglass-split', processing: 'hourglass-split', publishing: 'send'};
+    let calCursor = null, calView = 'month', calPf = '', calItems = [], calDrag = null;
     RENDER.calendar = async el => {
-        const first = new Date(calMonth), start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
-        const end = new Date(start); end.setDate(start.getDate() + 41);
-        const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        const items = await api(`/calendar?from=${iso(start)}&to=${iso(end)}${PROVIDER === 'all' ? '' : `&provider=${PROVIDER}`}`);
+        const today = tzDay(new Date());
+        calCursor ||= today;
+        const days = calView === 'week' ? 7 : 42;
+        const from = calView === 'week' ? addDays(calCursor, -weekday(calCursor)) : addDays(monthStart(calCursor), -weekday(monthStart(calCursor)));
+        const to = addDays(from, days - 1);
+        const pfFilter = PROVIDER === 'all' ? calPf : PROVIDER;
+        // One extra day either side: the server reads dates in its own zone, the grid uses the business zone.
+        const items = await api(`/calendar?from=${addDays(from, -1)}&to=${addDays(to, 1)}${pfFilter ? `&provider=${pfFilter}` : ''}`);
+        const when = p => p.scheduled_at || p.published_at;
         const byDay = {};
-        items.forEach(p => { const d = iso(new Date(p.scheduled_at || p.published_at)); (byDay[d] ||= []).push(p); });
-        const chip = p => { const prov = [...new Set(p.destinations.map(d => d.provider))]; return `<button class="so-chip ${prov.length > 1 ? 'mixed' : prov[0]}" data-post-details="${esc(p.id)}" title="${esc(p.caption || '')}">${new Date(p.scheduled_at || p.published_at).toLocaleTimeString('en-IN', {hour: '2-digit', minute: '2-digit'})} ${esc(p.title || p.caption || 'Post')}</button>`; };
-        const head = `<div class="d-flex flex-wrap gap-2 align-items-center mb-3"><div class="btn-group"><button class="btn btn-outline-secondary" data-cal="-1" aria-label="Previous month"><i class="bi bi-chevron-left"></i></button><button class="btn btn-outline-secondary" data-cal="0">Today</button><button class="btn btn-outline-secondary" data-cal="1" aria-label="Next month"><i class="bi bi-chevron-right"></i></button></div>
-            <h2 class="h5 mb-0">${first.toLocaleDateString('en-IN', {month: 'long', year: 'numeric'})}</h2>
-            <div class="btn-group ms-auto" role="group" aria-label="View"><button class="btn btn-sm btn-outline-secondary ${calView === 'month' ? 'active' : ''}" data-cal-view="month">Month</button><button class="btn btn-sm btn-outline-secondary ${calView === 'list' ? 'active' : ''}" data-cal-view="list">List</button></div>
-            ${can('create') && panel('compose') ? '<button class="btn btn-sm btn-primary so-brand" data-so-goto="compose"><i class="bi bi-plus"></i> New post</button>' : ''}</div>`;
+        items.forEach(p => { const k = tzDay(when(p)); if (k >= from && k <= to) (byDay[k] ||= []).push(p); });
+        calItems = items;
+        const mayCreate = can('create') && !!panel('compose'), mayMove = can('create');
+        const provOf = p => { const s = [...new Set(p.destinations.map(d => d.provider))]; return s.length > 1 ? 'mixed' : s[0]; };
+        const titleOf = p => p.title || (p.caption || '').split('\n')[0] || 'Post';
+        const chip = p => {
+            const t = tzTime(when(p)), names = [...new Set(p.destinations.map(d => LABEL[d.provider] || d.provider))].join(' and ');
+            const drag = mayMove && p.status === 'scheduled';
+            return `<div class="mkt-cal-chip ${['failed', 'partially_published'].includes(p.status) ? 'is-failed' : ''}" role="button" tabindex="0" data-pf="${provOf(p)}" data-post-details="${esc(p.id)}"
+                ${drag ? `draggable="true" data-drag-post="${esc(p.id)}"` : ''} aria-label="${esc(`${t}, ${titleOf(p)}, ${STATUS_LABEL[p.status] || p.status}, ${names}${drag ? '. Drag to another day to reschedule' : ''}`)}" title="${esc(`${titleOf(p)} · ${STATUS_LABEL[p.status] || p.status}`)}">
+                <span class="mkt-cal-time">${esc(t)}</span><span class="mkt-cal-text">${esc(titleOf(p))}</span><i class="bi bi-${CAL_STATE[p.status] || 'circle'} mkt-cal-state" aria-hidden="true"></i></div>`;
+        };
+        const cell = k => {
+            const list = byDay[k] || [], cap = calView === 'week' ? 12 : 3, out = calView !== 'week' && k.slice(0, 7) !== calCursor.slice(0, 7);
+            return `<div class="mkt-cal-day ${out ? 'is-out' : ''} ${k === today ? 'is-today' : ''} ${list.length || k === today ? '' : 'is-empty'}" data-cal-day="${k}" role="group" aria-label="${esc(dayLabel(k, {weekday: 'long', day: 'numeric', month: 'long'}))}${k === today ? ', today' : ''}${list.length ? `, ${list.length} post${list.length > 1 ? 's' : ''}` : ''}">
+                <div class="mkt-cal-date"><span class="mkt-cal-num" aria-hidden="true">${calView === 'week' || (window.innerWidth < 768) ? esc(dayLabel(k, {weekday: 'short', day: 'numeric'})) : Number(k.slice(8))}</span>
+                ${mayCreate && k >= today ? `<button type="button" class="mkt-cal-add" data-cal-add="${k}" aria-label="New post on ${esc(dayLabel(k, {day: 'numeric', month: 'long'}))}" title="New post on this day"><i class="bi bi-plus-lg"></i></button>` : ''}</div>
+                ${list.slice(0, cap).map(chip).join('')}${list.length > cap ? `<button type="button" class="mkt-cal-more" data-cal-more="${k}">+${list.length - cap} more</button>` : ''}</div>`;
+        };
+        const heading = calView === 'week' ? `${dayLabel(from, {day: 'numeric', month: 'short'})} – ${dayLabel(to, {day: 'numeric', month: 'short', year: 'numeric'})}` : dayLabel(monthStart(calCursor), {month: 'long', year: 'numeric'});
+        const unit = calView === 'week' ? 'week' : 'month';
+        let html = `<div class="mkt-toolbar"><div class="btn-group" role="group" aria-label="Change ${unit}"><button class="btn btn-outline-secondary btn-sm" data-cal="-1" aria-label="Previous ${unit}"><i class="bi bi-chevron-left"></i></button><button class="btn btn-outline-secondary btn-sm" data-cal="0">Today</button><button class="btn btn-outline-secondary btn-sm" data-cal="1" aria-label="Next ${unit}"><i class="bi bi-chevron-right"></i></button></div>
+            <h2 class="mkt-grow" aria-live="polite">${esc(heading)}</h2>
+            ${PROVIDER === 'all' ? `<div class="mkt-seg" role="group" aria-label="Platform">${[['', 'All platforms'], ...PROVIDERS.map(p => [p, LABEL[p]])].map(([v, l]) => `<button type="button" data-cal-pf="${v}" aria-pressed="${calPf === v}">${v ? pf(v) : ''}${l}</button>`).join('')}</div>` : ''}
+            <div class="mkt-seg" role="group" aria-label="Calendar view">${[['month', 'Month'], ['week', 'Week'], ['list', 'List']].map(([v, l]) => `<button type="button" data-cal-view="${v}" aria-pressed="${calView === v}">${l}</button>`).join('')}</div>
+            ${mayCreate ? '<button class="btn btn-sm btn-primary" data-so-goto="compose" data-so-create><i class="bi bi-plus-lg"></i> New post</button>' : ''}</div>`;
         if (calView === 'list') {
-            const rows = items.filter(p => new Date(p.scheduled_at || p.published_at).getMonth() === first.getMonth());
-            el.innerHTML = head + (rows.length ? `<div class="list-group">${rows.map(p => `<div class="list-group-item d-flex justify-content-between gap-2"><span>${fmt(p.scheduled_at || p.published_at)} · ${esc(p.title || p.caption || 'Post')}</span><span>${badge(p.status)} <button class="btn btn-sm btn-link" data-post-details="${esc(p.id)}">Details</button></span></div>`).join('')}</div>` : empty('calendar3', 'Nothing this month', 'Scheduled and published posts appear here.'));
+            const keys = Object.keys(byDay).filter(k => k.slice(0, 7) === calCursor.slice(0, 7)).sort();
+            html += keys.length ? `<div class="mkt-panel">${keys.map(k => `<h3 class="px-3 pt-3 pb-1 mb-0 small fw-bold ${k === today ? 'text-primary' : 'mkt-muted'}">${esc(dayLabel(k, {weekday: 'long', day: 'numeric', month: 'long'}))}${k === today ? ' · Today' : ''}</h3>
+                <ul class="mkt-rows">${byDay[k].map(p => `<li class="mkt-row"><span class="mkt-num small fw-bold" style="min-width:52px">${esc(tzTime(when(p)))}</span><span class="d-flex gap-1">${[...new Set(p.destinations.map(d => d.provider))].map(x => pf(x)).join('')}</span>
+                    <span class="mkt-row-main"><span class="mkt-row-title">${esc(titleOf(p))}</span><span class="mkt-row-meta">${p.destinations.map(d => `@${esc(d.account?.username)}`).join(', ')}</span></span>
+                    <span class="mkt-row-side">${badge(p.status)}<button class="btn btn-sm btn-outline-secondary" data-post-details="${esc(p.id)}">Details</button></span></li>`).join('')}</ul>`).join('')}</div>`
+                : `<div class="mkt-panel">${empty('calendar3', 'Nothing this month', 'Scheduled and published posts appear here.', mayCreate ? '<button class="btn btn-primary btn-sm" data-so-goto="compose" data-so-create>Create a post</button>' : '')}</div>`;
         } else {
-            const today = iso(new Date());
-            el.innerHTML = head + `<div class="so-cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<div class="so-cal-head">${d}</div>`).join('')}${Array.from({length: 42}, (_, i) => {
-                const day = new Date(start); day.setDate(start.getDate() + i); const key = iso(day), list = byDay[key] || [];
-                return `<div class="${day.getMonth() !== first.getMonth() ? 'so-cal-out' : ''} ${list.length ? '' : 'so-cal-empty'} ${key === today ? 'so-cal-today' : ''}"><span class="fw-semibold">${day.getDate()}</span>${list.map(chip).join('')}</div>`;
-            }).join('')}</div><p class="small text-muted mt-2">Times in your browser's time zone. Click a post to see its details.</p>`;
+            html += `<div class="mkt-cal ${calView === 'week' ? 'is-week' : ''}" aria-label="${esc(heading)}">${Array.from({length: 7}, (_, i) => `<div class="mkt-cal-head" aria-hidden="true">${esc(dayLabel(addDays(from, i), {weekday: 'short'}))}</div>`).join('')}${Array.from({length: days}, (_, i) => cell(addDays(from, i))).join('')}</div>`;
+            const shown = Array.from({length: days}, (_, i) => addDays(from, i)).some(k => byDay[k]?.length);
+            if (!shown) html += `<p class="mkt-cal-none">Nothing planned this ${unit}.${mayCreate ? ' Use + on a day, or New post.' : ''}</p>`;
         }
-        el.querySelectorAll('[data-cal]').forEach(b => b.addEventListener('click', () => { const s = Number(b.dataset.cal); calMonth = s ? new Date(calMonth.getFullYear(), calMonth.getMonth() + s, 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1); show('calendar', true); }));
+        html += `<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2"><ul class="mkt-legend" aria-label="Colours">${PROVIDERS.map(p => `<li><i style="--c:var(--mkt-${p})"></i>${LABEL[p]}</li>`).join('')}${PROVIDERS.length > 1 ? '<li><i style="--c:var(--mkt-mixed)"></i>Several platforms</li>' : ''}</ul>
+            <p class="small mkt-muted mb-0">Times in ${esc(ov.timezone)}.${mayMove && calView !== 'list' ? '<span class="d-none d-md-inline"> Drag a scheduled post to another day to reschedule it.</span>' : ''}</p></div>`;
+        el.innerHTML = html;
+        el.querySelectorAll('[data-cal]').forEach(b => b.addEventListener('click', () => {
+            const s = Number(b.dataset.cal);
+            calCursor = !s ? today : calView === 'week' ? addDays(calCursor, 7 * s) : addMonths(calCursor, s);
+            show('calendar', true);
+        }));
         el.querySelectorAll('[data-cal-view]').forEach(b => b.addEventListener('click', () => { calView = b.dataset.calView; show('calendar', true); }));
+        el.querySelectorAll('[data-cal-pf]').forEach(b => b.addEventListener('click', () => { calPf = b.dataset.calPf; show('calendar', true); }));
+        el.querySelectorAll('[data-cal-more]').forEach(b => b.addEventListener('click', () => {
+            const k = b.dataset.calMore;
+            open(dayLabel(k, {weekday: 'long', day: 'numeric', month: 'long'}), `<ul class="mkt-rows">${(byDay[k] || []).map(p => `<li class="mkt-row px-0"><span class="mkt-num small fw-bold" style="min-width:52px">${esc(tzTime(when(p)))}</span><span class="d-flex gap-1">${[...new Set(p.destinations.map(d => d.provider))].map(x => pf(x)).join('')}</span><span class="mkt-row-main"><span class="mkt-row-title">${esc(titleOf(p))}</span></span><span class="mkt-row-side">${badge(p.status)}<button class="btn btn-sm btn-outline-secondary" data-post-details="${esc(p.id)}">Details</button></span></li>`).join('')}</ul>`, null);
+        }));
+        if (el.dataset.calWired) return;
+        // Wired once: the panel element stays, only its content is replaced on each render.
+        el.dataset.calWired = '1';
+        el.addEventListener('click', e => {
+            const add = e.target.closest('[data-cal-add]');
+            if (!add) return;
+            if (dirty && post && !confirm('Discard unsaved changes?')) return;
+            const k = add.dataset.calAdd;
+            const hour = Number(new Intl.DateTimeFormat('en-GB', {timeZone: ov.timezone, hour: '2-digit', hourCycle: 'h23'}).format(new Date()));
+            resetComposer();
+            prefillWhen = `${k}T${k === tzDay(new Date()) ? `${String(Math.min(hour + 1, 23)).padStart(2, '0')}:00` : '10:00'}`;
+            goto('compose');
+        });
+        el.addEventListener('keydown', e => {
+            const c = e.target.closest('.mkt-cal-chip');
+            if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); c.click(); }
+        });
+        el.addEventListener('dragstart', e => {
+            const c = e.target.closest('[data-drag-post]');
+            if (!c) return;
+            calDrag = c.dataset.dragPost;
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', calDrag);
+            c.classList.add('is-dragging');
+        });
+        el.addEventListener('dragend', () => { calDrag = null; el.querySelectorAll('.is-dragging, .is-drop').forEach(x => x.classList.remove('is-dragging', 'is-drop')); });
+        el.addEventListener('dragover', e => {
+            const day = e.target.closest('[data-cal-day]');
+            if (!calDrag || !day || day.dataset.calDay < tzDay(new Date())) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            el.querySelectorAll('.is-drop').forEach(x => x !== day && x.classList.remove('is-drop'));
+            day.classList.add('is-drop');
+        });
+        el.addEventListener('dragleave', e => { const day = e.target.closest('[data-cal-day]'); if (day && !day.contains(e.relatedTarget)) day.classList.remove('is-drop'); });
+        el.addEventListener('drop', e => {
+            const day = e.target.closest('[data-cal-day]');
+            if (!calDrag || !day) return;
+            e.preventDefault();
+            day.classList.remove('is-drop');
+            reschedule(calDrag, day.dataset.calDay);
+        });
     };
+    /** Drag-and-drop on the calendar: the person confirms the new day and time before anything changes. */
+    function reschedule(id, day) {
+        const p = calItems.find(x => x.id === id);
+        if (!p || p.status !== 'scheduled') return;
+        const local = p.scheduled_local || '';
+        if (local.slice(0, 10) === day) return;
+        open('Reschedule post', `<p class="mb-3">Move <strong>${esc(p.title || (p.caption || '').split('\n')[0] || 'this post')}</strong>, now set for ${esc(fmt(p.scheduled_at))}, to:</p>
+            <div class="row g-2"><div class="col-sm-7"><label class="form-label small fw-bold" for="soMoveDay">Day</label><input type="date" class="form-control" id="soMoveDay" value="${esc(day)}" min="${esc(tzDay(new Date()))}"></div>
+            <div class="col-sm-5"><label class="form-label small fw-bold" for="soMoveTime">Time (${esc(ov.timezone)})</label><input type="time" class="form-control" id="soMoveTime" value="${esc(local.slice(11, 16) || '10:00')}"></div></div>
+            <p class="small mkt-muted mt-3 mb-0">It still goes to ${p.destinations.map(d => `@${esc(d.account?.username)} (${esc(LABEL[d.provider] || d.provider)})`).join(', ')}. Nothing is published now.</p>`, async () => {
+            const d = $('soMoveDay').value, t = $('soMoveTime').value;
+            if (!d || !t) throw new Error('Choose a day and a time.');
+            const moved = await api(`/posts/${id}/schedule`, {method: 'POST', body: {scheduled_at: `${d}T${t}`, timezone: ov.timezone}});
+            toast(`Rescheduled for ${fmt(moved.scheduled_at)}.`);
+            ['scheduled', 'overview'].forEach(t => loaded.delete(t));
+            show('calendar', true);
+        }, 'Reschedule');
+    }
 
     // ---- media library -------------------------------------------------------------------------
     RENDER.library = async el => {
@@ -758,7 +936,8 @@ document.addEventListener('DOMContentLoaded', () => {
         el.querySelector('[data-c-assigned]').addEventListener('change', e => { cFilter.assigned = e.target.value; show('comments', true); });
         el.querySelector('[data-c-sync]')?.addEventListener('click', e => busy(e.currentTarget, async () => { const r = await api('/threads/sync', {method: 'POST'}); toast(r.map(x => x.error ? `@${x.account}: ${x.error}` : `@${x.account}: ${x.replies ?? 0} new replies`).join(' · ') || 'No connected Threads account.', r.some(x => x.error) ? 'warning' : 'success'); show('comments', true); }));
     };
-    root.addEventListener('click', e => {
+    // Comment buttons live in the Comments tab and in the shared dialog ("Comments on this post"), which sits outside #socialWorkspace.
+    const onCommentAction = e => {
         const btn = e.target.closest('[data-c-act]');
         if (!btn) return;
         const id = btn.closest('[data-comment]').dataset.comment, act = btn.dataset.cAct;
@@ -772,6 +951,16 @@ document.addEventListener('DOMContentLoaded', () => {
         if (act === 'delete') confirmThen('Delete comment', 'Delete this comment from Instagram? This cannot be undone.', 'Delete', async () => { await api(`/comments/${id}`, {method: 'DELETE'}); toast('Deleted.'); refresh(); }, true);
         if (act === 'lead') busy(btn, async () => { await api(`/comments/${id}/lead`, {method: 'POST'}); toast('Saved as a CRM lead.'); refresh(); });
         if (act === 'assign') busy(btn, () => assignDialog('Assign comment', btn.dataset.assigned, async member => { await api(`/comments/${id}`, {method: 'PUT', body: {assigned_to: member}}); toast(member ? 'Assigned.' : 'Unassigned.'); refresh(); }));
+    };
+    root.addEventListener('click', onCommentAction);
+    $('soModal').addEventListener('click', e => {
+        onCommentAction(e);
+        // "Details" in a dialog list (a busy calendar day) replaces the list with that post's details.
+        const det = e.target.closest('[data-post-details]');
+        if (det) postDetails(det);
+        // "Edit" in the post details dialog: close the dialog, then open the post in the composer.
+        const editBtn = e.target.closest('[data-post-edit]');
+        if (editBtn) { if (dirty && post && !confirm('Discard unsaved changes?')) return; modal.hide(); busy(editBtn, () => edit(editBtn.dataset.postEdit)); }
     });
 
     // ---- Instagram messages --------------------------------------------------------------------
@@ -788,7 +977,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <select class="form-select w-auto" data-i-mode aria-label="Handled by"><option value="">AI and team</option><option value="ai" ${iFilter.mode === 'ai' ? 'selected' : ''}>AI replying</option><option value="human" ${iFilter.mode === 'human' ? 'selected' : ''}>Team replying</option></select>
             <select class="form-select w-auto" data-i-assigned aria-label="Assigned to">${assignedOptions(iFilter.assigned)}</select>
             <div class="form-check align-self-center"><input class="form-check-input" type="checkbox" id="soUnread" data-i-unread ${iFilter.unread ? 'checked' : ''}><label class="form-check-label" for="soUnread">Unread</label></div></div>
-            <div class="so-inbox ${convo ? 'so-open' : ''}"><div class="so-inbox-list" role="list">${data.items.length ? data.items.map(c => `<button type="button" role="listitem" data-convo="${esc(c.id)}" ${convo?.id === c.id ? 'aria-current="true"' : ''}>${avatar(c.participant.picture_url, c.participant.name || c.participant.username, 40)}
+            <div class="so-inbox ${convo ? 'so-open' : ''}"><div class="so-inbox-list" role="group" aria-label="Conversations">${data.items.length ? data.items.map(c => `<button type="button" data-convo="${esc(c.id)}" ${convo?.id === c.id ? 'aria-current="true"' : ''}>${avatar(c.participant.picture_url, c.participant.name || c.participant.username, 40)}
                 <span class="flex-grow-1 min-w-0"><span class="d-flex justify-content-between"><strong class="text-truncate">${esc(c.participant.name || `@${c.participant.username || 'Instagram user'}`)}</strong><small class="text-muted text-nowrap">${c.last_message_at ? new Date(c.last_message_at).toLocaleDateString('en-IN', {day: 'numeric', month: 'short'}) : ''}</small></span>
                 <span class="d-block small text-muted text-truncate">${esc(c.last_message || '')}</span><span class="small">${c.handling_mode === 'ai' ? '<span class="badge text-bg-info">AI</span>' : '<span class="badge text-bg-secondary">Team</span>'} ${c.unread_count ? `<span class="badge text-bg-primary">${c.unread_count}</span>` : ''} ${c.tags.map(t => `<span class="badge text-bg-light border">${esc(t)}</span>`).join(' ')} ${c.assigned_to ? `<span class="text-muted"><i class="bi bi-person"></i> ${esc(assignedLabel(c.assigned_to))}</span>` : ''}</span></span></button>`).join('')
                 : `<div class="p-4">${(iFilter.assigned || iFilter.q || iFilter.mode || iFilter.unread) ? empty('funnel', 'Nothing matches these filters', 'Change the filters to see more.') : empty('chat-dots', 'No conversations', 'Instagram messages to your connected accounts appear here.')}</div>`}</div><div class="so-thread" data-thread>${convo ? '' : '<div class="m-auto text-muted p-4 text-center">Choose a conversation.</div>'}</div></div>`;
@@ -806,7 +995,7 @@ document.addEventListener('DOMContentLoaded', () => {
         convo = await api(`/conversations/${id}`);
         const box = panel('messages').querySelector('[data-thread]');
         panel('messages').querySelector('.so-inbox').classList.add('so-open');
-        panel('messages').querySelectorAll('[data-convo]').forEach(b => b.toggleAttribute('aria-current', b.dataset.convo === id));
+        panel('messages').querySelectorAll('[data-convo]').forEach(b => b.setAttribute('aria-current', String(b.dataset.convo === id)));
         const c = convo;
         box.innerHTML = `<div class="border-bottom p-2 d-flex flex-wrap gap-2 align-items-center"><button class="btn btn-sm btn-link d-md-none" data-back aria-label="Back to conversations"><i class="bi bi-arrow-left"></i></button>
             ${avatar(c.participant.picture_url, c.participant.name || c.participant.username, 36)}<div class="min-w-0"><strong>${esc(c.participant.name || '')}</strong> <span class="text-muted small">@${esc(c.participant.username || '')}</span><div class="small text-muted">${c.handling_mode === 'ai' ? 'AI is replying' : 'Your team is replying'}${c.assigned_to ? ` · ${esc(assignedLabel(c.assigned_to))}` : ''}${c.lead_id ? ` · <a href="/admin/leads/lead-details/${esc(c.lead_id)}">CRM lead</a>` : ''}</div></div>
@@ -922,10 +1111,10 @@ document.addEventListener('DOMContentLoaded', () => {
     RENDER.leadads = async el => {
         const d = await api('/lead-forms');
         const manage = can('manage');
-        el.innerHTML = `<div class="row g-3 mb-3">
-            <div class="col-md-4"><div class="card card-body so-stat"><div class="small text-muted">Instagram Lead Ads leads</div><div class="so-num">${esc(d.summary.instagram_leads)}</div></div></div>
-            <div class="col-md-4"><div class="card card-body so-stat"><div class="small text-muted">Facebook Lead Ads leads</div><div class="so-num">${esc(d.summary.facebook_leads)}</div></div></div>
-            <div class="col-md-4"><div class="card card-body so-stat"><div class="small text-muted">Could not be saved</div><div class="so-num">${esc(d.summary.failed)}</div>${d.summary.failed && manage ? '<button class="btn btn-sm btn-link p-0 text-start" data-lead-retry>Try again</button>' : ''}</div></div></div>
+        el.innerHTML = `<div class="mkt-kpis mb-3">
+            <div class="mkt-kpi"><div class="mkt-kpi-label">Instagram Lead Ads leads</div><div class="mkt-kpi-value mkt-num">${esc(d.summary.instagram_leads)}</div></div>
+            <div class="mkt-kpi"><div class="mkt-kpi-label">Facebook Lead Ads leads</div><div class="mkt-kpi-value mkt-num">${esc(d.summary.facebook_leads)}</div></div>
+            <div class="mkt-kpi${d.summary.failed ? ' is-alert' : ''}"><div class="mkt-kpi-label">Could not be saved</div><div class="mkt-kpi-value mkt-num">${esc(d.summary.failed)}</div>${d.summary.failed && manage ? '<button class="btn btn-sm btn-link p-0 text-start" data-lead-retry>Try again</button>' : ''}</div></div>
             <div class="card mb-3"><div class="card-body small">
                 <p class="mb-1"><i class="bi bi-${d.meta_connected ? 'check-circle text-success' : 'x-circle text-danger'}"></i> Meta account ${d.meta_connected ? 'connected' : 'not connected: <a href="/admin/meta-ads/campaign-list">connect it in Meta Ads</a>'}</p>
                 <p class="mb-1"><i class="bi bi-${d.webhook_ready ? 'check-circle text-success' : 'exclamation-circle text-warning'}"></i> Lead webhook ${d.webhook_ready ? 'ready' : 'not set up on this server (needs META_APP_SECRET and META_WEBHOOK_VERIFY_TOKEN)'} · <code>${esc(d.webhook_url)}</code></p>
@@ -1062,13 +1251,19 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     // ---- start ---------------------------------------------------------------------------------
-    (async () => {
-        try { await loadOverview(); } catch (error) { notice(esc(error.message), 'danger'); return; }
+    // If the first load fails, the open section shows the error with a "Try again" that runs this again.
+    async function boot() {
+        try { await loadOverview(); } catch (error) {
+            const el = panel(activeTab());
+            if (el) { el.innerHTML = errorBox(error, 'boot'); delete el.dataset.ready; } else notice(esc(error.message), 'danger');
+            return;
+        }
         const result = ['connected', 'cancelled', 'error'].includes(root.dataset.result) ? root.dataset.result : null;
         if (result) { toast(root.dataset.message || (result === 'connected' ? 'Connected.' : 'Not connected.'), result === 'connected' ? 'success' : result === 'cancelled' ? 'info' : 'danger'); history.replaceState(null, '', location.pathname); }
         const want = root.dataset.tab && RENDER[root.dataset.tab] && panel(root.dataset.tab) ? root.dataset.tab : (result ? 'accounts' : null);
         if (root.dataset.conversation) convo = {id: root.dataset.conversation};
         if (want && panel(want)) goto(want);
         show(activeTab());
-    })();
+    }
+    boot();
 });

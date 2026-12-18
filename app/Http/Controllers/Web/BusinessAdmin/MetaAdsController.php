@@ -46,7 +46,12 @@ class MetaAdsController extends Controller
     {
         $businessId = (int) session('active_business_id');
         abort_unless($businessId, 403, 'Select a business first.');
-        $campaigns = DB::table('ad_campaigns')->where('business_id', $businessId)->paginate(15);
+        // Newest first, with the name of the ad account the campaign was made in (same business only).
+        $campaigns = DB::table('ad_campaigns')
+            ->leftJoin('ad_accounts', fn ($join) => $join->on('ad_accounts.id', '=', 'ad_campaigns.ad_account_id')->on('ad_accounts.business_id', '=', 'ad_campaigns.business_id'))
+            ->where('ad_campaigns.business_id', $businessId)->orderByDesc('ad_campaigns.id')
+            ->select('ad_campaigns.*', 'ad_accounts.name as ad_account_name', 'ad_accounts.provider_ad_account_id as ad_account_provider_id', 'ad_accounts.currency as ad_account_currency')
+            ->paginate(15);
 
         return view('admin.meta-ads.campaign-list', compact('campaigns'));
     }
@@ -63,7 +68,7 @@ class MetaAdsController extends Controller
         $businessId = (int) session('active_business_id');
         abort_unless($businessId, 403, 'Select a business first.');
         $adSets = DB::table('ad_sets')->join('ad_campaigns', 'ad_campaigns.id', '=', 'ad_sets.campaign_id')->where('ad_campaigns.business_id', $businessId)
-            ->latest('ad_sets.id')->get(['ad_sets.*', 'ad_campaigns.name as campaign_name', 'ad_campaigns.public_id as campaign_public_id']);
+            ->latest('ad_sets.id')->get(['ad_sets.*', 'ad_campaigns.name as campaign_name', 'ad_campaigns.public_id as campaign_public_id', 'ad_campaigns.currency as campaign_currency']);
 
         return view('admin.meta-ads.ad-sets', compact('adSets'));
     }
