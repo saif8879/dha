@@ -1,47 +1,58 @@
-# Dhanode voice calling
+# Dhanode AI Calling (HSPSMS OBD voice)
 
-Source: user-supplied `OBD - API Documentation.pdf`, HSPSMS, 7 pages.
+Source: user-supplied `API Document - OBD Service.pdf` (HSP Media Network, v.hspsms.com). The provider plays a
+recorded message to each number and can capture one keypress (DTMF). It cannot hold a two-way conversation,
+record the customer's voice, or return a transcript. Dhanode therefore delivers the "AI" parts around the call:
 
-## Coverage
-
-| Document capability | Dhanode implementation |
+| Capability | How Dhanode does it |
 | --- | --- |
-| API-key header and username | Server-only `config/obd.php`; never included in mobile responses |
-| Reusable campaign ID | Draft campaign, explicit registration, stored provider ID, multiple recipient submissions |
-| `campaign_name` | Campaign form |
-| MP3/WAV public `audio_path` | Uploaded template; server probes actual duration and enforces a 30-second maximum |
-| `is_dtmf` | Keypad capture switch |
-| `submenu_audio_path` | Optional approved follow-up recording for DTMF campaigns |
-| `start_date`, `end_date`, `start_time` | Campaign schedule in India time; dates use the documented YYYY-MM-DD requirement, times HH:mm:ss |
-| `additional_params` | Optional JSON object in campaign form and provider request |
-| Voice push | Explicit paid-send confirmation, valid Indian numbers with/without 91, deduplication, chunks of at most 500 |
-| Unique tracking ID per mobile | Recipient records, submission state and call report |
-| DLR forwarding | Authenticated GET/POST endpoint; duplicate callbacks deduplicated; early callbacks replayed |
-| Phone, campaign, tracking, call/start/answer/hangup, status, DTMF, bill seconds, credits | Paginated reports and CSV export; provider credits are not presented as Dhanode wallet credits |
+| AI script writing | `ObdScriptWriter` asks the business's configured chat model (OpenAI / Gemini / Ollama via `AiProviderManager`) for a script that fits the audio limit, plus a follow-up line and the key menu. Logged in `ai_generations` as `voice_script`, never charged to the wallet. |
+| AI voice | `ObdSpeech` turns the script into WAV with OpenAI `gpt-4o-mini-tts` or Gemini `gemini-2.5-flash-preview-tts` (PCM wrapped as WAV). Recording saved as a template (`source = ai_voice`) awaiting workspace review. |
+| Conversation flow | Campaign `key_actions` map each key to an outcome (interested / callback / opt_out / answered); an optional follow-up recording plays after the keypress (`submenu_audio_path`). |
+| Contacts | Audiences from customers (by lifecycle status), leads (by status code) or pasted / imported numbers with names; linked to `customer_id` / `lead_id`. |
+| Bulk & campaigns | Draft → register with provider (`campaign-create`) → send (`campaign-push`, 500 per request) with idempotent `request_key`. |
+| Scheduling & retries | `scheduled_at` batches released by `voice:dispatch` (every minute); not-answered calls retried up to `retry_max_attempts` after `retry_after_minutes`, never past the end date, never to do-not-call numbers. |
+| Real-time | `VoiceCallingUpdated` on private channel `voice.business.{publicId}` (Reverb) plus 10-second polling of `/live`. |
+| Recordings & "transcript" | The message played (audio + script), the key pressed and the follow-up form the per-call timeline. The customer's voice is never recorded by the provider. |
+| Analysis & summaries | Outcomes from DLR (`ObdOutcomes::resolve`), per-campaign AI insights (`ObdInsights`, `voice_insights`), CRM lead activity via `CallSummaryService`. |
+| History & reports | Filterable call history, per-campaign recipients, CSV export, call detail with attempts and provider events. |
+| Do not call | `obd_do_not_call`: manual entries and automatic entries when the opt-out key is pressed; checked at queue time and again at send time. |
 
-Additional app features: database-driven navigation and `voice.view`, `voice.manage`, `voice.approve` permissions; tenant/employee/branch scopes; local template review; recording preview; one-column recipient import; status/DTMF summaries; report filters; queued-batch cancellation. All history lists use 20-item pagination. CSV exports stream matching rows without a first-page cap and escape spreadsheet formulas.
+## Provider contract used
 
-## Provider gaps that must be resolved before live calls
+- `POST /api/campaign-create` with header `api-key`; body `username, campaign_name, is_dtmf, audio_path, start_date (YYYY-MM-DD), end_date, start_time (hh:mm:ss), additional_params, submenu_audio_path` → `data.campaign_id`.
+- `POST /api/campaign-push` with `username, campaign_id, numbers` (comma-separated, max 500) → `data[] {mobile, tracking_id}`.
+- DLR: HSPSMS calls the registered URL as a **GET** with `phone, tracking_id, campaign_id, call_time, customer_answer_time, hangup_time, customer_status, user_input, bill_sec, total_credit` (+ `additional_params`). Register
+  `https://<domain>/api/v1/webhooks/obd?token=<OBD_VOICE_WEBHOOK_SECRET>`; the `X-OBD-Secret` header is also accepted. Treat the full URL as a credential and redact it in access logs.
+- No template approval, balance, report-pull, cancellation or recording-download API exists; none is invented. Template approval is a workspace review.
 
-1. API key alone is insufficient. `OBD_VOICE_USERNAME` is required and was absent from the server when checked.
-2. The PDF prints **the same `/api/campaign-create` URL for both creation and voice push**. `OBD_VOICE_PUSH_URL` is intentionally unset until HSPSMS confirms it. If they confirm the same URL accepts both payloads, set that exact HTTPS URL.
-3. The parameter table requires YYYY-MM-DD/HH:mm:ss but the sample uses DD-MM-YYYY/HH:mm. Implementation follows the parameter table. Confirm provider interpretation before a real campaign.
-4. No template submission/approval/status, balance lookup, report-pull, provider cancellation, text-to-speech, recording-download, or retry API is described. These endpoints are not invented. Local template approval is explicitly labelled workspace review; it does not claim provider approval.
-5. DLR requires HSPSMS to register the callback URL. Configure a random `OBD_VOICE_WEBHOOK_SECRET`, then register `https://replica.dhanode.com/api/v1/webhooks/obd?token=<secret>` with the provider. Alternatively send `X-OBD-Secret` when supported. Treat the complete URL as a credential; do not place it in client UI. Restrict/redact callback query strings in access logs.
+## Configuration
 
-## Deployment prerequisites
+`config/obd.php` (see `.env.example`): `OBD_VOICE_CALL` (api-key), `OBD_VOICE_USERNAME`, `OBD_VOICE_CREATE_URL`, `OBD_VOICE_PUSH_URL`,
+`OBD_VOICE_WEBHOOK_SECRET`, `OBD_VOICE_MAX_AUDIO_SECONDS` (30), `OBD_VOICE_TTS_PROVIDER` (auto|openai|gemini), `OBD_VOICE_TTS_OPENAI_MODEL`,
+`OBD_VOICE_TTS_GEMINI_MODEL`, `OBD_VOICE_TTS_TIMEOUT`, `OBD_VOICE_RETRY_MAX_ATTEMPTS` (3), `FFPROBE_BINARY` (optional: WAV files are read without it).
 
-- PHP FFprobe available on PATH, or set `FFPROBE_BINARY`; public storage linked and writable.
-- Set `OBD_VOICE_CALL`, `OBD_VOICE_USERNAME`, confirmed `OBD_VOICE_PUSH_URL`, and `OBD_VOICE_WEBHOOK_SECRET` in the production environment.
-- Run migration `2026_09_11_180000_create_obd_voice_tables.php`; rebuild Laravel config and route caches, maintaining service-user access to the cached config; reload PHP and restart queue workers.
-- Queue worker must process `SendObdBatch` with a timeout above 120 seconds and queue retry-after greater than the worker/job timeout. Each job sends at most 500 numbers and queues the next chunk only after confirmation. Each job has one attempt and persisted state prevents a second automatic paid push; ambiguous responses stop the remaining queue for review.
-- Release an app build containing `/voice-calling` before enabling `more_voice` navigation for users of that build. Older installed builds do not contain the route.
-- Do not enforce a minimum app build until that build is actually available on Play Store.
+The page shows "coming soon" until the four provider values are set (`FeatureReadiness::voice()`). AI script writing needs an active chat model whose
+provider key is configured; AI voice needs `OPENAI_API_KEY` or `GEMINI_API_KEY`. Without them the studio still accepts typed scripts and uploaded recordings.
 
-## Reliability and verification
+## Deployment
 
-No real calls or provider campaign creation are performed by automated tests. Provider responses are mocked. Missing response/timeout after submission is **unknown**, not an invitation to auto-retry. Already accepted recipients retain their tracking IDs. Pending batch cancellation cannot cancel calls already accepted by HSPSMS. A later DLR cannot blindly increment credits twice. No report polling endpoint is assumed.
+1. Run migrations (`2026_09_11_180000_create_obd_voice_tables`, `2026_12_20_100000_add_ai_calling_to_obd_tables`), link public storage, rebuild config/route caches.
+2. Queue worker for `SendObdBatch` (timeout above 120 s, one attempt per job; ambiguous provider responses park the batch as `needs_review`).
+3. Scheduler running (`voice:dispatch` every minute releases scheduled sends, creates retries and expires late sends).
+4. Reverb running if live updates are wanted; the page falls back to polling otherwise.
+5. Register the DLR URL with HSPSMS and set the provider values on the server by hand (never in Git).
 
-Run `php vendor/bin/phpunit tests/Feature/VoiceCallingTest.php tests/Unit/ObdAudioTest.php` and `flutter test test/voice_calling_screen_test.dart` in `dhanode_app`. Before live release, confirm the unresolved provider details and perform an explicitly authorized one-number test using a recipient the user supplies for that purpose.
+## Permissions and scope
 
-Local checks: 11 backend tests (93 assertions), a mobile widget test at 360px width, and Flutter static analysis. These are mocked-provider and local UI checks, not a live HSPSMS acceptance test. This module has not been deployed and is not included in the previously built 1.1.59+59 bundle.
+`voice.view` reads everything; `voice.manage` creates scripts, recordings, campaigns, sends and do-not-call entries; `voice.approve` reviews recordings.
+Non-admin members see only campaigns they created, within their assigned branches; a selected branch narrows every list.
+
+## Verification
+
+```
+php vendor/bin/phpunit tests/Feature/VoiceCallingTest.php tests/Feature/VoiceAiCallingTest.php tests/Unit/ObdAudioTest.php
+```
+
+Provider, OpenAI and Gemini calls are mocked; no real call is ever placed by tests. Before the first live campaign do an explicitly authorised
+one-number test with a number the business owner supplies. The mobile app's existing voice screens keep working: every field they read is unchanged.

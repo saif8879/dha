@@ -2546,6 +2546,22 @@
     },
     {
         "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/audience/preview",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@audiencePreview"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/calls/{recipient}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@call"
+    },
+    {
+        "methods": [
             "POST"
         ],
         "uri": "api/v1/businesses/{business}/voice-calling/campaigns/{campaign}/batches/{batch}/cancel",
@@ -2564,9 +2580,25 @@
         "methods": [
             "POST"
         ],
+        "uri": "api/v1/businesses/{business}/voice-calling/campaigns/{campaign}/insights",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@insights"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
         "uri": "api/v1/businesses/{business}/voice-calling/campaigns/{campaign}/push",
         "name": null,
         "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@push"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/campaigns/{campaign}/recipients",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@campaignRecipients"
     },
     {
         "methods": [
@@ -2575,6 +2607,14 @@
         "uri": "api/v1/businesses/{business}/voice-calling/campaigns/{campaign}/register",
         "name": null,
         "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@register"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/campaigns/{campaign}",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@show"
     },
     {
         "methods": [
@@ -2594,6 +2634,38 @@
     },
     {
         "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/do-not-call/{entry}/remove",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@removeDoNotCall"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/do-not-call",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@doNotCall"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/do-not-call",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@addDoNotCall"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/live",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@live"
+    },
+    {
+        "methods": [
             "GET"
         ],
         "uri": "api/v1/businesses/{business}/voice-calling/reports/export",
@@ -2607,6 +2679,22 @@
         "uri": "api/v1/businesses/{business}/voice-calling/reports",
         "name": null,
         "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@reports"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/scripts/draft",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@draftScript"
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/templates/generate",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@generateTemplate"
     },
     {
         "methods": [
@@ -2631,6 +2719,14 @@
         "uri": "api/v1/businesses/{business}/voice-calling/templates",
         "name": null,
         "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@upload"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "api/v1/businesses/{business}/voice-calling/voices",
+        "name": null,
+        "action": "App\\Http\\Controllers\\Api\\V1\\VoiceCallingController@voices"
     },
     {
         "methods": [

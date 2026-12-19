@@ -2,6 +2,7 @@
 
 namespace App\Services\Voice;
 
+use App\Events\VoiceCallingUpdated;
 use App\Services\Crm\CallSummaryService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,8 @@ class ObdReports
         $phone = preg_replace('/[\s()+-]/', '', $phone);
         if (strlen($phone) === 12 && str_starts_with($phone, '91')) {
             $phone = substr($phone, 2);
+        } elseif (strlen($phone) === 11 && str_starts_with($phone, '0')) {
+            $phone = substr($phone, 1);
         }
 
         return preg_match('/^[6-9][0-9]{9}$/', $phone) ? $phone : null;
@@ -33,11 +36,17 @@ class ObdReports
 
     public function reconcile(int $campaignId): void
     {
+        $campaign = DB::table('obd_campaigns')->where('id', $campaignId)->first(['id', 'public_id', 'business_id', 'name', 'key_actions']);
+        if (! $campaign) {
+            return;
+        }
+        $keyActions = ObdOutcomes::sanitizeKeyActions(json_decode($campaign->key_actions ?? '[]', true) ?: []);
+        $changed = [];
         DB::table('obd_dlr_events')->where('campaign_id', $campaignId)->whereNull('processed_at')
-            ->orderBy('id')->chunkById(200, function ($events) use ($campaignId) {
+            ->orderBy('id')->chunkById(200, function ($events) use ($campaign, $keyActions, &$changed) {
                 foreach ($events as $event) {
-                    DB::transaction(function () use ($campaignId, $event) {
-                        $row = DB::table('obd_recipients')->where('campaign_id', $campaignId)
+                    DB::transaction(function () use ($campaign, $keyActions, $event, &$changed) {
+                        $row = DB::table('obd_recipients')->where('campaign_id', $campaign->id)
                             ->where('tracking_id', $event->tracking_id)->lockForUpdate()->first();
                         if (! $row) {
                             return;
@@ -57,15 +66,35 @@ class ObdReports
                                 $updates[$field] = null;
                             }
                         }
+                        $updates['outcome'] = ObdOutcomes::resolve($updates['customer_status'], $updates['user_input'], $updates['bill_sec'], $updates['customer_answer_time'], $keyActions);
                         // Never let an earlier call event overwrite an already received final report.
                         if (! $row->hangup_time || ($updates['hangup_time'] && $updates['hangup_time'] >= $row->hangup_time)) {
                             DB::table('obd_recipients')->where('id', $row->id)->update($updates);
-                            $campaign = DB::table('obd_campaigns')->where('id', $campaignId)->first(['business_id', 'name']);
-                            app(CallSummaryService::class)->campaignCall((int) $campaign->business_id, $campaign->name, DB::table('obd_recipients')->find($row->id));
+                            $recipient = DB::table('obd_recipients')->find($row->id);
+                            if ($updates['outcome'] === 'opt_out') {
+                                app(ObdDoNotCall::class)->add((int) $campaign->business_id, $row->phone, 'keypress', 'Pressed the do-not-call key during "'.$campaign->name.'"');
+                            }
+                            app(CallSummaryService::class)->campaignCall((int) $campaign->business_id, $campaign->name, $recipient);
+                            $changed[] = ['phone' => $row->phone, 'outcome' => $updates['outcome'], 'status' => 'reported', 'attempt' => (int) $row->attempt];
                         }
                         DB::table('obd_dlr_events')->where('id', $event->id)->update(['processed_at' => now()]);
                     });
                 }
             });
+        if ($changed) {
+            $this->notify((int) $campaign->business_id, ['type' => 'report', 'campaign' => $campaign->public_id, 'calls' => array_slice($changed, -20)]);
+        }
+    }
+
+    /** Tells open AI Calling pages of this business that something changed. Never fails the caller. */
+    public function notify(int $businessId, array $payload): void
+    {
+        if (config('broadcasting.default') === 'null' || config('broadcasting.default') === 'log') {
+            return;
+        }
+        $publicId = DB::table('businesses')->where('id', $businessId)->value('public_id');
+        if ($publicId) {
+            VoiceCallingUpdated::dispatch((string) $publicId, $payload);
+        }
     }
 }
