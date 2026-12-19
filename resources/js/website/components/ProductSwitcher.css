@@ -6,8 +6,10 @@
   position: relative;
 }
 
+/* Open is [data-open] on the React version (ProductSwitcher.jsx) and [open] on the policy pages' <details>. */
+
 /* While open, an invisible strip covers the gap under the logo, so the mouse can reach the panel without closing it. */
-.product-switcher[data-open]::after {
+.product-switcher:is([data-open], [open]) > .product-switcher-trigger::after {
   content: '';
   position: absolute;
   inset-block-start: 100%;
@@ -18,6 +20,7 @@
 
 /* The whole logo, name and chevron is one button. The negative margin keeps the logo where the plain logo sits. */
 .product-switcher-trigger {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -31,7 +34,8 @@
   transition: color var(--fast);
 }
 
-.product-switcher-trigger:is(:hover, [aria-expanded='true']) { color: var(--ink); }
+.product-switcher-trigger:hover,
+.product-switcher:is([data-open], [open]) > .product-switcher-trigger { color: var(--ink); }
 .product-switcher-trigger:focus-visible { outline: none; box-shadow: var(--ring); }
 
 .product-switcher-chevron {
@@ -42,7 +46,7 @@
   transition: transform .2s var(--ease);
 }
 
-.product-switcher-trigger[aria-expanded='true'] .product-switcher-chevron { transform: rotate(180deg); }
+.product-switcher:is([data-open], [open]) .product-switcher-chevron { transform: rotate(180deg); }
 
 /* The panel opens just below the button, lined up with the logo. */
 .product-switcher-panel {
@@ -67,7 +71,7 @@
   transition: opacity .12s ease-in, transform .12s ease-in, visibility 0s .12s;
 }
 
-.product-switcher-panel:not([inert]) {
+.product-switcher:is([data-open], [open]) > .product-switcher-panel {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
@@ -165,6 +169,6 @@ a.product-switcher-item:focus-visible { outline: none; background: #f0f6ff; box-
   .product-switcher { --ps-gap: 10px; }
 }
 
-@media (max-width: 359.98px) {
+@media (max-width: 399.98px) {
   .product-switcher-trigger { gap: 6px; padding-inline-end: 4px; }
 }

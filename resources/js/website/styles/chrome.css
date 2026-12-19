@@ -1,12 +1,13 @@
 /*
  * The website's top bar, footer and buttons for the plain policy pages
  * (resources/views/components/website-page.blade.php). Those pages need no JavaScript,
- * so the phone menu opens with <details> instead.
+ * so the phone menu and the product switcher open with <details> instead.
  */
 @import './tokens.css';
 @import './buttons.css';
 @import '../components/Nav.css';
 @import '../components/Footer.css';
+@import '../components/ProductSwitcher.css';
 
 .wrap { width: 100%; max-width: 1200px; margin: 0 auto; padding-inline: max(20px, env(safe-area-inset-left, 0px)); }
 .i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -24,3 +25,16 @@ svg { display: block; }
 .nav.static .mnav .mlist > li { opacity: 1; transform: none; }
 html:has(.mnav-d[open]) { overflow: hidden; }
 @media (min-width: 1080px) { .mnav-d { display: none; } }
+
+/* The logo's product switcher is a <details> here (resources/views/website/_product-switcher.blade.php). */
+details.product-switcher > summary { list-style: none; }
+details.product-switcher > summary::-webkit-details-marker { display: none; }
+/* On a narrow phone the wordmark gives way first, so the menu button stays on screen (as on the React pages). */
+.nav-identity, details.product-switcher { min-width: 0; }
+details.product-switcher .brand-wordmark { min-width: 0; }
+@starting-style {
+  details.product-switcher[open] > .product-switcher-panel { opacity: 0; transform: translateY(-4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .product-switcher-panel, .product-switcher-chevron { transition: none; }
+}

@@ -10,6 +10,7 @@ use App\Services\Billing\VisitorCurrency;
 use App\Services\Platform\FeatureReadiness;
 use App\Services\Website\ContactMessageService;
 use App\Services\Website\DemoRequestService;
+use App\Support\ProductSwitcher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -28,27 +29,6 @@ class PublicWebsiteController extends Controller
         return Inertia::render('Website/Home', [
             'ready' => ['voice' => $ready->voice(), 'video' => $ready->video()],
         ] + $this->site($request));
-    }
-
-    /** @return array<string, array{name: string, description: string, logo: string, url: string|null, current: bool}> */
-    private function launcherProducts(): array
-    {
-        $products = config('product_switcher.products', []);
-        $current = config('product_switcher.current');
-        foreach ($products as $key => $product) {
-            $url = $product['url'] ?? null;
-            // A path on this site ("/", not "//host" or "/\host", which browsers read as another site), or a full http(s) address.
-            $local = is_string($url) && preg_match('#^/(?![/\\\\])#', $url) === 1;
-            $products[$key]['url'] = $local || (is_string($url)
-                && filter_var($url, FILTER_VALIDATE_URL)
-                && in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true))
-                ? $url
-                : null;
-            $products[$key]['logo'] = asset($product['logo']);
-            $products[$key]['current'] = $key === $current;
-        }
-
-        return $products;
     }
 
     public function pricing(Request $request, PlanCatalogService $catalog, VisitorCurrency $visitor): \Symfony\Component\HttpFoundation\Response
@@ -81,7 +61,7 @@ class PublicWebsiteController extends Controller
             'dashboard' => $user === null ? null : ($user->platform_role === 'super_admin'
                 ? route('platform-admin.dashboard', [], false) : route('admin.dashboard.owner-dashboard', [], false)),
             // The logo's product switcher, on every website page.
-            'products' => $this->launcherProducts(),
+            'products' => ProductSwitcher::products(),
         ];
     }
 

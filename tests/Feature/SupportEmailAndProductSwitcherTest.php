@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/** support@dhanode.com replaced connect@dhanode.com (19 December 2026), and the home page's product switcher. */
+/** support@dhanode.com replaced connect@dhanode.com (19 December 2026), and the product switcher on the Dhanode logo. */
 class SupportEmailAndProductSwitcherTest extends TestCase
 {
     use RefreshDatabase;
@@ -66,5 +66,35 @@ class SupportEmailAndProductSwitcherTest extends TestCase
 
             $this->withoutVite()->get('/')->assertOk()->assertInertia(fn ($page) => $page->where('products.shruu.url', null));
         }
+    }
+
+    public function test_the_policy_and_resources_pages_have_the_product_switcher_too(): void
+    {
+        config(['product_switcher.products.shruu.url' => 'https://shruu.ai', 'product_switcher.products.rendreem.url' => 'https://rendreem.com']);
+        $pages = [...array_map(fn (string $route): string => route($route, [], false), array_keys(config('legal.policies'))), '/resources'];
+
+        foreach ($pages as $path) {
+            $html = $this->get($path)->assertOk()
+                ->assertSee('<details class="product-switcher" data-product-switcher>', false)
+                ->assertSee('aria-label="Dhanode: switch product"', false)
+                ->assertSeeInOrder(['Dhanode', 'AI WhatsApp CRM', '(current product)', 'Shruu AI', 'AI Workspace', 'Rendreem', 'AI Media &amp; Creative Platform', 'Powered by'], false)
+                ->assertSee('/assets/website/product-switcher.js?v=', false)
+                ->assertDontSee('logo-full.webp', false)
+                ->getContent();
+            // Dhanode is the page being read; the other products open in a new tab, so this page and the sign-in stay.
+            $this->assertMatchesRegularExpression('~<a class="product-switcher-item" href="/"\s+aria-current="true"\s*>~', $html, $path);
+            $this->assertMatchesRegularExpression('~href="https://shruu\.ai"\s+target="_blank" rel="noopener noreferrer"~', $html, $path);
+            $this->assertMatchesRegularExpression('~href="https://rendreem\.com"\s+target="_blank" rel="noopener noreferrer"~', $html, $path);
+        }
+    }
+
+    public function test_the_policy_pages_also_hide_a_product_link_that_is_not_safe(): void
+    {
+        config(['product_switcher.products.shruu.url' => 'javascript:alert(1)']);
+
+        $this->get('/privacy-policy')->assertOk()
+            ->assertDontSee('javascript:alert', false)
+            ->assertSee('<span class="product-switcher-item" aria-disabled="true">', false)
+            ->assertSee('Unavailable');
     }
 }

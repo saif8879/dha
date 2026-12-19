@@ -115,10 +115,16 @@ html.nav-lock { overflow: hidden; }
   .nav-identity .brand-symbol { width: 36px; }
   .nav-identity .brand-wordmark { width: 88px; }
 }
-@media (max-width: 359.98px) {
+/* Phones: logo, chevron, "Book demo" and the menu button fit side by side, with nothing squeezed. */
+@media (max-width: 399.98px) {
   .nav-bar:has(> .nav-identity) { gap: 8px; padding-inline: max(16px, env(safe-area-inset-left, 0px)); }
+  .acts > .btn.pri .i { display: none; }
   .nav-identity .brand-symbol { width: 32px; }
   .nav-identity .brand-wordmark { width: 70px; }
+}
+/* The smallest phones: only the logo tile and chevron; the product names are in the switcher. */
+@media (max-width: 359.98px) {
+  .nav-identity .brand-wordmark { display: none; }
 }
 @media (min-width: 1080px) {
   .nav-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 20px; }
