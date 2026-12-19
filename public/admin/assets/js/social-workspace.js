@@ -218,7 +218,12 @@ document.addEventListener('DOMContentLoaded', () => {
         el.innerHTML = `<div class="mkt-gap">${PROVIDERS.map(p => {
             const d = ov.providers[p];
             const list = d.accounts;
-            const why = !d.configured ? d.setup_message : !can('manage') ? 'Your role cannot connect accounts. Ask the business owner.' : '';
+            // This button adds an account, so a full plan turns it off (Facebook checks when a Page is picked). The Reconnect
+            // buttons on the account cards stay on: renewing a sign-in is allowed on a full plan.
+            const limit = d.plan?.accounts ?? null;
+            const full = p !== 'facebook' && limit !== null && (d.usage?.accounts ?? 0) >= limit;
+            const why = !d.configured ? d.setup_message : !can('manage') ? 'Your role cannot connect accounts. Ask the business owner.'
+                : full ? `Your plan allows ${limit} ${LABEL[p]} account(s). Disconnect one to connect another.` : '';
             // Instagram reuses the account already signed in there. Adding a second one asks Instagram to show its sign-in, so another account can be chosen.
             const another = p === 'instagram' && list.some(a => a.status !== 'disconnected');
             const note = why || (another ? 'Instagram asks you to sign in, so you can choose a different account.' : '');

@@ -4,10 +4,14 @@ import 'package:dhanode_app/core/network/api_client.dart';
 import 'package:dhanode_app/core/tenant/tenant_notifier.dart';
 import 'package:dhanode_app/core/theme/app_theme.dart';
 import 'package:dhanode_app/features/linkedin/presentation/linkedin_screen.dart';
+import 'package:dhanode_app/features/linkedin/presentation/linkedin_accounts_tab.dart';
 import 'package:dhanode_app/features/linkedin/presentation/linkedin_shared.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+/// Any FilledButton, also those made with FilledButton.icon (a subclass).
+final _filled = find.byWidgetPredicate((w) => w is FilledButton);
 
 class _Tenant extends TenantNotifier {
   _Tenant() {
@@ -21,8 +25,16 @@ class _FakeServer {
   bool configured = true;
   bool canManage = true;
   int connected = 1;
+  // The connected account.
   String tokenState = 'valid';
+  int expiresInDays = 53;
+  bool connectedByMe = true;
+  bool withPage = false;
+  String? lastError;
+  int? accountLimit = 5;
+  // Posts waiting in the queue for more than 5 minutes.
   int stuck = 0;
+  bool schedulerHealthy = true;
   String connectUrl = 'https://www.linkedin.com/oauth/v2/authorization?response_type=code&state=abc';
   final requests = <RequestOptions>[];
   final postStatus = <String, String>{'p-draft': 'draft', 'p-failed': 'failed', 'p-check': 'verification_required'};
@@ -54,27 +66,38 @@ class _FakeServer {
     };
   }
 
+  Map<String, dynamic> connection() => {
+        'id': 'conn-1',
+        'name': 'Asha Patel',
+        'picture_url': null,
+        'status': tokenState == 'reconnect_required' ? 'reconnect_required' : 'connected',
+        'connected_by_me': connectedByMe,
+        'connected_by': 'Asha Patel',
+        'token_state': tokenState,
+        'expires_at': '2027-02-10T10:00:00+05:30',
+        'expires_in_days': expiresInDays,
+        'auto_refresh': false,
+        'last_checked_at': null,
+        'last_error': lastError,
+        'connected_at': '2026-12-12T10:00:00+05:30',
+        'can_post_profile': true,
+        'can_post_pages': withPage,
+        'analytics_access': false,
+        'scopes': ['openid', 'profile', 'w_member_social', if (withPage) 'w_organization_social'],
+        'destinations': [
+          {'id': 'dest-1', 'type': 'person', 'name': 'Asha Patel', 'role': 'MEMBER', 'is_active': true},
+          if (withPage) {'id': 'dest-2', 'type': 'organization', 'name': 'Patel Traders', 'role': 'ADMINISTRATOR', 'is_active': true},
+        ],
+      };
+
   Map<String, dynamic> overview() => {
         'configured': configured,
         'setup_message': configured ? null : 'LinkedIn is not set up on this server yet.',
         'permissions': {'view': true, 'create': true, 'update': true, 'delete': true, 'manage': canManage},
-        'connections': [
-          if (connected > 0)
-            {
-              'id': 'conn-1',
-              'name': 'Asha Patel',
-              'status': 'connected',
-              'token_state': tokenState,
-              'expires_in_days': 4,
-              'connected_by_me': true,
-              'expires_at': '2027-02-10T10:00:00+05:30',
-              'auto_refresh': false,
-              'scopes': ['openid', 'profile', 'w_member_social'],
-              'destinations': [
-                {'id': 'dest-1', 'type': 'person', 'name': 'Asha Patel'}
-              ],
-            }
-        ],
+        'plan': {'accounts': accountLimit, 'company_pages': withPage},
+        'usage': {'accounts': connected > 0 ? 1 : 0},
+        'capabilities': {'company_pages': withPage},
+        'connections': [if (connected > 0) connection()],
         'destinations': [
           if (connected > 0) {'id': 'dest-1', 'type': 'person', 'name': 'Asha Patel'}
         ],
@@ -93,7 +116,7 @@ class _FakeServer {
         },
         'upcoming': [],
         'settings': {'automation_paused': false, 'timezone': 'Asia/Kolkata'},
-        'scheduler': {'healthy': true},
+        'scheduler': {'healthy': schedulerHealthy},
         'queue': {'stuck': stuck},
         'templates': {'product_promotion': 'Product promotion', 'hiring': 'Hiring announcement'},
         'tones': ['professional', 'founder'],
@@ -104,6 +127,11 @@ class _FakeServer {
     final path = r.path.replaceFirst('/businesses/biz-1/linkedin', '');
     if (path == '') return overview();
     if (path == '/connect') return {'url': connectUrl};
+    if (path == '/accounts/conn-1/check') return connection();
+    if (path == '/accounts/conn-1/disconnect') {
+      connected = 0;
+      return {'cancelled_posts': 0};
+    }
     if (path == '/posts' && r.method == 'GET') {
       final status = (r.queryParameters['status'] ?? '').toString();
       final ids = postStatus.keys.where((id) => status.isEmpty || status.split(',').contains(postStatus[id])).toList();
@@ -184,21 +212,23 @@ void main() {
     expect(find.textContaining('may already be on LinkedIn'), findsOneWidget);
     await tester.tap(find.text('Accounts'));
     await tester.pumpAndSettle();
-    final connect = tester.widget<FilledButton>(find.ancestor(of: find.text('Connect LinkedIn'), matching: find.byWidgetPredicate((w) => w is FilledButton)));
+    final connect = tester.widget<FilledButton>(find.ancestor(of: find.text('Connect LinkedIn'), matching: _filled));
     expect(connect.onPressed, isNull);
     expect(find.textContaining('not set up on this server'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('like the website: access ending soon offers Reconnect, a stuck queue is explained', (tester) async {
-    await _pump(tester, setup: (s) {
-      s.tokenState = 'expiring';
-      s.stuck = 2;
-    });
-    expect(find.textContaining('LinkedIn access ends in 4 day(s)'), findsOneWidget);
-    expect(find.text('Reconnect'), findsOneWidget);
+  testWidgets('like the website: a stuck queue is explained on the overview', (tester) async {
+    await _pump(tester, setup: (s) => s.stuck = 2);
     expect(find.textContaining('2 post(s) have been waiting to publish'), findsOneWidget);
     expect(find.textContaining('are not being sent'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a scheduler that does not run is explained on the overview', (tester) async {
+    await _pump(tester, setup: (s) => s.schedulerHealthy = false);
+    expect(find.textContaining('are not being sent'), findsOneWidget);
+    expect(find.textContaining('waiting to publish'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -207,18 +237,25 @@ void main() {
     final server = await _pump(tester, opened: opened);
     await tester.tap(find.text('Accounts'));
     await tester.pumpAndSettle();
-    expect(find.text('Asha Patel'), findsOneWidget);
-    expect(find.text('Connected'), findsOneWidget);
-    await tester.tap(find.text('Connect LinkedIn'));
+    final card = find.byKey(const ValueKey('li-account-conn-1'));
+    expect(card, findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('Asha Patel')), findsWidgets);
+    expect(find.descendant(of: card, matching: find.text('Connected')), findsOneWidget);
+    expect(find.text('Connected by you · 12 Dec 2026'), findsOneWidget);
+    expect(find.text('53 days left'), findsOneWidget);
+    expect(find.text('1 of 5 on your plan'), findsOneWidget);
+    await tester.tap(find.text('Add account'));
     await tester.pumpAndSettle();
     expect(opened.single.toString(), startsWith('https://www.linkedin.com/oauth/v2/authorization?'));
     expect(server.requests.any((r) => r.path.endsWith('/connect') && (r.data as Map)['client'] == 'mobile'), isTrue);
+    expect(find.text('Finish signing in on LinkedIn'), findsOneWidget);
 
     server.connected = 2;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect(find.text('LinkedIn connected.'), findsOneWidget);
+    expect(find.text('Finish signing in on LinkedIn'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -227,10 +264,138 @@ void main() {
     await _pump(tester, opened: opened, setup: (s) => s.connectUrl = 'https://evil.example.com/oauth');
     await tester.tap(find.text('Accounts'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Connect LinkedIn'));
+    await tester.tap(find.text('Add account'));
     await tester.pumpAndSettle();
     expect(opened, isEmpty);
     expect(find.text('LinkedIn sign-in could not be started.'), findsOneWidget);
+    expect(find.text('Finish signing in on LinkedIn'), findsNothing);
+  });
+
+  testWidgets('no account yet: the overview points to Accounts, which explains how to connect', (tester) async {
+    await _pump(tester, setup: (s) => s.connected = 0);
+    expect(find.text('Connect a LinkedIn account to start posting.'), findsOneWidget);
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+    expect(find.text('Connect your LinkedIn'), findsOneWidget);
+    expect(find.text('Sign in on LinkedIn'), findsOneWidget);
+    expect(find.text('Dhanode never sees your LinkedIn password.'), findsOneWidget);
+    final connect = tester.widget<FilledButton>(find.ancestor(of: find.text('Connect LinkedIn'), matching: _filled));
+    expect(connect.onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('only owners and admins can connect: the button says why it is off', (tester) async {
+    await _pump(tester, setup: (s) {
+      s.connected = 0;
+      s.canManage = false;
+    });
+    await tester.tap(find.text('Accounts'));
+    await tester.pumpAndSettle();
+    final connect = tester.widget<FilledButton>(find.ancestor(of: find.text('Connect LinkedIn'), matching: _filled));
+    expect(connect.onPressed, isNull);
+    expect(find.textContaining('Only owners and admins can connect LinkedIn'), findsOneWidget);
+  });
+
+  testWidgets('a full plan turns off Add account and says why', (tester) async {
+    await _pump(tester, setup: (s) => s.accountLimit = 1);
+    await tester.tap(find.text('Accounts'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 1 on your plan'), findsOneWidget);
+    final add = tester.widget<FilledButton>(find.ancestor(of: find.text('Add account'), matching: _filled));
+    expect(add.onPressed, isNull);
+    expect(find.textContaining('Your plan allows 1 LinkedIn account.'), findsOneWidget);
+  });
+
+  testWidgets('a sign-in about to end asks the person who connected it to reconnect', (tester) async {
+    final opened = <Uri>[];
+    await _pump(tester, opened: opened, setup: (s) {
+      s.tokenState = 'expiring';
+      s.expiresInDays = 4;
+    });
+    expect(find.textContaining('needs to be reconnected'), findsOneWidget, reason: 'the overview warns too');
+    await tester.tap(find.text('Accounts'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ends in 4 days'), findsOneWidget);
+    expect(find.text('Access ends in 4 days'), findsOneWidget);
+    expect(find.text('4 days left'), findsOneWidget);
+    await tester.tap(find.ancestor(of: find.text('Reconnect'), matching: _filled));
+    await tester.pumpAndSettle();
+    expect(opened, hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a sign-in someone else connected says who can reconnect it', (tester) async {
+    await _pump(tester, setup: (s) {
+      s.tokenState = 'reconnect_required';
+      s.connectedByMe = false;
+      s.lastError = 'LinkedIn access was removed.';
+    });
+    await tester.tap(find.text('Accounts'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reconnect needed'), findsOneWidget);
+    expect(find.text('LinkedIn access was removed.'), findsOneWidget);
+    expect(find.textContaining('Only Asha Patel can reconnect it'), findsOneWidget);
+    expect(find.ancestor(of: find.text('Reconnect'), matching: _filled), findsNothing);
+  });
+
+  testWidgets('account details list access, pages and permissions, and check asks the server', (tester) async {
+    final server = await _pump(tester, setup: (s) => s.withPage = true);
+    await tester.tap(find.text('Accounts'));
+    await tester.pumpAndSettle();
+    expect(find.text('Patel Traders'), findsOneWidget);
+    expect(find.text('Company page · Admin'), findsOneWidget);
+
+    await tester.tap(find.text('53 days left'));
+    await tester.pumpAndSettle();
+    expect(find.text('WHAT DHANODE MAY DO'), findsOneWidget);
+    expect(find.text('Post on company pages'), findsOneWidget);
+    expect(find.text('Reconnect about every 60 days'), findsOneWidget);
+    await tester.ensureVisible(find.text('Check connection'));
+    await tester.tap(find.text('Check connection'));
+    await tester.pumpAndSettle();
+    expect(server.requests.any((r) => r.path.endsWith('/accounts/conn-1/check')), isTrue);
+    expect(find.text('Connection checked.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('disconnect says what happens before it calls the server', (tester) async {
+    final server = await _pump(tester, setup: (s) => s.withPage = true);
+    await tester.tap(find.text('Accounts'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('More for Asha Patel'));
+    await tester.tap(find.byTooltip('More for Asha Patel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Disconnect'));
+    await tester.pumpAndSettle();
+    expect(find.text('Disconnect Asha Patel?'), findsOneWidget);
+    expect(find.textContaining('Scheduled posts for Asha Patel, Patel Traders are cancelled'), findsOneWidget);
+    expect(find.text('Posts already published stay on LinkedIn.'), findsOneWidget);
+    expect(server.requests.any((r) => r.path.endsWith('/disconnect')), isFalse, reason: 'nothing is sent before confirming');
+
+    await tester.tap(find.text('Disconnect'));
+    await tester.pumpAndSettle();
+    expect(server.requests.any((r) => r.path.endsWith('/accounts/conn-1/disconnect')), isTrue);
+    expect(find.text('Disconnected.'), findsOneWidget);
+    expect(find.text('Connect your LinkedIn'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('account states and problems are said in words', () {
+    expect(liAccountStatus({'token_state': 'valid'}).label, 'Connected');
+    expect(liAccountStatus({'token_state': 'expiring', 'expires_in_days': 1}).label, 'Ends tomorrow');
+    expect(liAccountStatus({'token_state': 'reconnect_required'}).label, 'Reconnect needed');
+    expect(liAccountProblem({'token_state': 'valid'}), isNull);
+    expect(liAccountProblem({'token_state': 'expiring', 'expires_in_days': 3, 'auto_refresh': true}), isNull,
+        reason: 'a sign-in that renews itself needs nothing');
+    expect(liAccountProblem({'token_state': 'expiring', 'expires_in_days': 3})!.title, 'Access ends in 3 days');
+    final busy = liAccountProblem({'token_state': 'valid', 'last_error': 'LinkedIn is busy.'})!;
+    expect(busy.reconnect, isFalse);
+    expect(busy.text, 'LinkedIn is busy.');
+    final now = DateTime.utc(2026, 12, 19, 12);
+    expect(liAgo('2026-12-19T11:58:00Z', now: now), '2 min ago');
+    expect(liAgo('2026-12-18T11:00:00Z', now: now), 'yesterday');
+    expect(liRoleLabel('CONTENT_ADMINISTRATOR'), 'Content admin');
+    expect(liScopeLabel('w_member_social'), 'Post on your profile');
   });
 
   testWidgets('composer saves a draft, previews hashtags and reports publishing only after confirmation', (tester) async {

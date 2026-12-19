@@ -142,7 +142,12 @@ class PlatformAddressesTest extends TestCase
 
         $provider = $add('ai_providers', ['code' => 'north-ai', 'name' => 'North AI', 'provider_type' => 'chat', 'is_active' => true, 'settings' => '{"k":"SECRET"}']);
         $model = $add('ai_models', ['provider_id' => $provider, 'code' => 'north-1', 'name' => 'North One', 'model_type' => 'chat', 'supports_tools' => false, 'supports_vision' => false, 'is_active' => false]);
-        $add('credit_rate_cards', ['feature_code' => 'north_feature', 'provider_id' => $provider, 'model_id' => $model, 'unit_type' => 'generation', 'unit_size' => 1, 'credits_per_unit' => 7, 'minimum_credits' => 2, 'is_active' => '1']);
+        $rate = $add('credit_rate_cards', ['feature_code' => 'north_feature', 'provider_id' => $provider, 'model_id' => $model, 'unit_type' => 'generation', 'unit_size' => 1, 'credits_per_unit' => 7, 'minimum_credits' => 2, 'is_active' => '1']);
+        // Credit Prices is sorted by feature, then id, 25 to a page, and each new AI model adds a seeded rate card that
+        // sorts before this one: look on the page it is on.
+        $before = DB::table('credit_rate_cards')->where('feature_code', '<', 'north_feature')
+            ->orWhere(fn ($q) => $q->where('feature_code', 'north_feature')->where('id', '<', $rate))->count();
+        $ratePage = intdiv($before, 25) + 1;
         $add('ai_provider_credentials', ['provider_id' => $provider, 'credential_name' => 'Main key', 'credentials_encrypted' => 'SECRET', 'is_platform_default' => true, 'status' => 'active', 'created_by' => $this->admin->id]);
         DB::table('business_ai_settings')->where($base)->delete();
         $add('business_ai_settings', $base + ['chat_model_id' => $model, 'embedding_model_id' => $model, 'image_model_id' => $model, 'video_model_id' => $model, 'temperature' => 0.5, 'max_output_tokens' => 100, 'system_instructions' => 'PRIVATE', 'confidence_threshold' => 0.5, 'auto_reply_enabled' => true, 'fallback_to_human' => false]);
@@ -169,7 +174,7 @@ class PlatformAddressesTest extends TestCase
             'plans-revenue/coupon-usage' => ['DIWALI', 'INR 45.00', 'ORD-77'],
             'credits/credit-ledger' => ['Whatsapp ai reply', '-10', 'Reply sent'],
             'credits/credit-reservations' => ['Ai video', 'Reserved'],
-            'credits/credit-rate-cards' => ['North feature', 'North One', '1 generation'],
+            'credits/credit-rate-cards?page='.$ratePage => ['North feature', 'North One', '1 generation'],
             'ai-platform/ai-providers' => ['North AI', 'north-ai'],
             'ai-platform/ai-models' => ['North One', 'Off'],
             'ai-platform/provider-credentials' => ['Main key', 'Dhanode'],
