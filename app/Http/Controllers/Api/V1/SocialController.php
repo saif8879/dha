@@ -110,7 +110,10 @@ class SocialController extends Controller
         }
         $data = $r->validate(['client' => 'nullable|in:web,mobile', 'another_account' => 'nullable|boolean']);
         if ($provider !== 'facebook') {
-            $this->entitlements->assertCanConnect($bid, $provider);
+            // Someone who already has an account here may be reconnecting it (an expired sign-in): that is not a new
+            // account. "Add another account" is, so it gets the plain check.
+            $adding = (bool) ($data['another_account'] ?? false);
+            $this->entitlements->assertCanConnect($bid, $provider, renewingUserId: $adding ? null : (int) $r->user()->id);
         }
 
         return ApiResponse::success(['url' => $this->oauth->authorizationUrl($provider, $bid, $r->user()->id, $data['client'] ?? 'mobile', (bool) ($data['another_account'] ?? false)),

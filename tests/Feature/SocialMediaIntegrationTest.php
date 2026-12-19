@@ -292,7 +292,8 @@ class SocialMediaIntegrationTest extends TestCase
         [$owner, $business, $base] = $this->tenant();
         $this->account($business);
         config(['instagram.defaults.accounts' => 1]);
-        $this->postJson($base.'/connect/instagram')->assertStatus(422);
+        // Adding a second account is refused; reconnecting the owner's own account is not (see the next test).
+        $this->postJson($base.'/connect/instagram', ['another_account' => true])->assertStatus(422);
 
         $viewer = $this->user('viewer');
         $this->join($viewer, $business->id, 'viewer');
@@ -307,6 +308,52 @@ class SocialMediaIntegrationTest extends TestCase
         Sanctum::actingAs($other);
         $this->getJson($otherBase.'/posts/'.$post['id'])->assertNotFound();
         $this->getJson($base.'/posts')->assertForbidden();
+    }
+
+    public function test_a_full_plan_lets_a_person_reconnect_their_own_account_but_not_add_another(): void
+    {
+        [, $business, $base] = $this->tenant();
+        $instagram = $this->account($business, 'instagram', ['status' => 'reconnect_required', 'expires_at' => now()->subDay(),
+            'last_error' => 'Instagram access expired. Reconnect the account.']);
+        $this->account($business, 'threads', ['status' => 'reconnect_required', 'expires_at' => now()->subDay()]);
+        config(['instagram.defaults.accounts' => 1, 'threads.defaults.accounts' => 1]);
+        $signedInAs = '17841400000000099';
+        $this->routes = [
+            'POST api.instagram.com/oauth/access_token' => function () use (&$signedInAs) {
+                return ['data' => [['access_token' => 'short-ig', 'user_id' => $signedInAs, 'permissions' => 'instagram_business_basic,instagram_business_content_publish']]];
+            },
+            'GET graph.instagram.com/access_token' => ['access_token' => 'long-lived-secret-ig', 'token_type' => 'bearer', 'expires_in' => 5183944],
+            'GET graph.instagram.com/v27.0/me' => ['id' => '2600000000000001', 'username' => 'dhanode.shop', 'name' => 'Dhanode Shop'],
+            'POST graph.instagram.com/v27.0/*/subscribed_apps' => ['success' => true],
+        ];
+        $state = function (string $provider) use ($base) {
+            $url = $this->postJson($base.'/connect/'.$provider, ['client' => 'mobile'])->assertOk()->json('data.url');
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+            return $query['state'];
+        };
+
+        // The person whose sign-in expired can start signing in again although the plan is full (Threads too)...
+        $state('threads');
+        // ...but signing in as a different Instagram account would be a second account: refused, nothing stored.
+        $this->get('/api/v1/instagram/callback?state='.$state('instagram').'&code=other')->assertStatus(422)
+            ->assertSee('Your plan allows 1 connected Instagram account(s)');
+        $this->assertSame(1, SocialConnection::where('business_id', $business->id)->where('provider', 'instagram')->count());
+        $this->assertSame('reconnect_required', $instagram->fresh()->status);
+
+        // Signing in as the same account renews the existing connection.
+        $signedInAs = '17841400000000001';
+        $this->get('/api/v1/instagram/callback?state='.$state('instagram').'&code=again')->assertOk()->assertSee('Connected');
+        $this->assertSame('connected', $instagram->fresh()->status);
+        $this->assertSame('long-lived-secret-ig', $instagram->fresh()->access_token);
+        $this->assertSame(1, SocialConnection::where('business_id', $business->id)->where('provider', 'instagram')->count());
+
+        // "Add another account" is a new account, and so is a colleague's first one: both are still refused.
+        $this->postJson($base.'/connect/instagram', ['client' => 'web', 'another_account' => true])->assertStatus(422)->assertJsonValidationErrors('plan', 'error.fields');
+        $admin = $this->user('admin');
+        $this->join($admin, $business->id, 'business_admin');
+        Sanctum::actingAs($admin);
+        $this->postJson($base.'/connect/threads')->assertStatus(422)->assertJsonValidationErrors('plan', 'error.fields');
     }
 
     // ---- publishing ---------------------------------------------------------------------------------------
