@@ -72,6 +72,8 @@ Schedule::call(function (): void {
         ->each(fn ($id) => LaunchMsgKingBulkCampaign::dispatch((int) $id));
 })->name('dispatch-msgking-bulk-campaigns')->everyMinute()->withoutOverlapping();
 
+// AI Calling: scheduled sends go out on time and not-answered calls are tried again, as each campaign allows.
+Schedule::command('voice:dispatch')->everyMinute()->withoutOverlapping(10);
 Schedule::command('platform:retention --execute')->dailyAt('02:30')->when(fn (): bool => (bool) config('launch.retention_enabled'))->withoutOverlapping();
 Schedule::command('billing:expire-orders')->hourly()->withoutOverlapping();
 Artisan::command('billing:refresh-exchange-rate', function (ExchangeRate $rate): int {

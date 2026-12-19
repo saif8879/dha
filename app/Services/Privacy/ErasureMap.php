@@ -192,6 +192,7 @@ final class ErasureMap
             'obd_batches' => $delete('Voice call batches.', ['column' => 'campaign_id', 'via' => 'obd_campaigns']),
             'obd_campaigns' => $delete('Voice campaigns.'),
             'obd_templates' => $delete('Voice recordings.', ['files' => [['public', 'audio_path']]]),
+            'obd_do_not_call' => $delete('Numbers that must not be called by voice campaigns.'),
 
             // ---- Team and business set-up --------------------------------------------------
             'employee_availability' => $delete('Staff availability in this business.'),
@@ -371,7 +372,7 @@ final class ErasureMap
         'lead_followups.assigned_to', 'lead_followups.created_by', 'lead_imports.uploaded_by', 'lead_remarks.user_id', 'leads.created_by',
         'meta_operations.requested_by', 'msgking_bulk_campaigns.created_by', 'msgking_integrations.updated_by',
         'linkedin_posts.created_by', 'linkedin_posts.approved_by', 'linkedin_media.uploaded_by', 'linkedin_schedules.created_by', 'linkedin_settings.paused_by',
-        'obd_batches.created_by', 'obd_campaigns.created_by', 'obd_templates.created_by', 'obd_templates.reviewed_by',
+        'obd_batches.created_by', 'obd_campaigns.created_by', 'obd_templates.created_by', 'obd_templates.reviewed_by', 'obd_do_not_call.created_by',
         'platform_feature_flags.updated_by', 'reengagement_campaigns.created_by', 'social_accounts.connected_by',
         'user_permission_overrides.created_by', 'website_scrape_jobs.requested_by', 'website_scrape_results.approved_by',
         'whatsapp_accounts.connected_by', 'whatsapp_automation_rules.created_by', 'whatsapp_human_takeovers.requested_by_user_id',

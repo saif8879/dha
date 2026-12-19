@@ -301,6 +301,7 @@ final class ExportMap
             'marketing/voice_templates.csv' => $of('obd_templates', 'Voice recordings (the audio files are not included).'),
             'marketing/voice_batches.csv' => $child('obd_batches', 'Voice call batches.', 'campaign_id', 'obd_campaigns'),
             'marketing/voice_recipients.csv' => $child('obd_recipients', 'Numbers called in voice campaigns.', 'campaign_id', 'obd_campaigns'),
+            'marketing/voice_do_not_call.csv' => $of('obd_do_not_call', 'Numbers that asked not to be called by voice campaigns.'),
 
             // ---- AI, training and content --------------------------------------------------
             'ai/settings.csv' => $of('business_ai_settings', 'AI settings and instructions.'),

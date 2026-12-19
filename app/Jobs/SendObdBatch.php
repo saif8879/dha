@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Services\Voice\ObdDoNotCall;
 use App\Services\Voice\ObdGateway;
 use App\Services\Voice\ObdReports;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -30,9 +31,11 @@ class SendObdBatch implements ShouldQueue
         if (! $gateway->ready() || $campaign->status !== 'ready' || $campaign->end_date < now('Asia/Kolkata')->toDateString()) {
             DB::table('obd_batches')->where('id', $this->batchId)->update(['status' => 'failed', 'error' => 'Campaign is unavailable or expired.', 'updated_at' => now()]);
             DB::table('obd_recipients')->where('batch_id', $this->batchId)->where('status', 'queued')->update(['status' => 'failed']);
+            $reports->notify((int) $campaign->business_id, ['type' => 'batch', 'status' => 'failed', 'batch' => $batch->public_id, 'campaign' => $campaign->public_id]);
 
             return;
         }
+        $this->skipDoNotCall((int) $campaign->business_id);
         try {
             DB::table('obd_recipients')->where('batch_id', $this->batchId)->where('status', 'queued')->orderBy('id')
                 ->chunkById(500, function ($rows) use ($gateway, $campaign, $reports) {
@@ -61,13 +64,30 @@ class SendObdBatch implements ShouldQueue
                     DB::table('obd_batches')->where('id', $this->batchId)->update(['status' => 'queued', 'updated_at' => now()]);
                     self::dispatch($this->batchId)->afterCommit();
                 });
+                $reports->notify((int) $campaign->business_id, ['type' => 'batch', 'status' => 'queued', 'batch' => $batch->public_id, 'campaign' => $campaign->public_id]);
 
                 return;
             }
-            DB::table('obd_batches')->where('id', $this->batchId)->update(['status' => $unknown ? 'needs_review' : 'submitted', 'updated_at' => now()]);
+            $status = $unknown ? 'needs_review' : 'submitted';
+            DB::table('obd_batches')->where('id', $this->batchId)->update(['status' => $status, 'updated_at' => now()]);
+            $reports->notify((int) $campaign->business_id, ['type' => 'batch', 'status' => $status, 'batch' => $batch->public_id, 'campaign' => $campaign->public_id]);
         } catch (\Throwable) {
             $this->markUncertain();
+            $reports->notify((int) $campaign->business_id, ['type' => 'batch', 'status' => 'needs_review', 'batch' => $batch->public_id, 'campaign' => $campaign->public_id]);
         }
+    }
+
+    /** Numbers added to the do-not-call list after the batch was queued are left out at send time. */
+    private function skipDoNotCall(int $businessId): void
+    {
+        $phones = DB::table('obd_recipients')->where('batch_id', $this->batchId)->where('status', 'queued')->pluck('phone')->all();
+        $blocked = app(ObdDoNotCall::class)->blocked($businessId, $phones);
+        if (! $blocked) {
+            return;
+        }
+        $skipped = DB::table('obd_recipients')->where('batch_id', $this->batchId)->where('status', 'queued')
+            ->whereIn('phone', array_keys($blocked))->update(['status' => 'skipped', 'outcome' => 'opt_out', 'updated_at' => now()]);
+        DB::table('obd_batches')->where('id', $this->batchId)->increment('skipped_count', $skipped, ['updated_at' => now()]);
     }
 
     public function failed(?\Throwable $error): void
