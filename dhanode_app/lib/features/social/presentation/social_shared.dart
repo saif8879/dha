@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../../core/links/provider_links.dart';
 import '../../../core/theme/app_colors.dart';
 import '../data/social_repository.dart';
 
@@ -10,6 +11,47 @@ const facebookBlue = Color(0xFF0866FF);
 
 Map<String, dynamic> soMap(dynamic value) => SocialRepository.map(value);
 List<Map<String, dynamic>> soList(dynamic value) => SocialRepository.list(value);
+
+/// Opens a post or comment: in the Instagram, Threads or Facebook app when installed, otherwise
+/// the same page in the browser. Addresses on any other site are not opened.
+Future<void> soOpenPermalink(void Function(String text) notice, Object? url,
+    {String? provider}) async {
+  final p = ProviderLinks.providerOf(url);
+  // The address decides the app; a stated provider must agree with it.
+  final ok = p != null && (provider == null || provider == p);
+  final result =
+      ok ? await ProviderLinks.open(p, url) : ProviderLinkResult.refused;
+  final text = ProviderLinks.failureText(result, soProviderLabel(provider ?? p));
+  if (text != null) notice(text);
+}
+
+/// The permissions an account granted, in the same words as the website.
+const _scopeLabels = {
+  'instagram_business_basic': 'Profile',
+  'instagram_business_content_publish': 'Publishing',
+  'instagram_business_manage_messages': 'Messages',
+  'instagram_business_manage_comments': 'Comments',
+  'instagram_business_manage_insights': 'Insights',
+  'threads_basic': 'Profile',
+  'threads_content_publish': 'Publishing',
+  'threads_manage_replies': 'Manage replies',
+  'threads_read_replies': 'Read replies',
+  'threads_manage_insights': 'Insights',
+  'threads_manage_mentions': 'Mentions',
+  'threads_keyword_search': 'Search',
+  'pages_show_list': 'Page selection',
+  'pages_read_engagement': 'Page details',
+  'pages_manage_posts': 'Publishing',
+};
+
+List<String> soScopeNames(Iterable<String> scopes) => {
+      for (final s in scopes)
+        _scopeLabels[s] ??
+            s
+                .replaceFirst(
+                    RegExp(r'^(instagram_business_|threads_|pages_)'), '')
+                .replaceAll('_', ' '),
+    }.toList();
 
 String soProviderLabel(String? provider) => switch (provider) {
       'threads' => 'Threads',

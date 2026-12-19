@@ -9,6 +9,7 @@ use App\Services\Auth\RbacService;
 use App\Services\Auth\WebTenantAccessService;
 use App\Services\YouTube\YouTubePublishing;
 use App\Support\ApiResponse;
+use App\Support\AppLinks;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -56,14 +57,18 @@ class YouTubeController extends Controller
                 && hash_equals($web['session'], hash('sha256', $r->session()->token())), 403);
             app(WebTenantAccessService::class)->authorize($user, 'videos.create', $identity['business_id']);
         }
-        $finish = static function (string $message, int $status, string $result) use ($web) {
+        $finish = static function (string $message, int $status, string $result) use ($web, $identity, $r) {
             if ($web !== null) {
                 return redirect()->route('admin.youtube.index', array_filter([
                     'asset' => $web['asset'] ?? null, 'result' => $result,
                 ]))->header('Referrer-Policy', 'no-referrer');
             }
+            // Started in the app: a short page, with a button back to the app's YouTube screen on Android.
+            $appReturn = AppLinks::offersReturn($r->userAgent())
+                ? AppLinks::integrationReturn('youtube', $result, $identity['business_id'] ?? null) : null;
 
-            return response($message, $status)->header('Content-Type', 'text/plain');
+            return response()->view('app-links.oauth-result', ['label' => 'YouTube', 'result' => $result, 'message' => $message, 'appReturn' => $appReturn], $status)
+                ->header('Cache-Control', 'no-store')->header('Referrer-Policy', 'no-referrer');
         };
         if ($r->filled('error') || ! $r->filled('code')) {
             return $finish('YouTube connection cancelled. Return to Dhanode.', 200, 'cancelled');

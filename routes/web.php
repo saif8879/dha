@@ -166,6 +166,11 @@ Route::redirect('/privacy', '/privacy-policy');
 Route::redirect('/account-deletion-request', '/admin/integrations-system/account-deletion-request')
     ->name('website.account-deletion-request');
 
+// "Open in app" links. The Android app opens these itself; without the app the same page opens on the website
+// (signed-out visitors go through /login first). Only the destinations in App\Support\AppLinks exist.
+Route::get('/open/{path?}', [\App\Http\Controllers\Web\AppLinkController::class, 'open'])
+    ->where('path', '[a-z0-9\-]+(/[a-z0-9\-]+)*')->middleware('throttle:60,1')->name('app-links.open');
+
 Route::post('/logout', [BusinessAuthenticationController::class, 'logout'])
     ->middleware(['auth', 'web.session'])->name('logout');
 

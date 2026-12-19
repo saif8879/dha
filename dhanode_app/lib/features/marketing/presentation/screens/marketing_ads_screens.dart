@@ -1,17 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:intl/intl.dart';
+import '../../../../core/auth/auth_notifier.dart';
+import '../../../../core/links/app_link_service.dart';
+import '../../../../core/links/provider_links.dart';
 import '../../../../core/widgets/dhanode_logo.dart';
 import '../../data/meta_ad_repository.dart';
+
+/// Whether the signed-in role may do a Meta Ads action (meta.view, meta.create, meta.update), the same
+/// module the website and the API check. While the role is not known yet the server decides.
+bool metaAdsAllowed(WidgetRef ref, String permission) {
+  final user = ref.read(authProvider).user;
+  return user == null || user.hasPermission(permission);
+}
 
 // ==========================================================
 // Set_16 Screen: Meta Ads Manager Hub
 // ==========================================================
-class MetaAdsManagerScreen extends StatelessWidget {
+class MetaAdsManagerScreen extends ConsumerWidget {
   const MetaAdsManagerScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final canCreate = metaAdsAllowed(ref, 'meta.create');
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
@@ -66,6 +78,7 @@ class MetaAdsManagerScreen extends StatelessWidget {
                                   color: Colors.white70, fontSize: 12)),
                         ],
                       ),
+                      if (canCreate)
                       ElevatedButton.icon(
                         onPressed: () => context.push('/marketing/create-ad'),
                         icon: const Icon(Icons.add,
@@ -329,19 +342,20 @@ class QuickCreateMetaAdScreen extends StatelessWidget {
 // ==========================================================
 // Set_17 Screen: Social Connected Accounts & OAuth
 // ==========================================================
-class SocialConnectedAccountsScreen extends StatefulWidget {
+class SocialConnectedAccountsScreen extends ConsumerStatefulWidget {
   const SocialConnectedAccountsScreen({super.key});
 
   @override
-  State<SocialConnectedAccountsScreen> createState() =>
+  ConsumerState<SocialConnectedAccountsScreen> createState() =>
       _SocialConnectedAccountsScreenState();
 }
 
 class _SocialConnectedAccountsScreenState
-    extends State<SocialConnectedAccountsScreen> with WidgetsBindingObserver {
+    extends ConsumerState<SocialConnectedAccountsScreen> with WidgetsBindingObserver {
   final _repository = MetaAdRepository();
   late Future<List<Map<String, dynamic>>> _future;
   bool _working = false;
+  VoidCallback? _stopAwaiting;
 
   @override
   void initState() {
@@ -353,6 +367,7 @@ class _SocialConnectedAccountsScreenState
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _stopAwaiting?.call();
     super.dispose();
   }
 
@@ -363,11 +378,30 @@ class _SocialConnectedAccountsScreenState
 
   void _reload() => setState(() => _future = _repository.socialAccounts());
 
+  /// Connecting, reconnecting and disconnecting change the Meta account: the server asks for meta.update
+  /// (the website's Meta Ads pages check the same module). Unknown role: the server decides.
+  bool get _canManage => metaAdsAllowed(ref, 'meta.update');
+
   Future<void> _connect() async {
     setState(() => _working = true);
     try {
       final uri = await _repository.createFacebookConnection();
-      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      // "Return to Dhanode" on the result page reloads this list in place (Android App Link).
+      _stopAwaiting?.call();
+      _stopAwaiting = AppLinkService.awaitSignIn('meta-ads', (t) {
+        _stopAwaiting = null;
+        if (!mounted) return;
+        final notice = t.notice;
+        if (notice != null) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(notice)));
+        }
+        _reload();
+      });
+      // A system browser session, never the Facebook app: the app would not return here.
+      if (!await ProviderLinks.openSignIn(uri)) {
+        _stopAwaiting?.call();
+        _stopAwaiting = null;
         throw Exception('Could not open Facebook login.');
       }
     } catch (error) {
@@ -434,8 +468,10 @@ class _SocialConnectedAccountsScreenState
                 OutlinedButton(onPressed: _reload, child: const Text('Retry')),
               ]);
             }
+            // Same as the website: every account that is not disconnected is listed, including an
+            // expired or revoked one, so the person sees why publishing stopped and can reconnect.
             final connected = (snapshot.data ?? [])
-                .where((item) => item['status'] == 'connected')
+                .where((item) => item['status'] != 'disconnected')
                 .toList();
             if (connected.isEmpty) {
               return ListView(padding: const EdgeInsets.all(24), children: [
@@ -451,9 +487,14 @@ class _SocialConnectedAccountsScreenState
                     textAlign: TextAlign.center),
                 const SizedBox(height: 24),
                 FilledButton.icon(
-                    onPressed: _working ? null : _connect,
+                    onPressed: _working || !_canManage ? null : _connect,
                     icon: const Icon(Icons.link),
                     label: const Text('Connect Facebook')),
+                if (!_canManage)
+                  const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: Text('Your role cannot connect Facebook. Ask the business owner.',
+                          textAlign: TextAlign.center)),
               ]);
             }
             return ListView.separated(
@@ -462,6 +503,7 @@ class _SocialConnectedAccountsScreenState
               separatorBuilder: (_, __) => const SizedBox(height: 12),
               itemBuilder: (context, index) {
                 if (index == connected.length) {
+                  if (!_canManage) return const SizedBox.shrink();
                   return OutlinedButton.icon(
                       onPressed: _working ? null : _connect,
                       icon: const Icon(Icons.sync),
@@ -476,8 +518,35 @@ class _SocialConnectedAccountsScreenState
     );
   }
 
+  static String _when(Object? iso) {
+    final parsed = DateTime.tryParse('${iso ?? ''}'.replaceFirst(' ', 'T'));
+    return parsed == null
+        ? '—'
+        : DateFormat('d MMM yyyy, h:mm a').format(parsed.toLocal());
+  }
+
+  /// "connected", "expired" (the saved Facebook access has ended) or the server's own status.
+  static String _state(Map<String, dynamic> account) {
+    final expires = DateTime.tryParse(
+        '${account['token_expires_at'] ?? ''}'.replaceFirst(' ', 'T'));
+    if (account['status'] == 'connected' &&
+        expires != null &&
+        expires.isBefore(DateTime.now())) {
+      return 'expired';
+    }
+    return '${account['status'] ?? 'unknown'}';
+  }
+
   Widget _buildAccountCard(Map<String, dynamic> account) {
     final pages = (account['pages'] as List?) ?? const [];
+    final state = _state(account);
+    final ok = state == 'connected';
+    final stateColor = ok ? const Color(0xFF166534) : const Color(0xFFB42318);
+    final stateLabel = switch (state) {
+      'connected' => 'Connected',
+      'expired' => 'Access expired · reconnect',
+      _ => '${state[0].toUpperCase()}${state.substring(1)} · reconnect',
+    };
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -501,18 +570,18 @@ class _SocialConnectedAccountsScreenState
                       style: const TextStyle(
                           fontSize: 15, fontWeight: FontWeight.w800)),
                   Text(
-                      'Connected • ${account['ad_account_count'] ?? 0} Ad Account(s)',
-                      style: const TextStyle(
-                          fontSize: 12, color: Color(0xFF166534))),
+                      '$stateLabel • ${account['ad_account_count'] ?? 0} Ad Account(s)',
+                      style: TextStyle(fontSize: 12, color: stateColor)),
                 ])),
-            PopupMenuButton<String>(
-              onSelected: (value) {
-                if (value == 'disconnect') _disconnect(account);
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'disconnect', child: Text('Disconnect'))
-              ],
-            ),
+            if (_canManage)
+              PopupMenuButton<String>(
+                onSelected: (value) {
+                  if (value == 'disconnect') _disconnect(account);
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'disconnect', child: Text('Disconnect'))
+                ],
+              ),
           ]),
           if (pages.isNotEmpty) ...[
             const Divider(height: 24),
@@ -529,12 +598,23 @@ class _SocialConnectedAccountsScreenState
             }),
           ],
           const SizedBox(height: 10),
-          const Row(children: [
-            Icon(Icons.verified, size: 16, color: Color(0xFF16A34A)),
-            SizedBox(width: 6),
-            Text('Connected',
-                style: TextStyle(
-                    color: Color(0xFF166534), fontWeight: FontWeight.w700))
+          Text(
+              'Access until: ${_when(account['token_expires_at'])}\n'
+              'Last sync: ${_when(account['last_synced_at'])} · Connected: ${_when(account['connected_at'])}',
+              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+          const SizedBox(height: 8),
+          Row(children: [
+            Icon(ok ? Icons.verified : Icons.error_outline,
+                size: 16, color: stateColor),
+            const SizedBox(width: 6),
+            Expanded(
+                child: Text(stateLabel,
+                    style: TextStyle(
+                        color: stateColor, fontWeight: FontWeight.w700))),
+            if (!ok && _canManage)
+              TextButton(
+                  onPressed: _working ? null : _connect,
+                  child: const Text('Reconnect')),
           ]),
         ],
       ),

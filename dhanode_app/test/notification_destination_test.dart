@@ -99,5 +99,26 @@ void main() {
         '/dashboard',
       );
     });
+
+    test('opens the social screens the server names, and our App Links', () {
+      for (final route in ['/linkedin', '/instagram', '/threads', '/social']) {
+        expect(
+          NotificationDestination.routeFor(<String, dynamic>{
+            'type': 'general',
+            'data': <String, dynamic>{'route': route},
+          }),
+          route,
+        );
+      }
+      expect(
+        NotificationDestination.routeFor(<String, dynamic>{
+          'type': 'general',
+          'data': <String, dynamic>{
+            'url': 'https://dhanode.com/open/integrations/meta-ads',
+          },
+        }),
+        '/marketing/social-accounts',
+      );
+    });
   });
 }

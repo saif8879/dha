@@ -43,8 +43,14 @@ class MetaAdRepository {
     );
     final url =
         Uri.tryParse(response.data?['authorization_url']?.toString() ?? '');
-    if (url == null || !url.hasScheme)
+    // Only Facebook's own sign-in page is opened, never another address the server might return.
+    if (url == null ||
+        url.scheme != 'https' ||
+        url.host != 'www.facebook.com' ||
+        url.userInfo.isNotEmpty ||
+        !RegExp(r'^/v\d+\.\d+/dialog/oauth$').hasMatch(url.path)) {
       throw Exception('Facebook authorization URL was not returned.');
+    }
     return url;
   }
 

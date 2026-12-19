@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\Api\ApiEndpointService;
 use App\Services\Meta\MetaLeadIngestionService;
 use App\Support\ApiResponse;
+use App\Support\AppLinks;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -319,7 +320,12 @@ class MarketingController extends Controller
         $title = $success ? 'Facebook connected' : 'Connection failed';
         $color = $success ? '#166534' : '#991b1b';
 
-        return '<!doctype html><meta name="viewport" content="width=device-width"><title>'.$title.'</title><body style="font-family:Arial;padding:32px;background:#f8fafc"><div style="max-width:520px;margin:auto;background:white;padding:28px;border-radius:16px"><h2 style="color:'.$color.'">'.$title.'</h2><p>'.e($message).'</p><p>You can close this page and return to the Dhanode app.</p></div></body>';
+        // On Android: a button back to the app's Meta Ads accounts screen (an App Link; the website page without the app).
+        $appReturn = AppLinks::offersReturn(request()->userAgent())
+            ? AppLinks::integrationReturn('meta-ads', $success ? 'connected' : 'error') : null;
+        $button = $appReturn ? view('partials.app-return', ['appReturn' => $appReturn])->render() : '';
+
+        return '<!doctype html><meta name="viewport" content="width=device-width"><title>'.$title.'</title><body style="font-family:Arial;padding:32px;background:#f8fafc"><div style="max-width:520px;margin:auto;background:white;padding:28px;border-radius:16px"><h2 style="color:'.$color.'">'.$title.'</h2><p>'.e($message).'</p>'.$button.'<p>You can close this page and return to the Dhanode app.</p></div></body>';
     }
 
     private function campaign(Request $request): object

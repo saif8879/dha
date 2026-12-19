@@ -32,6 +32,9 @@ class _FakeServer {
   bool withPage = false;
   String? lastError;
   int? accountLimit = 5;
+  // Posts waiting in the queue for more than 5 minutes.
+  int stuck = 0;
+  bool schedulerHealthy = true;
   String connectUrl = 'https://www.linkedin.com/oauth/v2/authorization?response_type=code&state=abc';
   final requests = <RequestOptions>[];
   final postStatus = <String, String>{'p-draft': 'draft', 'p-failed': 'failed', 'p-check': 'verification_required'};
@@ -113,7 +116,8 @@ class _FakeServer {
         },
         'upcoming': [],
         'settings': {'automation_paused': false, 'timezone': 'Asia/Kolkata'},
-        'scheduler': {'healthy': true},
+        'scheduler': {'healthy': schedulerHealthy},
+        'queue': {'stuck': stuck},
         'templates': {'product_promotion': 'Product promotion', 'hiring': 'Hiring announcement'},
         'tones': ['professional', 'founder'],
         'limits': {'commentary_max': 3000, 'schedule_max_days': 30, 'max_images': 20, 'image_max_mb': 10, 'video_max_mb': 500, 'document_max_mb': 100},
@@ -211,6 +215,20 @@ void main() {
     final connect = tester.widget<FilledButton>(find.ancestor(of: find.text('Connect LinkedIn'), matching: _filled));
     expect(connect.onPressed, isNull);
     expect(find.textContaining('not set up on this server'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('like the website: a stuck queue is explained on the overview', (tester) async {
+    await _pump(tester, setup: (s) => s.stuck = 2);
+    expect(find.textContaining('2 post(s) have been waiting to publish'), findsOneWidget);
+    expect(find.textContaining('are not being sent'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a scheduler that does not run is explained on the overview', (tester) async {
+    await _pump(tester, setup: (s) => s.schedulerHealthy = false);
+    expect(find.textContaining('are not being sent'), findsOneWidget);
+    expect(find.textContaining('waiting to publish'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

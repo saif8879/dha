@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../../../core/links/app_link_service.dart';
+import '../../../core/links/provider_links.dart';
 import '../../../core/tenant/tenant_notifier.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/dhanode_authenticated_header.dart';
@@ -8,6 +9,7 @@ import '../data/social_repository.dart';
 import 'social_composer_screen.dart';
 import 'social_engagement_tabs.dart';
 import 'social_insights_tab.dart';
+import 'social_lead_ads_tab.dart';
 import 'social_posts_tab.dart';
 import 'social_shared.dart';
 
@@ -73,6 +75,9 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
   bool _loading = true, _busy = false;
   String? _error, _awaitingSignIn;
   int _epoch = 0, _connectedBefore = 0, _version = 0;
+  // Set while a sign-in started here is open; the return link refreshes this screen in place.
+  VoidCallback? _stopAwaiting;
+  String _signatureBefore = '';
 
   String get _business => ref.read(tenantProvider).activeBusiness?.id ?? '';
   String get _title => switch (widget.provider) {
@@ -90,6 +95,7 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
             ('messages', 'Messages'),
             ('comments', 'Comments'),
             ('automation', 'AI Automation'),
+            ('leadads', 'Lead Ads'),
             ('insights', 'Insights'),
           ],
         'threads' => const [
@@ -112,24 +118,56 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Another business chosen anywhere in the app: never keep showing (or acting on) the old one.
+    ref.listenManual<String?>(tenantProvider.select((t) => t.activeBusiness?.id),
+        (before, now) {
+      if (before != now) _switchedBusiness();
+    });
     Future.microtask(_load);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _stopAwaiting?.call();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Back from Instagram or Threads sign-in in the browser: ask the server what happened.
+    // Back from Instagram, Threads or Facebook sign-in in the browser: ask the server what happened.
     if (state == AppLifecycleState.resumed && _awaitingSignIn != null) {
-      final provider = _awaitingSignIn!;
-      _awaitingSignIn = null;
-      _load(afterSignIn: provider);
+      _signInEnded();
     }
   }
+
+  /// The sign-in ended: through the "Return to Dhanode" link (with its outcome) or by switching back.
+  void _signInEnded([String? result]) {
+    final provider = _awaitingSignIn;
+    if (provider == null) return;
+    _awaitingSignIn = null;
+    _stopAwaiting?.call();
+    _stopAwaiting = null;
+    _load(afterSignIn: provider, result: result);
+  }
+
+  void _switchedBusiness() {
+    if (!mounted) return;
+    _awaitingSignIn = null;
+    _stopAwaiting?.call();
+    _stopAwaiting = null;
+    setState(() {
+      _overview = {};
+      _version++; // tabs load again for the new business
+    });
+    _load();
+  }
+
+  /// Changes when an account is added, reconnected (new expiry) or changes state.
+  static String _signature(Map<String, dynamic> overview, String provider) =>
+      soList(soMap(soMap(overview['providers'])[provider])['accounts'])
+          .map((a) => '${a['id']}|${a['status']}|${a['expires_at']}')
+          .join(',');
 
   void _notice(String text) {
     if (!mounted) return;
@@ -143,7 +181,7 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
           .where((a) => a['status'] == 'connected')
           .length;
 
-  Future<void> _load({String? afterSignIn}) async {
+  Future<void> _load({String? afterSignIn, String? result}) async {
     if (!mounted) return;
     final epoch = ++_epoch;
     final business = _business;
@@ -167,9 +205,16 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
       });
       if (afterSignIn != null) {
         final label = soProviderLabel(afterSignIn);
-        _notice(_countConnected(data, afterSignIn) > _connectedBefore
-            ? '$label connected.'
-            : '$label was not connected. If you finished signing in, tap Refresh.');
+        final count = _countConnected(data, afterSignIn);
+        final changed = count > _connectedBefore ||
+            (count > 0 && _signature(data, afterSignIn) != _signatureBefore);
+        _notice(switch (result) {
+          'cancelled' => '$label sign-in was cancelled. Nothing was changed.',
+          _ when changed => '$label connected.',
+          'error' || 'permissions' =>
+            '$label was not connected. The sign-in page said why; connect again to retry.',
+          _ => '$label was not connected. If you finished signing in, tap Refresh.',
+        });
       }
     } catch (e) {
       if (mounted && epoch == _epoch) setState(() => _error = e.toString());
@@ -207,14 +252,22 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
       notice: _notice,
       compose: _compose);
 
-  Future<void> _connect(String provider) => _action(() async {
-        final url = await _repo.connectUrl(_business, provider);
+  Future<void> _connect(String provider, {bool another = false}) =>
+      _action(() async {
+        final url = await _repo.connectUrl(_business, provider,
+            anotherAccount: another);
         _connectedBefore = _countConnected(_overview, provider);
+        _signatureBefore = _signature(_overview, provider);
         _awaitingSignIn = provider;
-        final open = widget.openBrowser ??
-            (Uri u) => launchUrl(u, mode: LaunchMode.externalApplication);
+        _stopAwaiting?.call();
+        _stopAwaiting = AppLinkService.awaitSignIn(
+            provider, (t) => _signInEnded(t.result));
+        // A system browser session, never the Instagram/Threads/Facebook app: the app would not return here.
+        final open = widget.openBrowser ?? ProviderLinks.openSignIn;
         if (!await open(url)) {
           _awaitingSignIn = null;
+          _stopAwaiting?.call();
+          _stopAwaiting = null;
           _notice('Could not open the browser for ${soProviderLabel(provider)} sign-in.');
         }
       });
@@ -404,6 +457,10 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
     } else if (full && p != 'facebook') {
       why = 'Your plan allows $limit ${soProviderLabel(p)} accounts.';
     }
+    // Same as the website: with an Instagram account already here, Instagram is asked to show its
+    // sign-in again so a different account can be chosen.
+    final another = p == 'instagram' &&
+        ctx.accounts(p).any((a) => a['status'] != 'disconnected');
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         Icon(soProviderIcon(p), color: soProviderColor(p)),
@@ -413,10 +470,18 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
                 style: Theme.of(context).textTheme.titleMedium)),
         FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: soProviderColor(p)),
-            onPressed: why != null || _busy ? null : () => _connect(p),
+            onPressed:
+                why != null || _busy ? null : () => _connect(p, another: another),
             icon: const Icon(Icons.add_link, size: 18),
-            label: const Text('Connect')),
+            label: Text(another ? 'Add another' : 'Connect')),
       ]),
+      if (another && why == null)
+        const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text(
+                'Instagram asks you to sign in, so you can choose a different account.',
+                style: TextStyle(
+                    fontSize: 12, color: DhanodeColors.textSecondaryLight))),
       if (why != null)
         Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -436,9 +501,13 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
   Widget _accountCard(Map<String, dynamic> a) {
     final p = (a['provider'] ?? 'instagram').toString();
     final health = a['health']?.toString();
-    final needsReconnect =
-        health == 'reconnect_required' || health == 'expiring';
+    // Same rule as the website: anything but healthy offers Reconnect (expired, expiring or a warning).
+    final needsReconnect = health != 'healthy' && a['status'] != 'disconnected';
     final manage = _ctx.can('manage');
+    final days = a['expires_in_days'];
+    final scopes = a['scopes'] is List
+        ? (a['scopes'] as List).map((s) => s.toString()).toList()
+        : <String>[];
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
@@ -459,7 +528,12 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w800)),
                   if (p != 'facebook' && (a['name'] ?? '').toString().isNotEmpty)
-                    Text(a['name'].toString(),
+                    Text(
+                        [
+                          a['name'].toString(),
+                          if ((a['account_type'] ?? '').toString().isNotEmpty)
+                            a['account_type'].toString(),
+                        ].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -472,19 +546,41 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
           Wrap(spacing: 14, runSpacing: 4, children: [
             if (p != 'facebook') Text('Followers: ${soNumber(a['followers'])}',
                 style: const TextStyle(fontSize: 12)),
-            if (p != 'facebook' || a['expires_at'] != null) Text('Access until: ${soWhen(a['expires_at']?.toString())}',
-                style: const TextStyle(fontSize: 12)),
+            if (p != 'facebook' || a['expires_at'] != null)
+              Text(
+                  'Access until: ${soWhen(a['expires_at']?.toString())}'
+                  '${days is num && days <= 10 && days >= 0 ? ' ($days days left)' : ''}',
+                  style: TextStyle(
+                      fontSize: 12,
+                      color: days is num && days <= 3 ? DhanodeColors.error : null)),
             if (p == 'instagram')
               Text(
-                  'Messages and comments: ${a['webhooks'] == 'subscribed' ? 'receiving' : 'not receiving'}',
+                  'Messages and comments: ${switch (a['webhooks']) { 'subscribed' => 'receiving', 'error' => 'check needed', _ => 'not receiving' }}',
+                  style: const TextStyle(fontSize: 12)),
+            Text('Last check: ${soWhen(a['last_checked_at']?.toString())}',
+                style: const TextStyle(fontSize: 12)),
+            if (a['last_synced_at'] != null)
+              Text('Last sync: ${soWhen(a['last_synced_at']?.toString())}',
                   style: const TextStyle(fontSize: 12)),
           ]),
+          if (scopes.isNotEmpty)
+            Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('Permissions: ${soScopeNames(scopes).join(', ')}',
+                    style: const TextStyle(
+                        fontSize: 12, color: DhanodeColors.textSecondaryLight))),
           if ((a['last_error'] ?? '').toString().isNotEmpty)
             Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(a['last_error'].toString(),
                     style: const TextStyle(
                         fontSize: 12, color: DhanodeColors.error))),
+          if ((a['webhook_error'] ?? '').toString().isNotEmpty)
+            Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(a['webhook_error'].toString(),
+                    style: const TextStyle(
+                        fontSize: 12, color: DhanodeColors.warning))),
           if (manage) ...[
             const SizedBox(height: 8),
             Wrap(spacing: 8, children: [
@@ -495,7 +591,12 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
                             final r = await _repo.post(_business,
                                 '/accounts/${a['id']}/check');
                             final result = soMap(r.data['result']);
-                            _notice((result['message'] ?? r.message ?? 'Checked.')
+                            // Same as the website: a working account can still have a webhook problem.
+                            final webhook = soMap(r.data['account'])['webhook_error'];
+                            _notice((result['active'] == true &&
+                                        (webhook ?? '').toString().isNotEmpty
+                                    ? webhook
+                                    : result['message'] ?? r.message ?? 'Checked.')
                                 .toString());
                             await _load();
                           }),
@@ -541,9 +642,11 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
       'accounts' => _accountsTab(),
       'posts' => SocialPostsTab(key: k, ctx: ctx),
       'calendar' => SocialCalendarTab(key: k, ctx: ctx),
-      'messages' => SocialMessagesTab(key: k, ctx: ctx),
+      'messages' => SocialMessagesTab(
+          key: k, ctx: ctx, tabIndex: _tabs.indexWhere((t) => t.$1 == 'messages')),
       'comments' => SocialCommentsTab(key: k, ctx: ctx),
       'automation' => SocialAutomationTab(key: k, ctx: ctx),
+      'leadads' => SocialLeadAdsTab(key: k, ctx: ctx),
       'insights' => SocialInsightsTab(key: k, ctx: ctx),
       _ => const SizedBox.shrink(),
     };

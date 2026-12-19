@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:url_launcher/url_launcher.dart';
+
 import '../../../core/theme/app_colors.dart';
 import 'social_screen.dart';
 import 'social_shared.dart';
@@ -276,7 +276,7 @@ class _SocialInsightsTabState extends State<SocialInsightsTab> with AutomaticKee
                         ? IconButton(
                             tooltip: 'Open',
                             icon: const Icon(Icons.open_in_new),
-                            onPressed: () => launchUrl(Uri.parse(p['permalink'].toString()), mode: LaunchMode.externalApplication))
+                            onPressed: () => soOpenPermalink(widget.ctx.notice, p['permalink']))
                         : null,
                   ),
                 ),
