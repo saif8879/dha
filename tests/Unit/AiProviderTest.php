@@ -7,6 +7,7 @@ use App\AI\Providers\GeminiProvider;
 use App\AI\Providers\OllamaProvider;
 use App\AI\Providers\OpenAiProvider;
 use App\Services\WhatsApp\EvolutionApiGateway;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -24,6 +25,45 @@ class AiProviderTest extends TestCase
         $result = app(OpenAiProvider::class)->chat($this->request());
         $this->assertSame('OpenAI reply', $result->text);
         $this->assertSame(10, $result->inputTokens);
+    }
+
+    public function test_openai_sends_again_without_temperature_when_the_model_rejects_it(): void
+    {
+        config(['services.openai' => ['api_key' => 'test', 'base_url' => 'https://openai.test/v1']]);
+        Http::fake(['openai.test/*' => Http::sequence()
+            ->push(['error' => ['code' => 'unsupported_parameter', 'message' => "Unsupported parameter: 'temperature' is not supported with this model.", 'param' => 'temperature']], 400)
+            ->push(['id' => 'resp_2', 'output_text' => 'Luna reply', 'usage' => ['input_tokens' => 12, 'output_tokens' => 5]])]);
+        $result = app(OpenAiProvider::class)->chat(new ChatRequest('gpt-6-luna', 'Use approved facts only.', [['role' => 'user', 'content' => 'Hello']], 0.2, 100));
+        $this->assertSame('Luna reply', $result->text);
+        Http::assertSentCount(2);
+        Http::assertSent(fn ($request) => $request['model'] === 'gpt-6-luna' && array_key_exists('temperature', $request->data()));
+        Http::assertSent(fn ($request) => $request['model'] === 'gpt-6-luna' && ! array_key_exists('temperature', $request->data()) && $request['max_output_tokens'] === 100);
+    }
+
+    public function test_openai_asks_again_with_more_room_when_reasoning_used_up_the_output_budget(): void
+    {
+        config(['services.openai' => ['api_key' => 'test', 'base_url' => 'https://openai.test/v1']]);
+        Http::fake(['openai.test/*' => Http::sequence()
+            ->push(['id' => 'resp_cut', 'status' => 'incomplete', 'incomplete_details' => ['reason' => 'max_output_tokens'], 'output_text' => '{"script": "Hello, this is Sharma Sw',
+                'usage' => ['input_tokens' => 50, 'output_tokens' => 100, 'output_tokens_details' => ['reasoning_tokens' => 80]]])
+            ->push(['id' => 'resp_full', 'status' => 'completed', 'output_text' => '{"script": "Hello from Sharma Sweets."}', 'usage' => ['input_tokens' => 50, 'output_tokens' => 120]])]);
+        $result = app(OpenAiProvider::class)->chat(new ChatRequest('gpt-6-luna', 'Return JSON only.', [['role' => 'user', 'content' => 'Write it']], 0.2, 100));
+        $this->assertSame('{"script": "Hello from Sharma Sweets."}', $result->text);
+        Http::assertSentCount(2);
+        Http::assertSent(fn ($request) => $request['max_output_tokens'] === 100);
+        Http::assertSent(fn ($request) => $request['max_output_tokens'] === 260);
+    }
+
+    public function test_openai_other_client_errors_are_not_retried_and_still_throw(): void
+    {
+        config(['services.openai' => ['api_key' => 'test', 'base_url' => 'https://openai.test/v1']]);
+        Http::fake(['openai.test/*' => Http::response(['error' => ['code' => 'invalid_api_key', 'message' => 'Incorrect API key provided.']], 401)]);
+        $this->expectException(RequestException::class);
+        try {
+            app(OpenAiProvider::class)->chat($this->request());
+        } finally {
+            Http::assertSentCount(1);
+        }
     }
 
     public function test_gemini_response_is_normalized(): void

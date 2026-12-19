@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web\BusinessAdmin;
 
+use App\AI\ChatModelResolver;
 use App\Http\Controllers\Controller;
 use App\Jobs\ImportWebsiteKnowledge;
 use App\Jobs\ProcessKnowledgeDocument;
@@ -54,7 +55,8 @@ class AiTrainingController extends Controller
             ->map(fn ($model) => (object) ['use' => $model->model_type === 'image' ? 'AI images' : 'AI videos', 'name' => self::plainModelName($model->name),
                 'level' => self::modelLevel($model->name, json_decode((string) $model->settings, true) ?: [])])
             ->unique(fn ($row) => $row->use.'|'.Str::lower($row->name))->values();
-        $rows = collect([(object) ['use' => 'Chat replies, Teach AI and suggestions', 'name' => 'Chosen for you by Dhanode', 'level' => 'Standard']])->concat($media);
+        $chat = app(ChatModelResolver::class)->forBusiness($this->business()->id);
+        $rows = collect([(object) ['use' => 'Chat replies, AI Calling, Teach AI and suggestions', 'name' => $chat ? self::plainModelName($chat->name) : 'Chosen for you by Dhanode', 'level' => 'Standard']])->concat($media);
 
         return view('admin.live-records', ['reportTitle' => 'AI Settings', 'reportSubtitle' => 'The AI that works for your business. Nothing to set up: Dhanode keeps it running.',
             'reportRows' => $rows, 'reportColumns' => ['use' => 'Used for', 'name' => 'Option', 'level' => 'Type'],

@@ -3,6 +3,7 @@
 namespace App\Services\AI;
 
 use App\AI\AiProviderManager;
+use App\AI\ChatModelResolver;
 use App\AI\Data\ChatRequest;
 use App\Models\AiGeneration;
 use App\Models\AiModel;
@@ -71,10 +72,8 @@ class TrainingTestService
     /** @return array{reply: string, sources: list<string>} */
     private function answer(Business $business, ?Branch $branch, User $user, BusinessAiSetting $settings, Collection $chunks, string $message, string $type, array $metadata): array
     {
-        $model = $settings->chat_model_id ? $settings->chatModel()->with('provider')->first() : null;
-        $model ??= AiModel::with('provider')->where('model_type', 'chat')->where('is_active', true)
-            ->whereHas('provider', fn ($q) => $q->where('code', 'gemini'))->first()
-            ?: AiModel::with('provider')->where('model_type', 'chat')->where('is_active', true)->firstOrFail();
+        $model = app(ChatModelResolver::class)->resolve($settings->chat_model_id ? (int) $settings->chat_model_id : null)
+            ?? throw new RuntimeException('No AI chat model is available.');
 
         $prompt = $this->prompts->build($business, $branch, $settings, $chunks, $message);
         $messages = [['role' => 'user', 'content' => $message]];

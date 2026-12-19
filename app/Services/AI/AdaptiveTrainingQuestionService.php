@@ -3,6 +3,7 @@
 namespace App\Services\AI;
 
 use App\AI\AiProviderManager;
+use App\AI\ChatModelResolver;
 use App\AI\Data\ChatRequest;
 use App\Models\AiGeneration;
 use App\Models\AiGenerationContent;
@@ -266,26 +267,11 @@ class AdaptiveTrainingQuestionService
 
     private function model(BusinessTrainingSession $session): AiModel
     {
-        $modelId = $session->selected_model_id ?: BusinessAiSetting::where('business_id', $session->business_id)
-            ->where(fn ($q) => $q->where('branch_id', $session->branch_id)->orWhereNull('branch_id'))
-            ->orderByRaw('branch_id IS NULL')->value('chat_model_id');
+        $resolver = app(ChatModelResolver::class);
+        $model = $session->selected_model_id ? $resolver->resolve((int) $session->selected_model_id)
+            : $resolver->forBusiness((int) $session->business_id, $session->branch_id ? (int) $session->branch_id : null);
 
-        if ($modelId) {
-            $selected = AiModel::with('provider')->whereKey($modelId)->where('model_type', 'chat')->first();
-            if ($selected) {
-                return $selected;
-            }
-            $providerId = AiModel::whereKey($modelId)->value('provider_id');
-            $providerChat = $providerId
-                ? AiModel::with('provider')->where('provider_id', $providerId)->where('model_type', 'chat')->where('is_active', true)->first()
-                : null;
-            if ($providerChat) {
-                return $providerChat;
-            }
-        }
-
-        return AiModel::with('provider')->where('model_type', 'chat')->whereHas('provider', fn ($q) => $q->where('code', 'gemini'))->first()
-            ?: AiModel::with('provider')->where('model_type', 'chat')->orderBy('id')->firstOrFail();
+        return $model ?? throw new RuntimeException('No AI chat model is available.');
     }
 
     private function businessContext(BusinessTrainingSession $session): string

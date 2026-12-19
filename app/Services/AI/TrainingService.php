@@ -3,6 +3,7 @@
 namespace App\Services\AI;
 
 use App\Models\Business;
+use App\AI\ChatModelResolver;
 use App\Models\BusinessAiSetting;
 use App\Models\AiModel;
 use App\Models\BusinessTrainingAnswer;
@@ -168,8 +169,7 @@ class TrainingService
         }
         $settings = BusinessAiSetting::where('business_id', $session->business_id)->where('branch_id', $session->branch_id)->first();
         if (! $settings) {
-            $chat = AiModel::where('model_type', 'chat')->where('is_active', true)
-                ->whereHas('provider', fn ($q) => $q->where('code', 'gemini'))->first()
+            $chat = app(ChatModelResolver::class)->resolve()
                 ?: AiModel::where('model_type', 'chat')->where('is_active', true)->firstOrFail();
             $embedding = AiModel::where('model_type', 'embedding')->where('is_active', true)
                 ->where('provider_id', $chat->provider_id)->first()

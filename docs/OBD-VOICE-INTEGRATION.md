@@ -6,7 +6,7 @@ record the customer's voice, or return a transcript. Dhanode therefore delivers 
 
 | Capability | How Dhanode does it |
 | --- | --- |
-| AI script writing | `ObdScriptWriter` asks the business's configured chat model (OpenAI / Gemini / Ollama via `AiProviderManager`) for a script that fits the audio limit, plus a follow-up line and the key menu. Logged in `ai_generations` as `voice_script`, never charged to the wallet. |
+| AI script writing | `ObdScriptWriter` asks the chat model `ChatModelResolver` picks (the platform default `AI_DEFAULT_CHAT_MODEL`, else the business's stored model, else Gemini; OpenAI / Gemini / Ollama via `AiProviderManager`) for a script that fits the audio limit, plus a follow-up line and the key menu. Logged in `ai_generations` as `voice_script`, never charged to the wallet. |
 | AI voice | `ObdSpeech` turns the script into WAV with OpenAI `gpt-4o-mini-tts` or Gemini `gemini-2.5-flash-preview-tts` (PCM wrapped as WAV). Recording saved as a template (`source = ai_voice`) awaiting workspace review. |
 | Conversation flow | Campaign `key_actions` map each key to an outcome (interested / callback / opt_out / answered); an optional follow-up recording plays after the keypress (`submenu_audio_path`). |
 | Contacts | Audiences from customers (by lifecycle status), leads (by status code) or pasted / imported numbers with names; linked to `customer_id` / `lead_id`. |
@@ -33,7 +33,7 @@ record the customer's voice, or return a transcript. Dhanode therefore delivers 
 `OBD_VOICE_TTS_GEMINI_MODEL`, `OBD_VOICE_TTS_TIMEOUT`, `OBD_VOICE_RETRY_MAX_ATTEMPTS` (3), `FFPROBE_BINARY` (optional: WAV files are read without it).
 
 The page shows "coming soon" until the four provider values are set (`FeatureReadiness::voice()`). AI script writing needs an active chat model whose
-provider key is configured; AI voice needs `OPENAI_API_KEY` or `GEMINI_API_KEY`. Without them the studio still accepts typed scripts and uploaded recordings.
+provider key is configured (set `AI_DEFAULT_CHAT_MODEL=gpt-6-luna` to name it platform-wide); AI voice needs `OPENAI_API_KEY` or `GEMINI_API_KEY`. Without them the studio still accepts typed scripts and uploaded recordings.
 
 ## Deployment
 

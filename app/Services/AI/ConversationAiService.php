@@ -3,6 +3,7 @@
 namespace App\Services\AI;
 
 use App\AI\AiProviderManager;
+use App\AI\ChatModelResolver;
 use App\AI\Data\ChatRequest;
 use App\Models\AiGeneration;
 use App\Models\AiGenerationContent;
@@ -22,12 +23,15 @@ class ConversationAiService
     {
         $conversation->load(['business', 'branch', 'messages' => fn ($q) => $q->latest('id')->limit(20)]);
         $settings = BusinessAiSetting::query()->where('business_id', $conversation->business_id)->where(fn ($q) => $q->where('branch_id', $conversation->branch_id)->orWhereNull('branch_id'))->orderByRaw('branch_id IS NULL')->firstOrFail();
-        $model = $settings->chatModel()->with('provider')->firstOrFail();
+        $resolver = app(ChatModelResolver::class);
+        $model = $resolver->resolve($settings->chat_model_id ? (int) $settings->chat_model_id : null)
+            ?? throw new RuntimeException('No AI chat model is available for WhatsApp replies.');
         $latestImageId = $conversation->messages->where('direction', 'inbound')->where('message_type', 'image')->max('id');
         $latestDocumentId = $conversation->messages->where('direction', 'inbound')->where('message_type', 'document')->max('id');
         $hasImage = $latestImageId !== null;
         if ($hasImage && ! $model->supports_vision) {
             $model = AiModel::with('provider')->where('provider_id', $model->provider_id)->where('is_active', true)->where('model_type', 'chat')->where('supports_vision', true)->orderBy('id')->first()
+                ?? $resolver->resolve(null, true)
                 ?? throw new RuntimeException('No configured vision-capable chat model is available for WhatsApp image analysis.');
         }
         if (! $this->providers->configured($model->provider->code)) {
