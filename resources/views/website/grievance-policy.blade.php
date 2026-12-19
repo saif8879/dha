@@ -34,7 +34,7 @@
     <div class="table"><table>
         <thead><tr><th>Channel</th><th>How</th></tr></thead>
         <tbody>
-            <tr><td>Email</td><td>Write to <a href="mailto:{{ $officer['email'] }}">{{ $officer['email'] }}</a>. This is the fastest way.</td></tr>
+            <tr><td>Email</td><td>Write to <!--email_off--><a href="mailto:{{ $officer['email'] }}">{{ $officer['email'] }}</a><!--/email_off-->. This is the fastest way.</td></tr>
             <tr><td>Phone</td><td>Call <a href="tel:{{ str_replace(' ', '', $officer['phone']) }}">{{ $officer['phone'] }}</a> on working days.</td></tr>
             <tr><td>In the app</td><td>Signed-in users can open Help &amp; Support and raise a ticket.</td></tr>
         </tbody>

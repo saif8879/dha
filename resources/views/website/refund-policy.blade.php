@@ -62,7 +62,7 @@
 
     <h2 id="ask">6. How to ask for a refund</h2>
     <ul>
-        <li>Write to <a href="mailto:{{ $officer['email'] }}?subject=Refund%20request">{{ $officer['email'] }}</a> within 7 days of the charge, with your registered mobile number and the invoice or payment reference.</li>
+        <li>Write to <!--email_off--><a href="mailto:{{ $officer['email'] }}?subject=Refund%20request">{{ $officer['email'] }}</a><!--/email_off--> within 7 days of the charge, with your registered mobile number and the invoice or payment reference.</li>
         <li>We acknowledge your request within 48 hours and decide within 7 working days.</li>
         <li>Approved refunds go back to the same payment method. Banks usually take 5 to 7 working days to show the money.</li>
         <li>Payments made in USD are refunded in USD. Currency conversion differences are not covered.</li>
