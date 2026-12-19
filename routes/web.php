@@ -50,6 +50,7 @@ use App\Http\Controllers\Web\BusinessAdmin\TeamAccessController;
 use App\Http\Controllers\Web\BusinessAdmin\VideoGenerationController;
 use App\Http\Controllers\Web\BusinessAdmin\WebRegistrationController;
 use App\Http\Controllers\Web\BusinessAdmin\WhatsappController;
+use App\Http\Controllers\Web\BusinessAdmin\OfficialWhatsappController;
 use App\Http\Controllers\Web\BusinessAdmin\YouTubePublishingController;
 use App\Http\Controllers\Web\SuperAdmin\AiPlatformController;
 use App\Http\Controllers\Web\SuperAdmin\BusinessManagementController;
@@ -252,6 +253,9 @@ Route::prefix('admin')->name('platform-admin.')->group(function (): void {
         Route::get('reports/export', [PlatformAdminReportController::class, 'export'])->name('reports.export');
         Route::get('whatsapp-accounts', [PlatformAdminWhatsappController::class, 'index'])->name('whatsapp.index');
         Route::get('whatsapp-accounts/{account}', [PlatformAdminWhatsappController::class, 'show'])->name('whatsapp.show');
+        Route::get('whatsapp-kyc', [\App\Http\Controllers\Web\Admin\WhatsappKycController::class, 'index'])->name('whatsapp-kyc.index');
+        Route::post('whatsapp-kyc/{kyc}/decide', [\App\Http\Controllers\Web\Admin\WhatsappKycController::class, 'decide'])->name('whatsapp-kyc.decide');
+        Route::get('whatsapp-kyc/{kyc}/documents/{index}', [\App\Http\Controllers\Web\Admin\WhatsappKycController::class, 'document'])->whereNumber('index')->name('whatsapp-kyc.document');
         Route::get('roles', [PlatformAdminRoleController::class, 'index'])->name('roles.index');
         Route::post('roles', [PlatformAdminRoleController::class, 'store'])->name('roles.store');
         Route::put('roles/{role}/system-permissions', [PlatformAdminRoleController::class, 'updateSystemPermissions'])->name('roles.system-permissions.update');
@@ -504,6 +508,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('whatsapp/accounts/{account}/default', [WhatsappController::class, 'setDefault'])->name('whatsapp.default');
         Route::post('whatsapp/cloud/complete', [WhatsappController::class, 'completeCloudSignup'])->name('whatsapp.cloud.complete');
         Route::post('whatsapp/accounts/{account}/refresh-status', [WhatsappController::class, 'refreshCloudStatus'])->name('whatsapp.cloud.refresh');
+        // Official WhatsApp: KYC with Dhanode first, then Meta's Embedded Signup.
+        Route::get('whatsapp/official', [OfficialWhatsappController::class, 'index'])->name('whatsapp.official');
+        Route::post('whatsapp/official/kyc', [OfficialWhatsappController::class, 'submitKyc'])->middleware('throttle:10,60,whatsapp-kyc')->name('whatsapp.official.kyc');
+        Route::get('whatsapp/official/kyc/{kyc}/documents/{index}', [OfficialWhatsappController::class, 'document'])->whereNumber('index')->name('whatsapp.official.document');
         Route::get('whatsapp/conversation-details/{id}', [WhatsappController::class, 'conversationDetails'])->name('whatsapp.conversation-details');
         Route::get('whatsapp/message-composer', [WhatsappController::class, 'composer'])->name('whatsapp.message-composer');
         Route::get('whatsapp/msgking', [MsgKingController::class, 'index'])->name('whatsapp.msgking');

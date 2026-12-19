@@ -39,9 +39,14 @@ class WhatsappController extends Controller
             ->when($request->filled('branch_id'), fn ($query) => $branchId ? $query->where('whatsapp_accounts.branch_id', $branchId) : $query->whereNull('whatsapp_accounts.branch_id'))
             ->select(['whatsapp_accounts.*', 'branches.name as branch_name', 'branches.public_id as branch_public_id'])->orderByDesc('whatsapp_accounts.is_default')->latest('whatsapp_accounts.id')->paginate(15)->withQueryString();
         $branches = DB::table('branches')->where('business_id', $businessId)->whereNull('deleted_at')->where('status', 'active')->orderBy('name')->get(['id', 'public_id', 'name']);
-        $hasConnected = DB::table('whatsapp_accounts')->where('business_id', $businessId)->whereNull('deleted_at')->where('connection_status', 'connected')->exists();
+        // How many numbers the business has, whatever the filter shows.
+        $all = DB::table('whatsapp_accounts')->where('business_id', $businessId)->whereNull('deleted_at')->whereIn('connection_status', ['connected', 'disconnected'])->get(['connection_status', 'provider']);
+        $counts = ['connected' => $all->where('connection_status', 'connected')->count(), 'disconnected' => $all->where('connection_status', 'disconnected')->count(),
+            'official' => $all->where('connection_status', 'connected')->where('provider', MetaCloudApiGateway::PROVIDER)->count(),
+            'qr' => $all->where('connection_status', 'connected')->where('provider', 'evolution')->count()];
+        $hasConnected = $counts['connected'] > 0;
 
-        return view('admin.whatsapp.whatsapp-accounts', compact('accounts', 'branches', 'status', 'hasConnected') + ['cloudReady' => MetaCloudApiGateway::configured()]);
+        return view('admin.whatsapp.whatsapp-accounts', compact('accounts', 'branches', 'status', 'hasConnected', 'counts') + ['cloudReady' => MetaCloudApiGateway::configured()]);
     }
 
     // 053: Connect WhatsApp Account
@@ -53,11 +58,8 @@ class WhatsappController extends Controller
         // With no current number yet, the new one becomes current unless the person unticks it.
         $hasDefault = DB::table('whatsapp_accounts')->where('business_id', $this->businessId())->whereNull('deleted_at')->where('connection_status', 'connected')->where('is_default', true)->exists();
         $selectedBranch = (string) request('branch_id', '');
-        // Official WhatsApp Business API through Meta's Embedded Signup; shown when the Meta app and its signup configuration are set.
-        $cloud = ['ready' => MetaCloudApiGateway::configured(), 'app_id' => (string) config('services.whatsapp_cloud.app_id'),
-            'config_id' => (string) config('services.whatsapp_cloud.config_id'), 'graph_version' => (string) config('services.whatsapp_cloud.graph_version', 'v23.0')];
 
-        return view('admin.whatsapp.connect-whatsapp-account', compact('branches', 'ready', 'hasDefault', 'selectedBranch', 'cloud'));
+        return view('admin.whatsapp.connect-whatsapp-account', compact('branches', 'ready', 'hasDefault', 'selectedBranch'));
     }
 
     public function startQrSession(Request $request)
@@ -552,6 +554,8 @@ class WhatsappController extends Controller
             'phone_number_id' => ['required', 'string', 'max:64', 'regex:/^\d+$/'], 'branch_id' => ['nullable', 'string', 'max:26'], 'make_default' => ['nullable', 'boolean'],
         ]);
         $business = $this->activeBusiness();
+        // Dhanode checks the business's documents first (Official WhatsApp page); only then may it connect.
+        abort_unless(\App\Models\WhatsappKycRequest::approvedFor((int) $business->id), 403, 'Official WhatsApp is unlocked after Dhanode approves your KYC documents.');
         $branchId = $this->branchId($data['branch_id'] ?? null);
         $taken = WhatsappAccount::where('provider', MetaCloudApiGateway::PROVIDER)->where('phone_number_id', $data['phone_number_id'])
             ->where('business_id', '!=', $business->id)->whereNull('deleted_at')->exists();
@@ -619,7 +623,7 @@ class WhatsappController extends Controller
         return ApiResponse::success([
             'account_public_id' => $account->public_id, 'display_phone_number' => $account->display_phone_number,
             'business_verification_status' => $verification, 'registered' => (bool) $registered,
-            'redirect_url' => route('admin.whatsapp.whatsapp-accounts'),
+            'redirect_url' => route('admin.whatsapp.official'),
         ], 'WhatsApp Business API connected', 201);
     }
 

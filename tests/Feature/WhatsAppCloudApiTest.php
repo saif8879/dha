@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Models\WhatsappAccount;
 use App\Models\WhatsappConversation;
+use App\Models\WhatsappKycRequest;
 use App\Services\WhatsApp\ConversationService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -55,23 +56,75 @@ class WhatsAppCloudApiTest extends TestCase
         return $this->call('POST', '/api/v1/webhooks/whatsapp/meta', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $body, 'app-secret')], $body);
     }
 
-    public function test_connect_page_offers_the_official_api_only_when_it_is_configured(): void
+    private function approveKyc(int $businessId, int $userId): void
     {
+        WhatsappKycRequest::create(['public_id' => (string) Str::ulid(), 'business_id' => $businessId, 'status' => 'approved', 'legal_name' => 'Cloud Shop Pvt Ltd', 'contact_name' => 'Owner', 'contact_phone' => '+919900000000',
+            'documents' => [], 'submitted_by' => $userId, 'submitted_at' => now()->subDay(), 'reviewed_by' => $userId, 'reviewed_at' => now()]);
+    }
+
+    public function test_official_whatsapp_is_unlocked_only_after_dhanode_approves_the_kyc(): void
+    {
+        Storage::fake('local');
         [$user, $businessId] = $this->tenant();
+        [$otherUser, $otherBusinessId] = $this->tenant();
+        $admin = User::create(['public_id' => (string) Str::ulid(), 'name' => 'Platform Admin', 'email' => 'kyc-admin@example.test', 'mobile_country_code' => '+91', 'timezone' => 'Asia/Kolkata', 'platform_role' => 'super_admin', 'status' => 'active']);
         $web = fn () => $this->actingAs($user)->withSession(['active_business_id' => $businessId]);
+        $staff = fn () => $this->actingAs($admin);
 
-        $page = $web()->get('/admin/whatsapp/connect-whatsapp-account')->assertOk()
-            ->assertSee('Official WhatsApp Business API')->assertSee('Continue with Facebook')->assertSee('connect.facebook.net/en_US/sdk.js')->assertDontSee('data-whatsapp-not-ready', false);
+        // 1. No KYC yet: the page asks for documents; the sidebar and the QR page point here; Meta signup is locked.
+        $web()->get('/admin/whatsapp/official')->assertOk()->assertSee('data-kyc-form', false)->assertSee('Send your business documents')->assertDontSee('Continue with Facebook')->assertSee('Official WhatsApp');
+        $web()->get('/admin/whatsapp/connect-whatsapp-account')->assertOk()->assertSee('data-official-whatsapp-link', false)->assertDontSee('Continue with Facebook');
+        $web()->postJson('/admin/whatsapp/cloud/complete', ['code' => 'c', 'waba_id' => '555', 'phone_number_id' => '999'])->assertStatus(403);
+
+        // 2. The business sends its documents.
+        $form = ['legal_name' => 'Cloud Shop Pvt Ltd', 'business_type' => 'Private limited company', 'registration_number' => '27AAAAA0000A1Z5', 'contact_name' => 'Owner', 'contact_phone' => '+91 99000 00000', 'consent' => '1',
+            'document_registration' => \Illuminate\Http\UploadedFile::fake()->create('gst.pdf', 120, 'application/pdf'), 'document_identity' => \Illuminate\Http\UploadedFile::fake()->image('aadhaar.jpg')];
+        $web()->post('/admin/whatsapp/official/kyc', ['legal_name' => 'x'])->assertSessionHasErrors(['contact_name', 'document_registration', 'document_identity', 'consent']);
+        $web()->post('/admin/whatsapp/official/kyc', $form)->assertRedirect('/admin/whatsapp/official')->assertSessionHas('success');
+        $kyc = WhatsappKycRequest::where('business_id', $businessId)->firstOrFail();
+        $this->assertSame(['pending', 'Cloud Shop Pvt Ltd', 2], [$kyc->status, $kyc->legal_name, count($kyc->documents)]);
+        Storage::disk('local')->assertExists($kyc->documents[0]['path']);
+        $this->assertStringStartsWith('whatsapp-kyc/', $kyc->documents[0]['path']);
+        $this->assertSame(1, DB::table('notifications')->where('notifiable_id', $admin->id)->where('type', 'whatsapp_kyc_submitted')->count(), 'Dhanode staff get an alert');
+        $web()->get('/admin/whatsapp/official')->assertOk()->assertSee('data-kyc-pending', false)->assertSee('being checked')->assertDontSee('data-kyc-form', false);
+        $web()->post('/admin/whatsapp/official/kyc', $form)->assertRedirect()->assertSessionHas('error');
+        $this->assertSame(1, WhatsappKycRequest::where('business_id', $businessId)->count());
+
+        // 3. Only the business itself and Dhanode staff can open the files.
+        $web()->get("/admin/whatsapp/official/kyc/{$kyc->public_id}/documents/0")->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->actingAs($otherUser)->withSession(['active_business_id' => $otherBusinessId])->get("/admin/whatsapp/official/kyc/{$kyc->public_id}/documents/0")->assertNotFound();
+        $web()->get("/admin/whatsapp-kyc/{$kyc->public_id}/documents/0")->assertForbidden();
+        $staff()->get("/admin/whatsapp-kyc/{$kyc->public_id}/documents/1")->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+
+        // 4. Dhanode rejects with a note: the owner is told and can send again.
+        $web()->post("/admin/whatsapp-kyc/{$kyc->public_id}/decide", ['decision' => 'approved'])->assertForbidden();
+        $staff()->get('/admin/whatsapp-kyc')->assertOk()->assertSee('Cloud Shop Pvt Ltd')->assertSee('27AAAAA0000A1Z5');
+        $staff()->post("/admin/whatsapp-kyc/{$kyc->public_id}/decide", ['decision' => 'rejected'])->assertSessionHasErrors('note');
+        $staff()->post("/admin/whatsapp-kyc/{$kyc->public_id}/decide", ['decision' => 'rejected', 'note' => 'The GST certificate is cut off. Please upload the full page.'])->assertRedirect()->assertSessionHas('success');
+        $this->assertSame('rejected', $kyc->fresh()->status);
+        $this->assertSame(1, DB::table('notifications')->where('notifiable_id', $user->id)->where('type', 'whatsapp_kyc_decided')->count());
+        $this->assertSame(1, DB::table('audit_logs')->where('event', 'platform.whatsapp_kyc.rejected')->count());
+        $web()->get('/admin/whatsapp/official')->assertOk()->assertSee('data-kyc-rejected', false)->assertSee('The GST certificate is cut off')->assertSee('data-kyc-form', false);
+        $web()->post('/admin/whatsapp/official/kyc', $form)->assertRedirect('/admin/whatsapp/official')->assertSessionHas('success');
+        $second = WhatsappKycRequest::latestFor($businessId);
+        $this->assertSame('pending', $second->status);
+        $staff()->post("/admin/whatsapp-kyc/{$kyc->public_id}/decide", ['decision' => 'approved'])->assertStatus(422);
+
+        // 5. Approved: the Meta sign-up card appears (with the Facebook SDK allowed by the CSP), or a waiting note when Meta is not set up yet.
+        $staff()->post("/admin/whatsapp-kyc/{$second->public_id}/decide", ['decision' => 'approved'])->assertRedirect()->assertSessionHas('success');
+        $this->assertTrue(WhatsappKycRequest::approvedFor($businessId));
+        $page = $web()->get('/admin/whatsapp/official')->assertOk()->assertSee('data-kyc-approved', false)->assertSee('Continue with Facebook')->assertSee('connect.facebook.net/en_US/sdk.js')->assertDontSee('data-kyc-form', false);
         $this->assertStringContainsString('https://connect.facebook.net', (string) $page->headers->get('Content-Security-Policy'));
-
+        $staff()->get('/admin/whatsapp-kyc?status=approved')->assertOk()->assertSee('Cloud Shop Pvt Ltd');
         config(['services.whatsapp_cloud.config_id' => null]);
-        $web()->get('/admin/whatsapp/connect-whatsapp-account')->assertOk()->assertDontSee('Continue with Facebook')->assertSee('data-whatsapp-not-ready', false);
+        $web()->get('/admin/whatsapp/official')->assertOk()->assertDontSee('Continue with Facebook')->assertSee('data-cloud-not-ready', false);
         $web()->post('/admin/whatsapp/cloud/complete', ['code' => 'x', 'waba_id' => '1', 'phone_number_id' => '2'])->assertStatus(503);
     }
 
     public function test_embedded_signup_saves_the_number_with_its_meta_status(): void
     {
         [$user, $businessId] = $this->tenant();
+        $this->approveKyc($businessId, $user->id);
         Http::fake([
             self::GRAPH.'/oauth/access_token*' => Http::response(['access_token' => 'biz-token', 'token_type' => 'bearer']),
             // Http::fake() stubs add up within a test, so the later "refresh" answers are queued here as sequences.
@@ -118,6 +171,7 @@ class WhatsAppCloudApiTest extends TestCase
     {
         [$user, $businessId] = $this->tenant();
         [$otherUser, $otherBusinessId] = $this->tenant();
+        $this->approveKyc($businessId, $user->id);
         $this->metaAccount($otherBusinessId, $otherUser->id);
         $web = fn () => $this->actingAs($user)->withSession(['active_business_id' => $businessId]);
 

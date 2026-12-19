@@ -48,7 +48,7 @@ class WhatsAppCurrentNumberTest extends TestCase
         $web = fn () => $this->actingAs($user)->withSession(['active_business_id' => $businessId]);
 
         // Nothing connected yet: the page says so and offers the QR connect.
-        $web()->get('/admin/whatsapp/whatsapp-accounts')->assertOk()->assertSee('No WhatsApp number is connected yet')->assertSee('Connect WhatsApp number');
+        $web()->get('/admin/whatsapp/whatsapp-accounts')->assertOk()->assertSee('No WhatsApp number is connected yet')->assertSee('Connect by QR')->assertSee('0 WhatsApp numbers are connected');
 
         $first = $this->account($businessId, $user->id, 'inst-first', 'connected', '+919900000001');
         $second = $this->account($businessId, $user->id, 'inst-second', 'connected', '+919900000002');

@@ -3,7 +3,7 @@
 @section('content')
 <x-page-header
     title="Add WhatsApp Number"
-    :subtitle="$cloud['ready'] ? 'Connect the official WhatsApp Business API, or link the WhatsApp on your phone with a QR code' : ($ready ? 'Scan a QR code with your phone to link a WhatsApp number' : 'Linking a WhatsApp number is coming soon')"
+    :subtitle="$ready ? 'Scan a QR code with your phone to link a WhatsApp number' : 'Linking a WhatsApp number by QR code is coming soon'"
     :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'WhatsApp Numbers' => '/admin/whatsapp/whatsapp-accounts', 'Add' => '#']"
 >
     <x-slot:actions>
@@ -11,7 +11,22 @@
     </x-slot:actions>
 </x-page-header>
 
-@if(! $ready && ! $cloud['ready'])
+{{-- The official WhatsApp Business API is a separate option with its own page (KYC first). --}}
+<div class="row justify-content-center mb-3">
+    <div class="col-xl-8 col-lg-9">
+        <a href="{{ route('admin.whatsapp.official') }}" class="card border-0 shadow-sm rounded-3 text-decoration-none" data-official-whatsapp-link>
+            <div class="card-body d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 py-3">
+                <div class="d-flex align-items-center gap-3">
+                    <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary flex-shrink-0" style="width: 44px; height: 44px;"><i class="bi bi-patch-check-fill fs-4"></i></span>
+                    <div><div class="fw-bold text-navy">Want Official WhatsApp instead? <span class="badge bg-success-subtle text-success align-middle ms-1">Recommended</span></div>
+                        <div class="small text-muted">The official WhatsApp Business API: verified by Meta, no phone to keep online, no ban risk. Submit your business documents once, then connect.</div></div>
+                </div>
+                <span class="btn btn-outline-primary btn-sm text-nowrap">Open Official WhatsApp <i class="bi bi-arrow-right ms-1"></i></span>
+            </div>
+        </a>
+    </div>
+</div>
+@if(! $ready)
 {{-- The same words as the WhatsApp card on "Connect an App", so both pages agree. --}}
 <div class="row justify-content-center">
     <div class="col-xl-6 col-lg-8">
@@ -25,10 +40,6 @@
     </div>
 </div>
 @else
-@if($cloud['ready'])
-@include('admin.whatsapp._cloud-signup')
-@endif
-@if($ready)
 <div class="row justify-content-center">
     <div class="col-xl-8 col-lg-9">
         <div class="card border-0 shadow-sm rounded-3">
@@ -298,6 +309,5 @@
     refreshButton.addEventListener('click', generateQr);
 })();
 </script>
-@endif
 @endif
 @endsection
