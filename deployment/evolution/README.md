@@ -58,7 +58,8 @@ docker compose logs --tail=100 evolution-api
 docker compose restart evolution-api
 ```
 
-Re-running `install.sh` is safe: it keeps the keys, pulls the pinned image and restarts.
+Re-running `install.sh` is safe: it keeps the keys, pulls the pinned image and restarts. Artisan steps run as the
+web user (the owner of `storage/logs`, usually `www-data`), so no root-owned files are left in `bootstrap/cache`.
 
 ## Good to know
 
