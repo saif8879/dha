@@ -3,6 +3,7 @@
 namespace App\Services\AI;
 
 use App\AI\AiProviderManager;
+use App\AI\ChatModelResolver;
 use App\AI\Data\ChatRequest;
 use App\Models\AiGeneration;
 use App\Models\AiGenerationContent;
@@ -887,10 +888,8 @@ class MarketingImageService
 
     private function promptModel($business): AiModel
     {
-        $modelId = DB::table('business_ai_settings')->where('business_id', $business->id)->whereNull('branch_id')->value('chat_model_id');
-
-        return AiModel::with('provider')->whereKey($modelId)->where('model_type', 'chat')->first()
-            ?: AiModel::with('provider')->where('model_type', 'chat')->where('is_active', true)->whereHas('provider', fn ($q) => $q->where('code', 'gemini'))->firstOrFail();
+        return app(ChatModelResolver::class)->forBusiness((int) $business->id)
+            ?? throw new RuntimeException('No AI chat model is available to write the image prompt.');
     }
 
     private function fallbackModels(string $type, int $excludeModelId)

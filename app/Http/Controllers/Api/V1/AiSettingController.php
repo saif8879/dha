@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\AI\ChatModelResolver;
 use App\Models\AiModel;
 use App\Models\BusinessAiSetting;
 use App\Models\BusinessTrainingSession;
@@ -82,8 +83,7 @@ class AiSettingController extends Controller
                 ->exists();
             abort_unless($ready, 422, 'Complete and publish AI Training before enabling replies.');
             if (! $settings) {
-                $chat = AiModel::where('model_type', 'chat')->where('is_active', true)
-                    ->whereHas('provider', fn ($q) => $q->where('code', 'gemini'))->first()
+                $chat = app(ChatModelResolver::class)->resolve()
                     ?: AiModel::where('model_type', 'chat')->where('is_active', true)->firstOrFail();
                 $embedding = AiModel::where('model_type', 'embedding')->where('is_active', true)
                     ->where('provider_id', $chat->provider_id)->first()

@@ -712,5 +712,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const wanted = location.hash.replace('#', '').replace('voice-', '');
         if (loaders[wanted] && wanted !== 'overview') show(wanted);
     });
+    window.addEventListener('hashchange', () => {
+        const key = location.hash.replace('#', '').replace('voice-', '') || 'overview';
+        if (loaders[key] && key !== activeTab()) show(key);
+    });
     connectRealtime();
 });

@@ -3,6 +3,7 @@
 namespace App\Services\Social;
 
 use App\AI\AiProviderManager;
+use App\AI\ChatModelResolver;
 use App\AI\Data\ChatRequest;
 use App\Models\AiGeneration;
 use App\Models\AiGenerationContent;
@@ -89,13 +90,10 @@ class SocialAiService
 
     private function defaultCommentModel(): AiModel
     {
-        $providers = array_filter(['gemini', 'openai', 'ollama'], fn (string $code) => $this->providers->configured($code));
-        $models = AiModel::with('provider')->where('model_type', 'chat')->where('is_active', true)
-            ->whereHas('provider', fn ($query) => $query->where('is_active', true)->whereIn('code', $providers))
-            ->orderBy('id')->get();
+        $model = app(ChatModelResolver::class)->resolve();
 
-        return $models->firstWhere('provider.code', 'gemini') ?? $models->first()
-            ?? throw ValidationException::withMessages(['ai' => 'AI comment replies are unavailable. Ask your administrator to configure a chat model.']);
+        return $model && $this->providers->configured($model->provider->code) ? $model
+            : throw ValidationException::withMessages(['ai' => 'AI comment replies are unavailable. Ask your administrator to configure a chat model.']);
     }
 
     /** CRM summary of an Instagram conversation (what they want, next step). */
@@ -197,10 +195,7 @@ class SocialAiService
 
     private function model(int $businessId, ?BusinessAiSetting $settings): AiModel
     {
-        $id = $settings?->chat_model_id;
-        $model = $id ? AiModel::with('provider')->whereKey($id)->where('model_type', 'chat')->where('is_active', true)->first() : null;
-
-        return $model ?? AiModel::with('provider')->where('model_type', 'chat')->where('is_active', true)->whereHas('provider', fn ($q) => $q->where('is_active', true))->orderBy('id')->first()
+        return app(ChatModelResolver::class)->resolve($settings?->chat_model_id ? (int) $settings->chat_model_id : null)
             ?? throw ValidationException::withMessages(['ai' => 'No AI model is available. Ask your administrator to set one up.']);
     }
 }

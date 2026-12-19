@@ -86,7 +86,9 @@ return [
         'redirect_url' => env('INSTAMOJO_REDIRECT_URL', rtrim(env('APP_URL', ''), '/').'/payments/instamojo/callback'),
         'webhook_url' => env('INSTAMOJO_WEBHOOK_URL', rtrim(env('APP_URL', ''), '/').'/api/v1/webhooks/payments/instamojo'),
     ],
-    'ai' => ['enabled' => (bool) (env('OPENAI_API_KEY') ?: env('GEMINI_API_KEY') ?: env('OLLAMA_BASE_URL'))],
+    'ai' => ['enabled' => (bool) (env('OPENAI_API_KEY') ?: env('GEMINI_API_KEY') ?: env('OLLAMA_BASE_URL')),
+        // The chat model Dhanode uses for every business (an ai_models code such as gpt-6-luna). Empty: Gemini first.
+        'default_chat_model' => env('AI_DEFAULT_CHAT_MODEL')],
 
     'openai' => ['api_key' => preg_replace('/\\s+/', '', (string) env('OPENAI_API_KEY')), 'base_url' => env('OPENAI_BASE_URL', 'https://api.openai.com/v1'), 'image_quality' => env('OPENAI_IMAGE_QUALITY', 'high')],
     'gemini' => ['api_key' => env('GEMINI_API_KEY'), 'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta')],

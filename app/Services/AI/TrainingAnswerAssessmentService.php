@@ -3,6 +3,7 @@
 namespace App\Services\AI;
 
 use App\AI\AiProviderManager;
+use App\AI\ChatModelResolver;
 use App\AI\Data\ChatRequest;
 use App\Models\AiModel;
 use App\Models\BusinessAiSetting;
@@ -70,16 +71,11 @@ class TrainingAnswerAssessmentService
 
     private function model(BusinessTrainingSession $session): AiModel
     {
-        $modelId = $session->selected_model_id ?: BusinessAiSetting::query()
-            ->where('business_id', $session->business_id)
-            ->where(fn ($query) => $query->where('branch_id', $session->branch_id)->orWhereNull('branch_id'))
-            ->orderByRaw('branch_id IS NULL')->value('chat_model_id');
+        $resolver = app(ChatModelResolver::class);
+        $model = $session->selected_model_id ? $resolver->resolve((int) $session->selected_model_id)
+            : $resolver->forBusiness((int) $session->business_id, $session->branch_id ? (int) $session->branch_id : null);
 
-        return AiModel::with('provider')->where('model_type', 'chat')
-            ->when($modelId, fn ($query) => $query->whereKey($modelId))
-            ->when(! $modelId, fn ($query) => $query->whereHas('provider', fn ($provider) => $provider->where('code', 'gemini')))
-            ->where('is_active', true)->first()
-            ?: AiModel::with('provider')->where('model_type', 'chat')->where('is_active', true)->firstOrFail();
+        return $model ?? throw new RuntimeException('No AI chat model is available.');
     }
 
     private function parse(string $text): array

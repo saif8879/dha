@@ -3,6 +3,7 @@
 namespace App\Services\LinkedIn;
 
 use App\AI\AiProviderManager;
+use App\AI\ChatModelResolver;
 use App\AI\Data\ChatRequest;
 use App\Models\AiGeneration;
 use App\Models\AiGenerationContent;
@@ -101,11 +102,7 @@ class LinkedInContentGenerator
 
     private function model(int $businessId): AiModel
     {
-        $id = BusinessAiSetting::where('business_id', $businessId)->orderByRaw('branch_id IS NULL DESC')->value('chat_model_id');
-        $model = $id ? AiModel::with('provider')->whereKey($id)->where('model_type', 'chat')->where('is_active', true)->first() : null;
-
-        return $model ?? AiModel::with('provider')->where('model_type', 'chat')->where('is_active', true)
-            ->whereHas('provider', fn ($q) => $q->where('is_active', true))->orderBy('id')->first()
+        return app(ChatModelResolver::class)->forBusiness($businessId)
             ?? throw ValidationException::withMessages(['ai' => 'No AI writing model is available. Ask your administrator to set one up. No credits were charged.']);
     }
 

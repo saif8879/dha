@@ -21,6 +21,7 @@ class AiTrainingSeeder extends Seeder
         }
         $models = [
             ['openai', 'gpt-4.1-mini', 'GPT-4.1 Mini', 'chat', 1048576, 40, 160],
+            ['openai', 'gpt-6-luna', 'GPT-6 Luna', 'chat', 1050000, 10, 50],
             ['openai', 'text-embedding-3-small', 'OpenAI Embedding Small', 'embedding', 8191, 2, 0],
             ['gemini', 'gemini-2.5-flash', 'Gemini 2.5 Flash', 'chat', 1048576, 30, 250],
             ['gemini', 'gemini-embedding-001', 'Gemini Embedding', 'embedding', 2048, 0, 0],
