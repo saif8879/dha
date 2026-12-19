@@ -129,12 +129,23 @@ else
 fi
 
 # ---- 5. Laravel config cache + check -----------------------------------------------------------
-owner="$(stat -c %U "$backend_dir")"
+# Artisan must run as the user that serves the site, never as root: files it writes into
+# bootstrap/cache and storage would otherwise belong to root and the web server could not rewrite them.
+# The folder itself may belong to root (it does on the live server), so look at storage/logs instead.
+web_user="$(stat -c %U "$backend_dir/storage/logs" 2>/dev/null || true)"
+if [ -z "$web_user" ] || [ "$web_user" = "root" ]; then web_user="$(stat -c %U "$backend_dir")"; fi
+if [ "$web_user" = "root" ] && id www-data >/dev/null 2>&1; then web_user=www-data; fi
 run_artisan() {
-  if [ "$owner" != "root" ] && id "$owner" >/dev/null 2>&1; then sudo -u "$owner" php "$backend_dir/artisan" "$@"; else php "$backend_dir/artisan" "$@"; fi
+  if [ "$web_user" != "root" ] && id "$web_user" >/dev/null 2>&1; then sudo -u "$web_user" php "$backend_dir/artisan" "$@"; else php "$backend_dir/artisan" "$@"; fi
 }
+echo "Running artisan as: $web_user"
 run_artisan optimize:clear
 run_artisan config:cache
+# Whatever was written, hand it to the web user (covers a first run that happened as root).
+if [ "$web_user" != "root" ]; then
+  chown -R "$web_user":"$web_user" "$backend_dir/bootstrap/cache" 2>/dev/null || true
+  find "$backend_dir/bootstrap/cache" -name '*.php' -exec chmod 664 {} + 2>/dev/null || true
+fi
 
 for i in $(seq 1 30); do
   if curl -fsS --max-time 3 -H "apikey: $api_key" http://127.0.0.1:8080/ >/dev/null 2>&1; then break; fi
