@@ -69,17 +69,33 @@ class SocialAiService
     /** A short public reply to a comment. Public replies never include private details. */
     public function commentReply(SocialComment $comment, ?int $userId = null): string
     {
-        $settings = $this->settings($comment->business_id) ?? throw ValidationException::withMessages(['ai' => 'Set up the AI model first (AI Model Setup).']);
+        $settings = $this->settings($comment->business_id);
+        if ($settings === null && $userId === null) {
+            throw ValidationException::withMessages(['ai' => 'Set up the AI model first (AI Model Setup).']);
+        }
+
+        $model = $settings === null ? $this->defaultCommentModel() : $this->model($comment->business_id, $settings);
         $chunks = $this->knowledge->search($comment->business_id, null, (string) $comment->text);
-        $prompt = $this->prompts->build(Business::findOrFail($comment->business_id), null, $settings, $chunks, (string) $comment->text)."\n\n".implode("\n", [
+        $prompt = $this->prompts->build(Business::findOrFail($comment->business_id), null, $settings ?? new BusinessAiSetting, $chunks, (string) $comment->text)."\n\n".implode("\n", [
             'CHANNEL: a public '.($comment->provider === 'threads' ? 'Threads reply' : 'Instagram comment').' reply. Everyone can read it.',
             'Write one short, polite reply (under 300 characters). No prices or personal details in public; invite them to send a direct message when details are needed.',
             'Reply in the language of the comment (Hindi, English or Hinglish). Never invent facts.',
         ]);
-        [$text] = $this->run($comment->business_id, $userId, $this->model($comment->business_id, $settings), $prompt,
+        [$text] = $this->run($comment->business_id, $userId, $model, $prompt,
             [['role' => 'user', 'content' => '@'.($comment->author_username ?: 'user').': '.$comment->text]], 'social_comment_reply', 0.4, 200, ['comment_id' => $comment->public_id]);
 
         return Str::limit($this->safety->safeWhatsAppReply($text, (string) $comment->text), 300, '');
+    }
+
+    private function defaultCommentModel(): AiModel
+    {
+        $providers = array_filter(['gemini', 'openai', 'ollama'], fn (string $code) => $this->providers->configured($code));
+        $models = AiModel::with('provider')->where('model_type', 'chat')->where('is_active', true)
+            ->whereHas('provider', fn ($query) => $query->where('is_active', true)->whereIn('code', $providers))
+            ->orderBy('id')->get();
+
+        return $models->firstWhere('provider.code', 'gemini') ?? $models->first()
+            ?? throw ValidationException::withMessages(['ai' => 'AI comment replies are unavailable. Ask your administrator to configure a chat model.']);
     }
 
     /** CRM summary of an Instagram conversation (what they want, next step). */
