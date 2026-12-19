@@ -567,7 +567,9 @@ class WhatsappController extends Controller
             $waba = rescue(fn () => $this->meta->businessAccount($data['waba_id'], $token), [], false);
             rescue(fn () => $this->meta->subscribeApp($data['waba_id'], $token), null, true);
             $pin = (string) (rescue(fn () => decrypt((string) data_get($existing?->settings, 'pin_encrypted')), null, false) ?: random_int(100000, 999999));
-            $registered = rescue(fn () => $this->meta->registerPhone($data['phone_number_id'], $token, $pin), false, false);
+            // A number that already runs on the Cloud API (platform_type) counts as registered even when our PIN is refused.
+            $registered = (bool) rescue(fn () => $this->meta->registerPhone($data['phone_number_id'], $token, $pin), false, false)
+                || strtoupper((string) data_get($phone, 'platform_type')) === 'CLOUD_API';
         } catch (ConnectionException $e) {
             report($e);
 
@@ -635,6 +637,12 @@ class WhatsappController extends Controller
             return back()->with('error', 'Meta could not be asked for the status of this number right now. Please try again in a few minutes.');
         }
         $settings = $item->settings ?: [];
+        if (! ($settings['registered'] ?? true)) {
+            $pin = (string) (rescue(fn () => decrypt((string) ($settings['pin_encrypted'] ?? '')), null, false) ?: random_int(100000, 999999));
+            $settings['pin_encrypted'] = encrypt($pin);
+            $settings['registered'] = (bool) rescue(fn () => $this->meta->registerPhone($item->phone_number_id, $token, $pin), false, false)
+                || strtoupper((string) data_get($phone, 'platform_type')) === 'CLOUD_API';
+        }
         $ownerBusinessId = (string) (data_get($waba, 'owner_business_info.id') ?: ($settings['owner_business_id'] ?? ''));
         $settings = array_merge($settings, [
             'waba_name' => data_get($waba, 'name', $settings['waba_name'] ?? null),

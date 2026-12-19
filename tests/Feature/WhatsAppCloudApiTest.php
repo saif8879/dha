@@ -81,12 +81,12 @@ class WhatsAppCloudApiTest extends TestCase
             self::GRAPH.'/555?*' => Http::response(['name' => 'Cloud Shop WABA', 'account_review_status' => 'APPROVED', 'owner_business_info' => ['id' => '4242', 'name' => 'Cloud Shop Pvt Ltd'], 'id' => '555']),
             self::GRAPH.'/4242?*' => Http::sequence()->push(['verification_status' => 'not_verified', 'id' => '4242'])->push(['verification_status' => 'verified']),
             self::GRAPH.'/555/subscribed_apps' => Http::response(['success' => true]),
-            self::GRAPH.'/999/register' => Http::response(['success' => true]),
+            self::GRAPH.'/999/register' => Http::sequence()->push(['error' => ['message' => 'Two step verification PIN mismatch', 'code' => 133005]], 400)->push(['success' => true]),
         ]);
 
         $response = $this->actingAs($user)->withSession(['active_business_id' => $businessId])
             ->postJson('/admin/whatsapp/cloud/complete', ['code' => 'AQ-one-time-code', 'waba_id' => '555', 'phone_number_id' => '999', 'make_default' => 1])
-            ->assertStatus(201)->assertJsonPath('data.display_phone_number', '+919900112233')->assertJsonPath('data.business_verification_status', 'not_verified')->assertJsonPath('data.registered', true);
+            ->assertStatus(201)->assertJsonPath('data.display_phone_number', '+919900112233')->assertJsonPath('data.business_verification_status', 'not_verified')->assertJsonPath('data.registered', false);
 
         $account = WhatsappAccount::where('public_id', $response->json('data.account_public_id'))->firstOrFail();
         $this->assertSame(['meta', '555', '999', 'connected', 'Cloud Shop', 'GREEN', 'TIER_250', true],
@@ -95,21 +95,23 @@ class WhatsAppCloudApiTest extends TestCase
         $this->assertSame('not_verified', data_get($account->settings, 'business_verification_status'));
         $this->assertSame('approved', data_get($account->settings, 'account_review_status'));
         $this->assertSame('4242', data_get($account->settings, 'owner_business_id'));
-        $this->assertTrue(data_get($account->settings, 'registered'));
+        $this->assertFalse(data_get($account->settings, 'registered'));
         Http::assertSent(fn (Request $request) => str_contains($request->url(), '/oauth/access_token') && $request['code'] === 'AQ-one-time-code' && $request['client_secret'] === 'app-secret');
         Http::assertSent(fn (Request $request) => str_contains($request->url(), '/555/subscribed_apps') && $request->hasHeader('Authorization', 'Bearer biz-token'));
         Http::assertSent(fn (Request $request) => str_contains($request->url(), '/999/register') && preg_match('/^\d{6}$/', (string) $request['pin']) === 1);
 
         // The Numbers page explains the verification state in plain words and offers a refresh.
         $this->actingAs($user)->withSession(['active_business_id' => $businessId])->get('/admin/whatsapp/whatsapp-accounts')->assertOk()
-            ->assertSee('Official WhatsApp Business API')->assertSee('Not verified yet')->assertSee('250 customers a day')->assertSee('Complete Meta business verification (KYC)')->assertSee('Refresh');
+            ->assertSee('Official WhatsApp Business API')->assertSee('Not verified yet')->assertSee('250 customers a day')->assertSee('Complete Meta business verification (KYC)')->assertSee('Refresh')->assertSee('Not registered for sending yet');
 
         // Refresh: Meta now says verified, so the help box goes away.
         $this->actingAs($user)->withSession(['active_business_id' => $businessId])->post("/admin/whatsapp/accounts/{$account->public_id}/refresh-status")->assertRedirect()->assertSessionHas('success');
         $this->assertSame('verified', data_get($account->fresh()->settings, 'business_verification_status'));
         $this->assertSame('TIER_1K', $account->fresh()->messaging_limit);
+        $this->assertTrue(data_get($account->fresh()->settings, 'registered'), 'the refresh retries the registration with the saved PIN');
+        Http::assertSentCount(10); // signup: token, phone, waba, subscribe, register, verification; refresh: phone, waba, register again, verification
         $this->actingAs($user)->withSession(['active_business_id' => $businessId])->get('/admin/whatsapp/whatsapp-accounts')->assertOk()
-            ->assertSee('Business verified')->assertSee('1,000 customers a day')->assertDontSee('Complete Meta business verification (KYC)');
+            ->assertSee('Business verified')->assertSee('1,000 customers a day')->assertDontSee('Complete Meta business verification (KYC)')->assertDontSee('Not registered for sending yet');
     }
 
     public function test_embedded_signup_reports_meta_errors_and_refuses_a_number_of_another_business(): void
