@@ -71,7 +71,9 @@ class WebAuthenticationPhaseOneTest extends TestCase
         $details = ['name' => 'Signup User', 'email' => 'signup@example.test', 'accept_terms' => '1'];
 
         $this->post($origin.$start, $details + ['_token' => 'stale-token'])->assertStatus(419)
-            ->assertSee('href="'.$start.'">Open signup form', false);
+            ->assertSee('href="'.$start.'">Open signup form', false)
+            // Cloudflare must leave the support address readable (QA 19 Dec saw "[email protected]").
+            ->assertSee('<!--email_off--><a href="mailto:'.config('company.email').'">'.config('company.email').'</a><!--/email_off-->', false);
         $this->assertDatabaseMissing('users', ['email' => $details['email']]);
 
         $fresh = $this->get($origin.$start)->assertOk();
@@ -340,6 +342,50 @@ class WebAuthenticationPhaseOneTest extends TestCase
 
         $this->assertSame(2, DB::table('businesses')->where('name', 'Sharma Traders')->count());
         $this->assertSame(2, DB::table('businesses')->where('name', 'Sharma Traders')->distinct()->count('slug'));
+    }
+
+    // QA 19 Dec: the finished sign-up promised "100 AI credits" (a new account has none) and the Activity Log stayed empty.
+    public function test_signup_tells_the_truth_about_credits_and_signup_and_sign_in_show_in_the_activity_log(): void
+    {
+        $owner = $this->user(['email' => 'qa-owner@example.test', 'status' => 'pending', 'onboarding_completed_at' => null, 'email_verified_at' => now()]);
+        DB::table('registration_profiles')->insert(['user_id' => $owner->id, 'organization_name' => 'QA Traders', 'onboarding_step' => 7,
+            'completed_steps' => json_encode([]), 'created_at' => now(), 'updated_at' => now()]);
+        $this->withSession(['registration_user_id' => $owner->id, 'org_name' => 'QA Traders'])
+            ->post('/admin/registration-onboarding/discovery-source-company-role')
+            ->assertRedirect('/admin/registration-onboarding/registration-complete');
+        $business = DB::table('businesses')->where('owner_user_id', $owner->id)->first();
+        $this->assertSame(0, (int) DB::table('credit_wallets')->where('business_id', $business->id)->value('balance'));
+
+        $B = \App\Services\Billing\MonthlyBundle::class;
+        $this->get('/admin/registration-onboarding/registration-complete')->assertOk()
+            ->assertDontSee('100 AI credits')->assertDontSee('starter plan')->assertDontSee('A confirmation message has been sent')
+            ->assertSee('Your wallet starts at 0 credits.')
+            ->assertSee('Start free trial</b> to get '.$B::credits($B::trialUnits()).' credits for '.$B::trialDays().' days', false);
+        $this->assertDatabaseHas('audit_logs', ['business_id' => $business->id, 'user_id' => $owner->id, 'event' => 'business.created']);
+
+        // A business the owner only helps in (not their primary one) never sees their sign-ins.
+        $elsewhere = DB::table('businesses')->insertGetId(['public_id' => (string) Str::ulid(), 'owner_user_id' => $this->user()->id, 'category_id' => $business->category_id,
+            'name' => 'AAA Elsewhere', 'slug' => 'aaa-elsewhere', 'default_language_id' => $business->default_language_id, 'timezone' => 'Asia/Kolkata',
+            'currency_code' => 'INR', 'date_format' => 'd-m-Y', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('business_user')->insert(['business_id' => $elsewhere, 'user_id' => $owner->id, 'role_id' => DB::table('roles')->value('id'),
+            'employment_status' => 'active', 'joined_at' => now(), 'is_primary' => false, 'created_at' => now(), 'updated_at' => now()]);
+
+        $delivery = Mockery::mock(OtpDeliveryService::class);
+        $delivery->shouldReceive('send')->once();
+        $this->app->instance(OtpDeliveryService::class, $delivery);
+        $this->post('/login', ['login' => 'qa-owner@example.test'])->assertRedirect('/admin/authentication/otp-verification');
+        DB::table('otp_requests')->where('user_id', $owner->id)->where('purpose', 'login')->update(['otp_hash' => Hash::make('123456')]);
+        $this->post('/admin/authentication/otp-verification', ['otp' => '123456'])->assertRedirect('/admin/dashboard/owner-dashboard');
+        $this->assertAuthenticatedAs($owner);
+        $this->assertSame(1, DB::table('audit_logs')->where('business_id', $business->id)->where('event', 'auth.signed_in.website')->count());
+        $this->assertSame(0, DB::table('audit_logs')->where('business_id', $elsewhere)->count());
+
+        $this->withSession(['active_business_id' => $business->id])->get(route('admin.integrations-system.activity-log'))->assertOk()
+            ->assertSeeInOrder(['Signed in on the website', 'Signed up and created the business'])->assertSee('Sign-ins and sign-up');
+        $this->withSession(['active_business_id' => $business->id])->get(route('admin.integrations-system.activity-log', ['kind' => 'access']))->assertOk()
+            ->assertSee('Signed in on the website')->assertSee('Signed up and created the business');
+        $this->withSession(['active_business_id' => $business->id])->get(route('admin.integrations-system.activity-log', ['kind' => 'leads']))->assertOk()
+            ->assertDontSee('Signed in on the website');
     }
 
     public function test_revoked_browser_session_is_blocked_immediately(): void

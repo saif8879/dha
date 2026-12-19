@@ -72,6 +72,7 @@
             </div>
         </div>
     </main>
-    <footer>Need help? Call <a href="tel:{{ preg_replace('/\s+/', '', $phone) }}">{{ $phone }}</a> or write to <a href="mailto:{{ $email }}">{{ $email }}</a>.</footer>
+    {{-- email_off: Cloudflare's email hiding otherwise turns the address into "[email protected]" until a script runs. This page needs no scripts. --}}
+    <footer>Need help? Call <a href="tel:{{ preg_replace('/\s+/', '', $phone) }}">{{ $phone }}</a> or write to <!--email_off--><a href="mailto:{{ $email }}">{{ $email }}</a><!--/email_off-->.</footer>
 </body>
 </html>

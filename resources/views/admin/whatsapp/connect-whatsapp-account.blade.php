@@ -3,7 +3,7 @@
 @section('content')
 <x-page-header
     title="Add WhatsApp Number"
-    subtitle="Scan a QR code with your phone to link a WhatsApp number"
+    :subtitle="$ready ? 'Scan a QR code with your phone to link a WhatsApp number' : 'Linking a WhatsApp number is coming soon'"
     :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'WhatsApp Numbers' => '/admin/whatsapp/whatsapp-accounts', 'Add' => '#']"
 >
     <x-slot:actions>
@@ -11,6 +11,20 @@
     </x-slot:actions>
 </x-page-header>
 
+@if(! $ready)
+{{-- The same words as the WhatsApp card on "Connect an App", so both pages agree. --}}
+<div class="row justify-content-center">
+    <div class="col-xl-6 col-lg-8">
+        <div class="card card-custom text-center p-4 bg-light" data-whatsapp-not-ready>
+            <i class="bi bi-whatsapp text-success display-4 mb-2 opacity-50" aria-hidden="true"></i>
+            <h2 class="h5 fw-bold text-navy">WhatsApp</h2>
+            <p class="text-muted small mb-3">Receive and answer customer messages.</p>
+            <div><span class="badge bg-white text-dark border">Coming soon</span></div>
+            <p class="small text-muted mt-2 mb-0">We are still setting this up. It is not ready to connect yet.</p>
+        </div>
+    </div>
+</div>
+@else
 <div class="row justify-content-center">
     <div class="col-xl-8 col-lg-9">
         <div class="card border-0 shadow-sm rounded-3">
@@ -279,4 +293,5 @@
     refreshButton.addEventListener('click', generateQr);
 })();
 </script>
+@endif
 @endsection
