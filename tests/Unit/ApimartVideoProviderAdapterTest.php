@@ -147,6 +147,46 @@ class ApimartVideoProviderAdapterTest extends TestCase
         }
     }
 
+    public function test_muse_submits_each_image_mode_with_its_own_key_and_native_audio(): void
+    {
+        $this->configureKeys();
+        config(['services.apimart.key' => 'shared-key', 'services.apimart.keys.muse' => 'muse-key']);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.apimart.test/v1/uploads/images' => Http::sequence()
+                ->push(['url' => 'https://cdn.test/first.png'])
+                ->push(['url' => 'https://cdn.test/first.png'])
+                ->push(['url' => 'https://cdn.test/last.png'])
+                ->push(['url' => 'https://cdn.test/reference.png']),
+            'https://api.apimart.test/v1/videos/generations' => Http::response(['data' => [['task_id' => 'muse-job']]]),
+            'https://api.apimart.test/v1/tasks/muse-job*' => Http::response([
+                'data' => ['status' => 'completed', 'result' => ['videos' => [['url' => ['https://cdn.test/muse.mp4']]]]],
+            ]),
+        ]);
+        $adapter = app(ApimartVideoProviderAdapter::class);
+        $model = $this->model('muse-video-2-ext', '', '');
+        $image = ['mimeType' => 'image/png', 'bytesBase64Encoded' => base64_encode('image')];
+        $cases = [
+            ['standard', [], []],
+            ['standard', ['image' => $image], ['generation_type' => 'frame', 'image_urls' => ['https://cdn.test/first.png']]],
+            ['start_end', ['image' => $image, 'lastFrame' => $image], ['generation_type' => 'first_last', 'image_urls' => ['https://cdn.test/first.png', 'https://cdn.test/last.png']]],
+            ['any_frame', ['referenceImages' => [['image' => $image]]], ['generation_type' => 'reference', 'image_urls' => ['https://cdn.test/reference.png']]],
+        ];
+        foreach ($cases as [$inputMode, $images, $expected]) {
+            $this->assertSame('muse-job', $adapter->start($model, ['prompt' => 'A walk'] + $images, [
+                'inputMode' => $inputMode, 'durationSeconds' => 30, 'aspectRatio' => 'adaptive', 'generateAudio' => false,
+            ])['operation']);
+            Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer muse-key')
+                && $request->data() === [
+                    'model' => 'muse-video-2-ext', 'prompt' => 'A walk', 'duration' => 30,
+                    'resolution' => '720p', 'aspect_ratio' => 'auto', 'generate_audio' => false,
+                ] + $expected);
+        }
+        $status = $adapter->status($model, 'muse-job');
+        $this->assertTrue($status['done']);
+        $this->assertSame('https://cdn.test/muse.mp4', $status['video_url']);
+    }
+
     public function test_a_model_uses_the_shared_key_when_its_specific_key_is_missing(): void
     {
         $this->configureKeys();

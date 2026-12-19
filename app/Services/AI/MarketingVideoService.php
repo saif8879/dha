@@ -63,7 +63,7 @@ class MarketingVideoService
 
     public function configuration($business): array
     {
-        $modelOrder = ['seedance25', 'seedance25flash', 'seedance20', 'omni', 'veo', 'kling4', 'kling', 'grok', 'minimax', 'wan', 'pixverse', 'vidu'];
+        $modelOrder = ['seedance25', 'seedance25flash', 'seedance20', 'omni', 'veo', 'kling4', 'kling', 'grok', 'minimax', 'wan', 'pixverse', 'vidu', 'muse'];
         $models = AiModel::with('provider')
             ->whereHas('provider', fn ($query) => $query->where('code', 'apimart')->where('is_active', true))
             ->where('model_type', 'video')

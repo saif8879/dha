@@ -180,7 +180,7 @@ class OperationsController extends Controller
                     $settings[$key] = array_values(array_unique(array_filter(array_map(fn ($value) => strtolower(trim($value)), explode(',', $d[$key])))));
                 }
             }
-            $unknown = array_diff(filled($d['ratios'] ?? null) ? $settings['ratios'] : [], ['16:9', '9:16', '4:3', '1:1', '3:4', '21:9', 'adaptive']);
+            $unknown = array_diff(filled($d['ratios'] ?? null) ? $settings['ratios'] : [], ['16:9', '9:16', '4:3', '1:1', '3:4', '21:9', '3:2', '2:3', 'adaptive']);
             abort_if($unknown !== [], 422, 'Unknown aspect ratio: '.implode(', ', $unknown).'. Use 16:9, 9:16, 4:3, 1:1, 3:4, 21:9 or adaptive.');
             if (filled($d['durations'] ?? null)) {
                 $settings['durations'] = array_values(array_unique(array_map('intval', array_filter(array_map('trim', explode(',', $d['durations']))))));

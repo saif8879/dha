@@ -9,7 +9,7 @@ use RuntimeException;
 
 class ApimartVideoProviderAdapter implements VideoProviderAdapter
 {
-    private const CREDENTIAL_SLOTS = ['omni', 'seedance25', 'seedance20', 'kling', 'grok', 'minimax', 'seedance25flash', 'kling4', 'veo', 'wan', 'pixverse', 'vidu'];
+    private const CREDENTIAL_SLOTS = ['omni', 'seedance25', 'seedance20', 'kling', 'grok', 'minimax', 'seedance25flash', 'kling4', 'veo', 'wan', 'pixverse', 'vidu', 'muse'];
 
     public function supports(AiModel $model): bool
     {
@@ -120,14 +120,14 @@ class ApimartVideoProviderAdapter implements VideoProviderAdapter
                 'aspect_ratio' => $ratio,
                 'resolution' => $resolution,
             ],
-            'veo_official', 'omni12', 'kling4', 'pixverse', 'vidu' => [
+            'veo_official', 'omni12', 'kling4', 'pixverse', 'vidu', 'muse' => [
                 'model' => $apiModel,
                 'prompt' => $prompt,
                 'duration' => $duration,
                 'resolution' => $resolution,
-                'aspect_ratio' => $ratio,
+                'aspect_ratio' => $family === 'muse' && $ratio === 'adaptive' ? 'auto' : $ratio,
             ] + match ($family) {
-                'veo_official' => ['generate_audio' => $audio],
+                'veo_official', 'muse' => ['generate_audio' => $audio],
                 'pixverse', 'vidu' => ['audio' => $audio],
                 default => [],
             },
@@ -201,6 +201,12 @@ class ApimartVideoProviderAdapter implements VideoProviderAdapter
         }
 
         $references = ($parameters['inputMode'] ?? 'standard') === 'any_frame';
+        if ($family === 'muse') {
+            $payload['generation_type'] = $references ? 'reference' : (isset($images[1]) ? 'first_last' : 'frame');
+            $payload['image_urls'] = array_column($images, 'url');
+
+            return $payload;
+        }
         if (in_array($family, ['omni12', 'veo_official', 'kling4', 'vidu'], true) && ! $references) {
             $payload['first_frame_image'] = $images[0]['url'];
             if (isset($images[1])) {
@@ -361,6 +367,7 @@ class ApimartVideoProviderAdapter implements VideoProviderAdapter
             str_starts_with($code, 'wan') => 'wan',
             str_starts_with($code, 'vidu') => 'vidu',
             str_starts_with($code, 'pixverse') => 'pixverse',
+            $code === 'muse-video-2-ext' => 'muse',
             str_contains($code, 'grok') => 'grok',
             str_contains($code, 'minimax'), str_contains($code, 'hailuo') => 'minimax',
             default => 'legacy',
@@ -383,6 +390,7 @@ class ApimartVideoProviderAdapter implements VideoProviderAdapter
             $code === 'wan3.0-video' => 'wan',
             $code === 'viduq4-preview' => 'vidu',
             $code === 'pixverse-v7' => 'pixverse',
+            $code === 'muse-video-2-ext' => 'muse',
             str_contains($code, 'veo') => 'veo',
             str_contains($code, 'kling') => 'kling',
             str_contains($code, 'omni') => 'omni',

@@ -99,6 +99,7 @@ return [
             'wan' => env('APIMART_API_KEY_WAN'),
             'pixverse' => env('APIMART_API_KEY_PIXVERSE'),
             'vidu' => env('APIMART_API_KEY_VIDU'),
+            'muse' => env('APIMART_API_KEY_MUSE'),
         ],
         'image_keys' => [
             'chatgpt25' => env('APIMART_IMAGE_CHATGPT25') ?: env('APIMART_API_KEY_IMAGE_CHATGPT25'),
