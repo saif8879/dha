@@ -175,6 +175,7 @@ Route::post('/businesses/{business}/whatsapp/embedded-signup/complete', [WhatsAp
 Route::get('/businesses/{business}/whatsapp/accounts/{account}', [WhatsAppAccountController::class, 'getBusinessesWhatsappAccounts2'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.091');
 Route::post('/businesses/{business}/whatsapp/accounts/{account}/sync', [WhatsAppAccountController::class, 'syncBusinessesWhatsappAccount'])->middleware('auth:sanctum')->middleware('tenant');
 Route::post('/businesses/{business}/whatsapp/accounts/{account}/disconnect', [WhatsAppAccountController::class, 'createBusinessesWhatsappAccountsDisconnect'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.092');
+Route::get('/webhooks/whatsapp/meta', [WhatsAppAccountController::class, 'getWebhooksWhatsappMetaVerify'])->middleware('throttle:60,1,whatsapp-verification')->name('api.v1.whatsapp.meta-verify');
 Route::post('/webhooks/whatsapp/{provider}', [WhatsAppAccountController::class, 'createWebhooksWhatsapp'])->middleware('throttle:600,1,whatsapp-callback')->name('api.v1.093');
 Route::get('/webhooks/whatsapp/{provider}/verify', [WhatsAppAccountController::class, 'getWebhooksWhatsappVerify'])->middleware('throttle:60,1,whatsapp-verification')->name('api.v1.094');
 Route::get('/businesses/{business}/conversations', [ConversationController::class, 'getBusinessesConversations'])->middleware('auth:sanctum')->middleware('tenant')->name('api.v1.095');

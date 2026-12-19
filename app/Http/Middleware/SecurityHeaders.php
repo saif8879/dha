@@ -31,6 +31,10 @@ class SecurityHeaders
             if ($request->routeIs('home', 'website.*')) {
                 $policy = str_replace('script-src ', 'script-src https://connect.facebook.net https://static.cloudflareinsights.com ', $policy);
             }
+            // Official WhatsApp: the Facebook JS SDK runs Embedded Signup for the official WhatsApp Business API.
+            if ($request->routeIs('admin.whatsapp.official')) {
+                $policy = str_replace('script-src ', 'script-src https://connect.facebook.net ', $policy);
+            }
             $response->headers->set('Content-Security-Policy', $policy);
         }
         if ($request->isSecure() && config('launch.security_headers.hsts')) {

@@ -221,6 +221,7 @@ final class ExportMap
                     'messaging_limit', 'connection_status', 'connected_at', 'disconnected_at', 'created_at', 'updated_at',
                 ],
             ]),
+            'whatsapp/official-whatsapp-kyc.csv' => $of('whatsapp_kyc_requests', 'Details sent for Official WhatsApp verification (KYC) and the decision. The uploaded files are not part of the ZIP.', ['except' => ['documents', 'submitted_by', 'reviewed_by']]),
             'whatsapp/contacts.csv' => $of('whatsapp_contacts', 'WhatsApp contacts (numbers and profile names).'),
             'whatsapp/opt_outs.csv' => $of('whatsapp_opt_outs', 'Numbers that asked to stop receiving WhatsApp messages from the business.'),
             'moderation/content_takedowns.csv' => $of('content_takedowns', 'Files of the business that were blocked after a copyright notice or court order.', ['except' => ['blocked_by', 'restored_by', 'asset_status_before']]),

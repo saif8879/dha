@@ -3445,6 +3445,14 @@
         "methods": [
             "GET"
         ],
+        "uri": "api/v1/webhooks/whatsapp/meta",
+        "name": "api.v1.whatsapp.meta-verify",
+        "action": "App\\Http\\Controllers\\Api\\V1\\WhatsAppAccountController@getWebhooksWhatsappMetaVerify"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
         "uri": "api/v1/webhooks/whatsapp/{provider}/verify",
         "name": "api.v1.094",
         "action": "App\\Http\\Controllers\\Api\\V1\\WhatsAppAccountController@getWebhooksWhatsappVerify"

@@ -521,7 +521,9 @@
                 class="{{ request()->routeIs('platform-admin.reports.*') ? 'active' : '' }}"
                 href="{{ route('platform-admin.reports.index') }}"><x-lucide name="chart-column-increasing" size="18" />Reports</a><a
                 class="{{ request()->routeIs('platform-admin.whatsapp.*') ? 'active' : '' }}"
-                href="{{ route('platform-admin.whatsapp.index') }}"><x-lucide name="message-circle-more" size="18" />Connected WhatsApp</a>
+                href="{{ route('platform-admin.whatsapp.index') }}"><x-lucide name="message-circle-more" size="18" />Connected WhatsApp</a><a
+                class="{{ request()->routeIs('platform-admin.whatsapp-kyc.*') ? 'active' : '' }}"
+                href="{{ route('platform-admin.whatsapp-kyc.index') }}"><x-lucide name="shield-check" size="18" />WhatsApp KYC</a>
             <div class="nav-label">AI & Billing</div><a
                 class="{{ request()->routeIs('platform-admin.ai-requests.*') ? 'active' : '' }}"
                 href="{{ route('platform-admin.ai-requests.index') }}"><x-lucide name="bot" size="18" />AI Requests</a><a
