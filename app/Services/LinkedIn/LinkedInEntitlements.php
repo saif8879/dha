@@ -67,11 +67,21 @@ class LinkedInEntitlements
         }
     }
 
-    public function assertCanConnect(int $businessId, ?string $memberSub = null): void
+    /**
+     * Refuses a connection the plan has no room for. Renewing a sign-in that already counts is not a new account:
+     * $memberSub (known after LinkedIn sign-in) leaves that member's own connection out of the count, and
+     * $renewingUserId (before sign-in, when the member is not known yet) leaves out one connection of that person,
+     * so someone whose sign-in expired can start reconnecting on a full plan. Signing in as another member is still
+     * checked with $memberSub when LinkedIn returns.
+     */
+    public function assertCanConnect(int $businessId, ?string $memberSub = null, ?int $renewingUserId = null): void
     {
         $plan = $this->for($businessId);
-        $existing = LinkedInConnection::where('business_id', $businessId)->where('status', '!=', 'disconnected')
-            ->when($memberSub, fn ($q) => $q->where('member_sub', '!=', $memberSub))->count();
+        $connections = LinkedInConnection::where('business_id', $businessId)->where('status', '!=', 'disconnected');
+        $existing = (clone $connections)->when($memberSub, fn ($q) => $q->where('member_sub', '!=', $memberSub))->count();
+        if ($renewingUserId !== null && (clone $connections)->where('user_id', $renewingUserId)->exists()) {
+            $existing--;
+        }
         if ($plan['accounts'] !== null && $existing >= $plan['accounts']) {
             throw ValidationException::withMessages(['plan' => 'Your plan allows '.$plan['accounts'].' connected LinkedIn account(s). Disconnect one first.']);
         }

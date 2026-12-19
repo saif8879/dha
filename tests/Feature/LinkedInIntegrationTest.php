@@ -502,8 +502,52 @@ class LinkedInIntegrationTest extends TestCase
         DB::table('plan_features')->where('plan_id', $planId)->update(['is_enabled' => '1', 'limit_value' => 0]);
         $this->postJson($base.'/posts/'.$post['id'].'/publish', ['confirm' => true])->assertStatus(422);
         DB::table('plan_features')->insert(['plan_id' => $planId, 'feature_id' => DB::table('features')->where('code', 'linkedin_accounts')->value('id'), 'is_enabled' => '1', 'limit_value' => 1]);
+        // A colleague without a LinkedIn connection would add a second account.
+        Sanctum::actingAs($this->member($business, 'business_admin'));
         $this->postJson($base.'/connect')->assertStatus(422)->assertJsonValidationErrors('plan', 'error.fields');
         Http::assertNothingSent();
+    }
+
+    public function test_a_full_plan_lets_a_person_reconnect_their_own_account_but_not_add_another(): void
+    {
+        [$user, $business, $base] = $this->tenant();
+        $c = $this->connection($user, $business, ['status' => 'reconnect_required', 'expires_at' => now()->subDay(),
+            'last_error' => 'The LinkedIn sign-in expired after 60 days. Reconnect the account to keep publishing.']);
+        $planId = DB::table('plans')->value('id') ?? DB::table('plans')->insertGetId(['code' => 'test', 'name' => 'Test', 'price_minor' => 0, 'currency' => 'INR', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('subscriptions')->insert(['public_id' => (string) Str::ulid(), 'business_id' => $business->id, 'plan_id' => $planId, 'status' => 'active', 'starts_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('plan_features')->insert(['plan_id' => $planId, 'feature_id' => DB::table('features')->where('code', 'linkedin_accounts')->value('id'), 'is_enabled' => '1', 'limit_value' => 1]);
+        $this->getJson($base)->assertJsonPath('data.usage.accounts', 1)->assertJsonPath('data.plan.accounts', 1);
+
+        // The person whose sign-in expired can start LinkedIn sign-in again although the plan is full...
+        $state = function () use ($base) {
+            parse_str(parse_url($this->postJson($base.'/connect', ['client' => 'mobile'])->assertOk()->json('data.url'), PHP_URL_QUERY), $q);
+
+            return $q['state'];
+        };
+        $signIn = fn (string $sub) => $this->fakeLinkedIn([
+            'https://www.linkedin.com/oauth/v2/accessToken' => Http::response(['access_token' => 'fresh-linkedin-access', 'expires_in' => 5184000, 'scope' => 'openid,profile,w_member_social']),
+            'https://api.linkedin.com/v2/userinfo' => Http::response(['sub' => $sub, 'name' => 'Asha Member']),
+        ]);
+
+        // ...but signing in as a different LinkedIn member would be a second account: refused, nothing stored.
+        $other = $state();
+        $signIn('someone-else');
+        $this->get('/api/v1/linkedin/callback?state='.$other.'&code=other')->assertStatus(422)->assertSee('Your plan allows 1 connected LinkedIn account(s)');
+        $this->assertSame(1, LinkedInConnection::where('business_id', $business->id)->count());
+        $this->assertSame('reconnect_required', $c->fresh()->status);
+
+        // Signing in as the same member renews the existing connection.
+        $same = $state();
+        $signIn('abc123');
+        $this->get('/api/v1/linkedin/callback?state='.$same.'&code=again')->assertOk()->assertSee('LinkedIn connected');
+        $this->assertSame('connected', $c->fresh()->status);
+        $this->assertSame('fresh-linkedin-access', $c->fresh()->access_token);
+        $this->assertSame(1, LinkedInConnection::where('business_id', $business->id)->count());
+        $this->getJson($base)->assertJsonPath('data.connections.0.token_state', 'valid');
+
+        // A colleague with no LinkedIn connection still cannot add one.
+        Sanctum::actingAs($this->member($business, 'business_admin'));
+        $this->postJson($base.'/connect')->assertStatus(422)->assertJsonValidationErrors('plan', 'error.fields');
     }
 
     // ---- AI, analytics, calendar --------------------------------------------------------------
