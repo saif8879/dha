@@ -35,24 +35,23 @@
   .nav.scrolled .nav-bar { background: rgba(255, 255, 255, 0.88); backdrop-filter: saturate(1.8) blur(16px); }
 }
 
-.nav-identity { position: relative; display: flex; align-items: center; justify-self: start; gap: 4px; }
+.nav-identity { position: relative; display: flex; align-items: center; justify-self: start; }
 .brand { display: block; flex: none; border-radius: 10px; }
 .brand img { display: block; width: auto; height: calc(var(--nav-top) - 16px); transition: height 0.35s var(--ease); }
 .nav.scrolled .brand img, .nav.open .brand img { height: calc(var(--nav) - 14px); }
 
-.nav-identity .brand { display: flex; align-items: center; gap: 9px; }
 .nav-identity .brand-symbol {
   display: grid;
-  width: 46px;
+  width: 40px; /* the same height as clockify.me's logo */
   aspect-ratio: 1;
   flex: none;
   place-items: center;
   border: 1px solid var(--line);
-  border-radius: var(--r-btn);
+  border-radius: 10px;
   background: var(--tint);
 }
-.nav .nav-identity .brand-symbol img { width: 68%; height: auto; }
-.nav-identity .brand img.brand-wordmark { width: 120px; height: auto; }
+.nav .nav-identity .brand-symbol img { width: 64%; height: auto; }
+.nav-identity .brand-wordmark { display: block; width: 104px; height: auto; }
 
 /* Links: a soft glass group on the hero, plain once the bar is glass itself. */
 .links { display: none; }
@@ -113,16 +112,19 @@ html.nav-lock { overflow: hidden; }
 
 @media (min-width: 540px) { .nav-free { display: inline; } }
 @media (max-width: 539.98px) {
-  .nav-identity .brand { gap: 7px; }
-  .nav-identity .brand-symbol { width: 38px; }
-  .nav-identity .brand img.brand-wordmark { width: 88px; }
+  .nav-identity .brand-symbol { width: 36px; }
+  .nav-identity .brand-wordmark { width: 88px; }
 }
-@media (max-width: 359.98px) {
+/* Phones: logo, chevron, "Book demo" and the menu button fit side by side, with nothing squeezed. */
+@media (max-width: 399.98px) {
   .nav-bar:has(> .nav-identity) { gap: 8px; padding-inline: max(16px, env(safe-area-inset-left, 0px)); }
-  .nav-identity { gap: 1px; }
-  .nav-identity .brand { gap: 6px; }
+  .acts > .btn.pri .i { display: none; }
   .nav-identity .brand-symbol { width: 32px; }
-  .nav-identity .brand img.brand-wordmark { width: 70px; }
+  .nav-identity .brand-wordmark { width: 70px; }
+}
+/* The smallest phones: only the logo tile and chevron; the product names are in the switcher. */
+@media (max-width: 359.98px) {
+  .nav-identity .brand-wordmark { display: none; }
 }
 @media (min-width: 1080px) {
   .nav-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 20px; }

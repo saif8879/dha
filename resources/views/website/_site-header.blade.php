@@ -1,4 +1,4 @@
-{{-- The website's top bar for the plain policy pages. Same look as resources/js/website/components/Nav.jsx; the phone menu opens with <details>, so no JavaScript is needed. --}}
+{{-- The website's top bar for the plain policy pages. Same look as resources/js/website/components/Nav.jsx; the phone menu and the logo's product switcher open with <details>, so they work without JavaScript. --}}
 @php
     $menu = [
         ['Product', '/#product'],
@@ -16,7 +16,7 @@
 @endphp
 <header class="nav static scrolled">
     <div class="nav-bar">
-        <a class="brand" href="/" aria-label="Dhanode home"><img src="/assets/images/logo-full.webp?v=2" alt="" width="116" height="121"></a>
+        @include('website._product-switcher')
         <nav class="links" aria-label="Main">
             <ul>
                 @foreach ($menu as [$label, $href])

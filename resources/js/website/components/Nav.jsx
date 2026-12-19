@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScrollFrame } from '../lib/hooks.js';
 import { LOGIN_URL, MENU } from '../data/content.js';
-import { useContact, useDashboard } from '../lib/site.js';
+import { useContact, useDashboard, useProducts } from '../lib/site.js';
 import { DemoButton } from './DemoContext.jsx';
 import Icon from './Icon.jsx';
-import HomeLogo from './HomeLogo.jsx';
+import HomeLogo, { BrandLockup } from './HomeLogo.jsx';
+import ProductSwitcher from './ProductSwitcher.jsx';
 import './Nav.css';
 
 /**
  * The top bar sits over the hero and becomes a floating glass bar as the reader scrolls.
  * Below 1080px the links move into a full-screen menu.
  */
-export default function Nav({ page, brandAction }) {
+export default function Nav({ page }) {
   const [scrolled, setScrolled] = useState(false);
   const [drawer, setDrawer] = useState(false); // phone menu
   const progRef = useRef(null);
@@ -19,6 +20,7 @@ export default function Nav({ page, brandAction }) {
   const contact = useContact();
   // A signed-in visitor goes back to their workspace instead of seeing "Log in".
   const dashboard = useDashboard();
+  const products = useProducts();
   const account = dashboard ? { href: dashboard, label: 'Go to dashboard' } : { href: LOGIN_URL, label: 'Log in' };
 
   useScrollFrame(() => {
@@ -29,7 +31,7 @@ export default function Nav({ page, brandAction }) {
   });
 
   const close = useCallback(() => setDrawer(false), []);
-  const brand = <HomeLogo className="brand" width={116} height={121} onClick={close} compact={Boolean(brandAction)} />;
+  const brand = <HomeLogo className="brand" width={116} height={121} onClick={close} />;
 
   // Escape closes the phone menu and puts the keyboard back on the menu button. A tap outside closes it too.
   useEffect(() => {
@@ -69,10 +71,10 @@ export default function Nav({ page, brandAction }) {
       <div className="prog" ref={progRef} />
       <header ref={headRef} className={`nav${scrolled ? ' scrolled' : ''}${drawer ? ' open' : ''}`}>
         <div className="nav-bar">
-          {brandAction ? (
+          {/* The logo opens the product switcher; a page without products shows the plain logo link. */}
+          {products ? (
             <div className="nav-identity" onClick={close}>
-              {brand}
-              {brandAction}
+              <ProductSwitcher products={products} label="Dhanode: switch product"><BrandLockup /></ProductSwitcher>
             </div>
           ) : brand}
           <nav className="links" aria-label="Main">

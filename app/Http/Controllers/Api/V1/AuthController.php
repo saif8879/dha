@@ -494,7 +494,7 @@ class AuthController extends Controller
 
     private function accessHelp()
     {
-        return ApiResponse::success(['channels' => ['support_ticket', 'email'], 'email' => config('mail.from.address')]);
+        return ApiResponse::success(['channels' => ['support_ticket', 'email'], 'email' => config('company.email')]);
     }
 
     private function accessHelpRequest(Request $r)

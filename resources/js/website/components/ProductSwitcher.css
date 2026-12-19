@@ -1,101 +1,125 @@
+/* Product switcher: the brand button in the top bar and the panel of products below it.
+   Sizes follow clockify.me's product menu: a 240px panel, 47px product logos and 67px rows. */
+.product-switcher {
+  --ps-width: min(240px, calc(100vw - 32px));
+  --ps-gap: 14px;
+  position: relative;
+}
+
+/* Open is [data-open] on the React version (ProductSwitcher.jsx) and [open] on the policy pages' <details>. */
+
+/* While open, an invisible strip covers the gap under the logo, so the mouse can reach the panel without closing it. */
+.product-switcher:is([data-open], [open]) > .product-switcher-trigger::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  width: var(--ps-width);
+  height: var(--ps-gap);
+}
+
+/* The whole logo, name and chevron is one button. The negative margin keeps the logo where the plain logo sits. */
 .product-switcher-trigger {
-  display: grid;
-  width: 34px;
-  height: 40px;
-  place-items: center;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 0 -6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 12px;
   background: transparent;
-  color: var(--mute);
+  color: var(--faint);
   cursor: pointer;
-  transition: background-color var(--fast), color var(--fast), border-color var(--fast);
+  transition: color var(--fast);
 }
 
-.product-switcher-trigger:is(:hover, [aria-expanded='true']) {
-  border-color: var(--line);
-  background: var(--bg);
-  color: var(--blue-d);
+.product-switcher-trigger:hover,
+.product-switcher:is([data-open], [open]) > .product-switcher-trigger { color: var(--ink); }
+.product-switcher-trigger:focus-visible { outline: none; box-shadow: var(--ring); }
+
+.product-switcher-chevron {
+  width: 14px;
+  height: 14px;
+  margin-left: 2px;
+  stroke-width: 2.4;
+  transition: transform .2s var(--ease);
 }
 
-.product-switcher-trigger .i {
-  width: 18px;
-  height: 18px;
-  transition: transform var(--fast) var(--ease);
-}
+.product-switcher:is([data-open], [open]) .product-switcher-chevron { transform: rotate(180deg); }
 
-.product-switcher-trigger[aria-expanded='true'] .i { transform: rotate(180deg); }
-
+/* The panel opens just below the button, lined up with the logo. */
 .product-switcher-panel {
   position: absolute;
   z-index: 1;
-  inset-block-start: calc(100% + 22px);
+  inset-block-start: calc(100% + var(--ps-gap));
   inset-inline-start: 0;
-  width: min(308px, calc(100vw - 40px));
+  width: var(--ps-width);
   max-height: calc(100dvh - var(--nav-top) - 16px);
   overflow-y: auto;
-  padding: 20px 16px 0;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  overscroll-behavior: contain;
+  padding: 14px;
+  border: 1px solid #e4eaee;
+  border-radius: 12px;
   background: var(--bg);
-  box-shadow: 0 6px 20px rgb(11 27 51 / 8%), 0 1px 3px rgb(11 27 51 / 4%);
+  box-shadow: 0 0 10px rgb(119 123 129 / 10%), 0 12px 28px -16px rgb(11 27 51 / 18%);
   color: var(--ink);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transform: translateY(-5px);
+  transform: translateY(-4px);
   transition: opacity .12s ease-in, transform .12s ease-in, visibility 0s .12s;
 }
 
-.product-switcher-panel:not([inert]) {
+.product-switcher:is([data-open], [open]) > .product-switcher-panel {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
   transform: none;
-  transition: opacity var(--fast) var(--ease), transform var(--fast) var(--ease), visibility 0s;
+  transition: opacity .16s var(--ease), transform .2s var(--ease), visibility 0s;
 }
 
-.product-switcher-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.product-switcher-list { display: grid; margin: 0; padding: 0; list-style: none; }
 
+/* Every row is as tall as one with a two-line description, so the logos sit on an even rhythm. */
 .product-switcher-item {
+  position: relative;
   display: flex;
-  min-height: 78px;
+  min-height: 72px;
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: var(--r-sm);
+  gap: 10px;
+  padding: 10px;
+  border-radius: 12px;
   color: inherit;
   text-decoration: none;
-  transition: background-color var(--fast);
+  transition: background-color .15s ease;
 }
 
-a.product-switcher-item:is(:hover, :focus-visible) { background: var(--tint); }
-
-.product-switcher-trigger:focus-visible,
-.product-switcher-item:focus-visible {
-  outline: 2px solid var(--blue-d);
-  outline-offset: -2px;
-}
+a.product-switcher-item:hover { background: #f0f6ff; }
+a.product-switcher-item:focus-visible { outline: none; background: #f0f6ff; box-shadow: inset 0 0 0 2px rgb(11 108 255 / 45%); }
 
 .product-switcher-logo {
   display: grid;
-  width: 58px;
-  height: 58px;
+  width: 47px;
+  height: 47px;
   flex: none;
   place-items: center;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: var(--r-btn);
+  border-radius: 10px;
   background: var(--bg);
 }
 
-.product-switcher-logo img { object-fit: contain; }
+.product-switcher-logo img { display: block; object-fit: contain; }
 
-/* Frame the symbol from each supplied wordmark so the product name appears once. */
+/* Each product's own logo, framed to its symbol so the name is not shown twice. */
+.product-switcher-logo--dhanode { background: var(--tint); }
+.product-switcher-logo--dhanode img { width: 64%; height: auto; }
+
 .product-switcher-logo--shruu { background: var(--tint); }
 .product-switcher-logo--shruu img {
-  width: 35px;
-  height: 56px;
+  width: 29px;
+  height: 45px;
   object-fit: cover;
   object-position: left;
   mix-blend-mode: multiply;
@@ -103,44 +127,48 @@ a.product-switcher-item:is(:hover, :focus-visible) { background: var(--tint); }
 
 .product-switcher-logo--rendreem { border-color: #141a2b; background: #101321; }
 .product-switcher-logo--rendreem img {
-  width: 56px;
-  height: 56px;
+  width: 45px;
+  height: 45px;
   object-fit: cover;
   object-position: left;
 }
 
-.product-switcher-details {
-  display: grid;
-  flex: 1;
-  gap: 3px;
-  min-width: 0;
-  line-height: 1.25;
-}
+.product-switcher-text { display: grid; flex: 1; min-width: 0; }
+.product-switcher-name { color: var(--ink); font-size: 15px; font-weight: 600; line-height: 20px; letter-spacing: -0.01em; }
+.product-switcher-desc { color: var(--mute); font-size: 13px; line-height: 16px; text-wrap: pretty; }
 
-.product-switcher-details strong { font-size: 18px; font-weight: 600; }
-.product-switcher-details span { color: var(--mute); font-size: 15px; }
+/* The current product's check sits on the row's edge, so it takes no room from the text. */
+.product-switcher-check { position: absolute; inset-inline-end: 10px; top: calc(50% - 8px); width: 16px; height: 16px; color: var(--blue); stroke-width: 2.4; }
 .product-switcher-status { flex: none; color: var(--mute); font-size: 11px; }
+
+.product-switcher-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 .product-switcher-footer {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 59px;
-  margin-top: 19px;
-  padding: 12px;
-  border-top: 1px solid var(--line);
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 14px 10px 0;
+  border-top: 1px solid #e1eaf0;
   color: var(--mute);
-  font-size: 15px;
+  font-size: 13px;
+  line-height: 18px;
 }
 
-.product-switcher-footer img { display: block; flex: none; object-fit: contain; }
+.product-switcher-footer img { display: block; flex: none; width: 70px; height: auto; }
 
 @media (max-width: 539.98px) {
-  .product-switcher-panel { inset-block-start: calc(100% + 16px); }
+  .product-switcher-trigger { gap: 7px; }
+  .product-switcher { --ps-gap: 10px; }
 }
 
-@media (max-width: 359.98px) {
-  .product-switcher-trigger { width: 28px; }
-  .product-switcher-panel { padding-inline: 12px; }
-  .product-switcher-item { padding-inline: 8px; }
+@media (max-width: 399.98px) {
+  .product-switcher-trigger { gap: 6px; padding-inline-end: 4px; }
 }

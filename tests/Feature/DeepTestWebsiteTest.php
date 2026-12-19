@@ -103,17 +103,17 @@ class DeepTestWebsiteTest extends TestCase
     /** DN-06: one customer email, from config/company.php, everywhere a customer sees one. */
     public function test_every_customer_facing_page_shows_the_one_customer_email(): void
     {
-        $this->assertSame('connect@dhanode.com', config('company.email'));
+        $this->assertSame('support@dhanode.com', config('company.email'));
         $this->assertSame(config('company.email'), config('legal.grievance_officer.email'));
 
-        $this->withoutVite()->get('/contact')->assertOk()->assertSee('connect@dhanode.com')
-            ->assertInertia(fn ($page) => $page->where('company.email', 'connect@dhanode.com')->where('company.phone', config('company.phone')));
-        $this->withoutVite()->get('/')->assertInertia(fn ($page) => $page->where('company.email', 'connect@dhanode.com'));
-        $this->get(route('website.refunds'))->assertOk()->assertSee('connect@dhanode.com')->assertDontSee('hr@dhanode.com');
+        $this->withoutVite()->get('/contact')->assertOk()->assertSee('support@dhanode.com')
+            ->assertInertia(fn ($page) => $page->where('company.email', 'support@dhanode.com')->where('company.phone', config('company.phone')));
+        $this->withoutVite()->get('/')->assertInertia(fn ($page) => $page->where('company.email', 'support@dhanode.com'));
+        $this->get(route('website.refunds'))->assertOk()->assertSee('support@dhanode.com')->assertDontSee('hr@dhanode.com');
 
         foreach (['js/website/data/content.js', 'views/admin-panel/invoices/pdf.blade.php', 'views/admin-panel/invoices/show.blade.php', 'views/website/_site-footer.blade.php', 'views/website/_site-header.blade.php'] as $file) {
             $text = file_get_contents(resource_path($file));
-            $this->assertDoesNotMatchRegularExpression('/(hr|support|billing)@dhanode\.com/', $text, $file);
+            $this->assertDoesNotMatchRegularExpression('/(hr|connect|billing)@dhanode\.com/', $text, $file);
         }
     }
 
