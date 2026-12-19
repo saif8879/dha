@@ -18,6 +18,9 @@ final class WhatsAppOptOuts
     /** Whole-message replies that mean "you may message me again". */
     public const START_WORDS = ['start', 'subscribe', 'opt in', 'optin', 'opt-in'];
 
+    /** Shown to the business when it tries to message a number on the list. */
+    public const BLOCKED_MESSAGE = 'This customer asked to stop getting WhatsApp messages from you, so the message was not sent. They can reply START to get messages again.';
+
     /** Full international digits, for example 919876543210. A 10-digit number gets the default country code. */
     public static function normalize(?string $phone, string $countryCode = '+91'): string
     {

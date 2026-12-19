@@ -9,6 +9,7 @@ use App\Models\MsgKingBulkRecipient;
 use App\Models\MsgKingIntegration;
 use App\Services\Auth\RbacService;
 use App\Services\WhatsApp\MsgKingApiGateway;
+use App\Services\WhatsApp\WhatsAppOptOuts;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -109,6 +110,10 @@ class MsgKingController extends Controller
         $data = $request->validate(['waba_id' => ['required', 'string', Rule::in($this->gateway->allowedWabas($business->id))], 'to' => ['required', 'string', 'max:20'], 'message' => ['required', 'string', 'max:4096'], 'session_confirmed' => ['accepted']]);
         $phone = $this->normalizePhone($data['to']);
         abort_if($phone === '', 422, 'Enter a valid mobile number.');
+        // Acceptable Use Policy: a number that asked to stop gets no message, one by one or in a broadcast.
+        if (app(WhatsAppOptOuts::class)->isOptedOut($business->id, $phone)) {
+            return ApiResponse::error(WhatsAppOptOuts::BLOCKED_MESSAGE, 'WHATSAPP_OPTED_OUT', 422, ['to' => [WhatsAppOptOuts::BLOCKED_MESSAGE]]);
+        }
         $key = (string) Str::uuid();
         $response = $this->gateway->sendMessage($business->id, $data['waba_id'], $phone, trim($data['message']), $key);
         $campaign = $this->auditDirect($request, $phone, $data, $key, $response);

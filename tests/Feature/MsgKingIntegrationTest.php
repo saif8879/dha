@@ -549,6 +549,33 @@ class MsgKingIntegrationTest extends TestCase
             ->get('/admin/whatsapp/msgking?tab=overview')->assertOk()->assertSee('1 skipped: asked to stop');
     }
 
+    public function test_a_direct_message_to_a_number_that_asked_to_stop_is_not_sent(): void
+    {
+        [$owner, $business] = $this->tenant();
+        $this->integration($business, ['waba-1']);
+        $optOuts = app(\App\Services\WhatsApp\WhatsAppOptOuts::class);
+        $optOuts->optOut($business, '919876543210', 'reply', 'STOP');
+        Http::fake(['msgking.test/api/v1/messages/send' => Http::response(['message_id' => 'wamid-direct'])]);
+        $message = ['waba_id' => 'waba-1', 'to' => '9876543210', 'message' => 'Hello again', 'session_confirmed' => '1'];
+
+        $this->actingAs($owner)->withSession(['active_business_id' => $business])
+            ->post('/admin/whatsapp/msgking/send', $message)->assertSessionHasErrors('to');
+        $publicId = DB::table('businesses')->where('id', $business)->value('public_id');
+        $token = $owner->createToken('mobile')->plainTextToken;
+        $this->withToken($token)->withHeader('X-Business-Id', $publicId)
+            ->postJson("/api/v1/businesses/$publicId/msgking/send", $message)
+            ->assertUnprocessable()->assertJsonPath('error.code', 'WHATSAPP_OPTED_OUT')
+            ->assertJsonPath('message', \App\Services\WhatsApp\WhatsAppOptOuts::BLOCKED_MESSAGE);
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('msgking_bulk_campaigns', 0);
+
+        // After the customer replies START, messages go out again.
+        $optOuts->optIn($business, '919876543210');
+        $this->withToken($token)->withHeader('X-Business-Id', $publicId)
+            ->postJson("/api/v1/businesses/$publicId/msgking/send", $message)->assertCreated();
+        Http::assertSentCount(1);
+    }
+
     private function sentCampaign(int $business, int $userId, array $messageIds): MsgKingBulkCampaign
     {
         $campaign = MsgKingBulkCampaign::create([

@@ -5,7 +5,7 @@
 - Server-managed API keys and a signed webhook for the assigned business.
 - WABA assignment per Dhanode business to prevent cross-tenant access.
 - Cloud WABA, chat, message and campaign-report reads.
-- Direct session-message send with a persistent local audit row.
+- Direct session-message send with a persistent local audit row. A number that asked to stop (replied STOP, or marked opted out on the customer) is refused with error code `WHATSAPP_OPTED_OUT` until it replies START; broadcasts skip it.
 - CSV/TXT or pasted-number bulk session campaigns (maximum 5,000 unique recipients per run).
 - Queue throttling, retry/backoff and a stable idempotency key per recipient.
 - Signed webhook verification, timestamp replay protection and event-id deduplication.

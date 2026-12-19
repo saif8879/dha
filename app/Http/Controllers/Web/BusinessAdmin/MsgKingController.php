@@ -9,6 +9,7 @@ use App\Models\MsgKingBulkRecipient;
 use App\Models\MsgKingIntegration;
 use App\Services\Auth\RbacService;
 use App\Services\WhatsApp\MsgKingApiGateway;
+use App\Services\WhatsApp\WhatsAppOptOuts;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -94,6 +95,10 @@ class MsgKingController extends Controller
         $phone = $this->normalizePhone($data['to']);
         if ($phone === '') {
             return back()->withErrors(['to' => 'Enter a valid 10 to 15 digit mobile number.'])->withInput();
+        }
+        // Acceptable Use Policy: a number that asked to stop gets no message, one by one or in a broadcast.
+        if (app(WhatsAppOptOuts::class)->isOptedOut($businessId, $phone)) {
+            return back()->withErrors(['to' => WhatsAppOptOuts::BLOCKED_MESSAGE])->withInput();
         }
         $idempotencyKey = (string) Str::uuid();
         try {
