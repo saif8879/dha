@@ -6,6 +6,7 @@ import '../../../core/tenant/tenant_notifier.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/dhanode_authenticated_header.dart';
 import '../data/linkedin_repository.dart';
+import 'linkedin_accounts_tab.dart';
 import 'linkedin_composer_screen.dart';
 import 'linkedin_shared.dart';
 
@@ -23,13 +24,20 @@ class LinkedInScreen extends ConsumerStatefulWidget {
 }
 
 class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late final LinkedInRepository _repo =
       widget.repository ?? LinkedInRepository();
+
+  /// Owned here (not a DefaultTabController) so buttons inside the tabs can switch tabs.
+  late final TabController _tabs;
+  static const _accountsTabIndex = 1, _postsTabIndex = 2;
   Map<String, dynamic> _overview = {};
   bool _loading = true, _busy = false, _awaitingSignIn = false;
   String? _error;
   int _epoch = 0, _connectedBefore = 0;
+
+  // Accounts tab: the account whose connection is being checked.
+  String? _checkingId;
 
   // Posts tab
   String _filter = 'draft';
@@ -72,6 +80,7 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
   @override
   void initState() {
     super.initState();
+    _tabs = TabController(length: 6, vsync: this);
     WidgetsBinding.instance.addObserver(this);
     Future.microtask(_load);
   }
@@ -79,6 +88,7 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _tabs.dispose();
     _topic.dispose();
     super.dispose();
   }
@@ -86,10 +96,12 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Back from LinkedIn sign-in in the browser: ask the server what happened.
-    if (state == AppLifecycleState.resumed && _awaitingSignIn) {
-      _awaitingSignIn = false;
-      _load(afterSignIn: true);
-    }
+    if (state == AppLifecycleState.resumed && _awaitingSignIn) _signInDone();
+  }
+
+  void _signInDone() {
+    setState(() => _awaitingSignIn = false);
+    _load(afterSignIn: true);
   }
 
   void _notice(String text) {
@@ -227,24 +239,26 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
           _awaitingSignIn = false;
           throw Exception('Could not open the browser for LinkedIn sign-in.');
         }
-        _notice('Sign in on LinkedIn, then come back to Dhanode.');
+        // The Accounts tab now shows "Finish signing in on LinkedIn" until the person is back.
+        if (_tabs.index != _accountsTabIndex) _tabs.animateTo(_accountsTabIndex);
       });
 
-  Future<void> _check(Map<String, dynamic> c) => _action(() async {
+  Future<void> _check(Map<String, dynamic> c) async {
+    if (_busy) return;
+    setState(() => _checkingId = c['id']?.toString());
+    try {
+      await _action(() async {
         final r = await _repo.post(_business, '/accounts/${c['id']}/check');
         _notice(r.message ?? 'Connection checked.');
         await _load();
       });
+    } finally {
+      if (mounted) setState(() => _checkingId = null);
+    }
+  }
 
   Future<void> _disconnect(Map<String, dynamic> c) async {
-    final ok = await liConfirm(
-        context,
-        'Disconnect ${c['name']}?',
-        'Dhanode deletes its saved LinkedIn access for this account and cancels its scheduled posts. '
-            'To remove Dhanode on LinkedIn too, open LinkedIn → Settings → Data privacy → Permitted services.',
-        confirm: 'Disconnect',
-        destructive: true);
-    if (!ok) return;
+    if (!await liConfirmDisconnect(context, c)) return;
     await _action(() async {
       final r = await _repo.post(_business, '/accounts/${c['id']}/disconnect');
       _notice(r.message ?? 'Disconnected.');
@@ -521,11 +535,25 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
     final s = liMap(_overview['summary']);
     final upcoming = liList(_overview['upcoming']);
     final scheduler = liMap(_overview['scheduler']);
+    final connections = liList(_overview['connections']);
+    final needReconnect =
+        connections.where((c) => liAccountProblem(c)?.reconnect == true).length;
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(padding: const EdgeInsets.all(16), children: [
         if (_overview['configured'] != true)
           _banner('Setup required. ${_overview['setup_message'] ?? ''}', DhanodeColors.warningLight),
+        if (_overview['configured'] == true && connections.isEmpty)
+          _banner('Connect a LinkedIn account to start posting.', DhanodeColors.infoLight,
+              button: 'Connect', onTap: () => _tabs.animateTo(_accountsTabIndex)),
+        if (needReconnect > 0)
+          _banner(
+              needReconnect == 1
+                  ? 'A LinkedIn account needs to be reconnected. Its scheduled posts wait until then.'
+                  : '$needReconnect LinkedIn accounts need to be reconnected. Their scheduled posts wait until then.',
+              DhanodeColors.errorLight,
+              button: 'Review',
+              onTap: () => _tabs.animateTo(_accountsTabIndex)),
         if (_settings['automation_paused'] == true)
           _banner('Automation is paused. Scheduled posts wait until you resume.', DhanodeColors.warningLight,
               button: _can('manage') ? 'Resume' : null,
@@ -537,7 +565,7 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
           _banner('${s['verification_required']} post(s) may already be on LinkedIn. Check them before trying again.',
               DhanodeColors.warningLight, button: 'Check', onTap: () {
             setState(() => _filter = 'failed,verification_required,missed');
-            DefaultTabController.of(context).animateTo(2);
+            _tabs.animateTo(_postsTabIndex);
             _loadPosts(reset: true);
           }),
         _grid([
@@ -584,90 +612,18 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
     );
   }
 
-  Widget _accountsTab() {
-    final connections = liList(_overview['connections']);
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(padding: const EdgeInsets.all(16), children: [
-        const Text('Each person connects their own LinkedIn profile. Company pages appear when LinkedIn has approved page access for this app and you are an admin of the page.'),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: linkedInBlue),
-            onPressed: _busy || _overview['configured'] != true || !_can('manage') ? null : _connect,
-            icon: const Icon(Icons.link),
-            label: const Text('Connect LinkedIn')),
-        if (_overview['configured'] != true)
-          const Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: Text('Setup required: LinkedIn is not set up on this server yet.',
-                  style: TextStyle(color: DhanodeColors.textSecondaryLight))),
-        if (_overview['configured'] == true && !_can('manage'))
-          const Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: Text('Permission required: ask an owner or admin to connect LinkedIn.',
-                  style: TextStyle(color: DhanodeColors.textSecondaryLight))),
-        const SizedBox(height: 16),
-        if (connections.isEmpty)
-          const Text('No LinkedIn account connected yet.')
-        else
-          for (final c in connections)
-            Card(
-              margin: const EdgeInsets.only(bottom: 12),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    CircleAvatar(
-                        backgroundColor: linkedInBlue.withValues(alpha: .12),
-                        child: Text((c['name'] ?? '?').toString().characters.first,
-                            style: const TextStyle(color: linkedInBlue, fontWeight: FontWeight.w800))),
-                    const SizedBox(width: 10),
-                    Expanded(
-                        child: Text((c['name'] ?? 'LinkedIn member').toString(),
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w800))),
-                    _tokenChip(c),
-                  ]),
-                  const SizedBox(height: 8),
-                  Text('Access ends: ${liWhen(c['expires_at'])}'
-                      '${c['auto_refresh'] == true ? '' : ' · reconnect before it ends'}'),
-                  Text('Allowed: ${liList(c['destinations']).isEmpty ? (c['scopes'] as List? ?? []).join(', ') : liList(c['destinations']).map(liDestinationLabel).join(', ')}',
-                      style: const TextStyle(fontSize: 12, color: DhanodeColors.textSecondaryLight)),
-                  if (c['last_error'] != null)
-                    Text(c['last_error'].toString(), style: const TextStyle(color: DhanodeColors.error)),
-                  const SizedBox(height: 8),
-                  if (_can('manage'))
-                    Wrap(spacing: 8, children: [
-                      OutlinedButton(onPressed: _busy ? null : () => _check(c), child: const Text('Check')),
-                      OutlinedButton(
-                          onPressed: _busy || _overview['configured'] != true ? null : _connect,
-                          child: const Text('Reconnect')),
-                      OutlinedButton(
-                          style: OutlinedButton.styleFrom(foregroundColor: DhanodeColors.error),
-                          onPressed: _busy ? null : () => _disconnect(c),
-                          child: const Text('Disconnect')),
-                    ]),
-                ]),
-              ),
-            ),
-      ]),
-    );
-  }
-
-  Widget _tokenChip(Map<String, dynamic> c) {
-    final state = c['token_state'];
-    final (label, color) = switch (state) {
-      'valid' => ('Connected', DhanodeColors.success),
-      'expiring' => ('Ends in ${c['expires_in_days']} days', DhanodeColors.warning),
-      'expired' => ('Expired', DhanodeColors.error),
-      'reconnect_required' => ('Reconnect needed', DhanodeColors.error),
-      _ => (state?.toString() ?? '—', DhanodeColors.textSecondaryLight),
-    };
-    return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(color: color.withValues(alpha: .12), borderRadius: BorderRadius.circular(20)),
-        child: Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700)));
-  }
+  Widget _accountsTab() => LinkedInAccountsTab(
+        overview: _overview,
+        busy: _busy,
+        awaitingSignIn: _awaitingSignIn,
+        checkingId: _checkingId,
+        onRefresh: _load,
+        onConnect: _connect,
+        onSignInDone: _signInDone,
+        onSignInCancel: () => setState(() => _awaitingSignIn = false),
+        onCheck: _check,
+        onDisconnect: _disconnect,
+      );
 
   Widget _postTile(Map<String, dynamic> p) {
     final when = p['published_at'] != null
@@ -972,10 +928,29 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
     );
   }
 
+  /// The Accounts tab label, with a red dot when a sign-in has to be renewed.
+  Widget _accountsTabLabel() {
+    final attention = liList(_overview['connections'])
+        .any((c) => liAccountProblem(c)?.reconnect == true);
+    if (!attention) return const Tab(text: 'Accounts');
+    return Tab(
+      child: Semantics(
+        label: 'Accounts, needs attention',
+        excludeSemantics: true,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Accounts'),
+          const SizedBox(width: 6),
+          Container(
+              width: 8,
+              height: 8,
+              decoration: const BoxDecoration(color: DhanodeColors.error, shape: BoxShape.circle)),
+        ]),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => DefaultTabController(
-        length: 6,
-        child: Scaffold(
+  Widget build(BuildContext context) => Scaffold(
           backgroundColor: DhanodeColors.lightBackground,
           appBar: DhanodeAuthenticatedHeader(title: 'LinkedIn', showScopeFilters: false, onScopeChanged: _load),
           floatingActionButton: _loading || _error != null || !_can('create')
@@ -999,19 +974,19 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
                               TextButton(onPressed: _load, child: const Text('Try again')),
                             ])))
                     : Column(children: [
-                        const Material(
+                        Material(
                             color: Colors.white,
-                            child: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
-                              Tab(text: 'Overview'),
-                              Tab(text: 'Accounts'),
-                              Tab(text: 'Posts'),
-                              Tab(text: 'Calendar'),
-                              Tab(text: 'AI Writer'),
-                              Tab(text: 'Analytics'),
+                            child: TabBar(controller: _tabs, isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
+                              const Tab(text: 'Overview'),
+                              _accountsTabLabel(),
+                              const Tab(text: 'Posts'),
+                              const Tab(text: 'Calendar'),
+                              const Tab(text: 'AI Writer'),
+                              const Tab(text: 'Analytics'),
                             ])),
                         if (_busy) const LinearProgressIndicator(),
                         Expanded(
-                            child: TabBarView(children: [
+                            child: TabBarView(controller: _tabs, children: [
                           _overviewTab(),
                           _accountsTab(),
                           _postsTab(),
@@ -1021,6 +996,5 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
                         ])),
                       ]),
           ),
-        ),
       );
 }
