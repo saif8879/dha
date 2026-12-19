@@ -95,7 +95,8 @@ class LinkedInController extends Controller
             return ApiResponse::error('LinkedIn posting is not available yet. We\'ll switch it on soon.', 'LINKEDIN_NOT_CONFIGURED', 422);
         }
         $data = $r->validate(['client' => 'nullable|in:web,mobile']);
-        $this->entitlements->assertCanConnect($bid);
+        // Someone who already has a connection may be reconnecting it (an expired sign-in): that is not a new account.
+        $this->entitlements->assertCanConnect($bid, renewingUserId: (int) $r->user()->id);
 
         return ApiResponse::success(['url' => $this->oauth->authorizationUrl($bid, $r->user()->id, $data['client'] ?? 'mobile'),
             'expires_in_minutes' => LinkedInOAuthService::STATE_TTL_MINUTES, 'scopes' => $this->oauth->requestedScopes()]);

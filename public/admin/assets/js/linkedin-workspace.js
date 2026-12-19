@@ -166,7 +166,13 @@ document.addEventListener('DOMContentLoaded', () => {
         // Posts need a connected LinkedIn account: until then the create buttons stay off and say why.
         document.querySelectorAll('[data-li-action="new-post"]').forEach(b => { b.disabled = !can('create') || !ready; b.title = ready ? '' : 'Connect a LinkedIn account to create posts.'; });
         $('liCreateHint')?.classList.toggle('d-none', ready || !can('create'));
-        root.querySelectorAll('[data-li-action="connect"]').forEach(b => b.disabled = !can('manage') || !ov.configured);
+        // The page's Connect button adds an account, so a full plan turns it off. Reconnect buttons on the cards are drawn
+        // later (renderAccounts) and stay on: renewing a sign-in is allowed on a full plan.
+        const accountsFull = plan.accounts !== null && usage.accounts >= plan.accounts;
+        root.querySelectorAll('[data-li-action="connect"]').forEach(b => {
+            b.disabled = !can('manage') || !ov.configured || accountsFull;
+            b.title = accountsFull ? `Your plan allows ${plan.accounts} LinkedIn account(s). Disconnect one to connect another.` : '';
+        });
         root.querySelectorAll('[data-li-action="schedule-new"]').forEach(b => b.disabled = !can('manage') || !ov.destinations.length);
         $('liSettingsSave').disabled = !can('manage');
         $('liAiGo').disabled = !can('create') || !ov.plan.ai;
