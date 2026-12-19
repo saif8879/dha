@@ -576,6 +576,25 @@ class MsgKingIntegrationTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_broadcasts_sent_before_the_update_get_their_skipped_numbers_counted(): void
+    {
+        [$owner, $business] = $this->tenant();
+        $old = $this->sentCampaign($business, $owner->id, ['wamid-old']);
+        foreach (['919876500011', '919876500012'] as $index => $phone) {
+            $old->recipients()->create(['phone_number' => $phone, 'status' => 'skipped', 'idempotency_key' => 'old-skip-'.$index]);
+        }
+        $old->update(['total_recipients' => 3, 'skipped_count' => 0]);
+        $none = $this->sentCampaign($business, $owner->id, ['wamid-other']);
+        $none->update(['skipped_count' => 0]);
+        $updatedAt = $old->fresh()->updated_at;
+
+        (require database_path('migrations/2026_12_19_130000_backfill_msgking_skipped_counts.php'))->up();
+
+        $this->assertSame(2, (int) $old->fresh()->skipped_count);
+        $this->assertSame(0, (int) $none->fresh()->skipped_count);
+        $this->assertEquals($updatedAt, $old->fresh()->updated_at);
+    }
+
     private function sentCampaign(int $business, int $userId, array $messageIds): MsgKingBulkCampaign
     {
         $campaign = MsgKingBulkCampaign::create([

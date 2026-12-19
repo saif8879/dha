@@ -58,7 +58,7 @@ MSGKING_BULK_PER_MINUTE=30
 
 Setting the public ID limits the server credentials and webhook to one active business. Without that ID, each business needs an active `msgking_integrations` row, which the platform admin card creates. Only IDs listed in both the row and the environment are available for messaging. In this mode a callback is accepted with the business's own secret (optional, set on the card) or with `MSGKING_WEBHOOK_SECRET` when the callback names one of the business's accounts. With neither assignment, access stays disabled.
 
-Broadcast reports count numbers skipped because the customer asked to stop, so sent + failed + skipped adds up to the total.
+Broadcast reports count numbers skipped because the customer asked to stop, so sent + failed + skipped adds up to the total. Broadcasts sent before this was added get their skipped numbers counted when the migrations run.
 
 ## Documented provider boundary
 
