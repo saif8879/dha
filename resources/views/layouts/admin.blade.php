@@ -240,6 +240,14 @@
         .sidebar .nav-link.active,.offcanvas .nav-link.active { color:#fff; background:linear-gradient(90deg,var(--dn-teal),var(--dn-emerald)); box-shadow:0 4px 12px rgba(8,168,115,.24); }
         .sidebar .nav-link.active i,.offcanvas .nav-link.active i { color:#fff; }
         .sidebar .nav-section:not(:first-child) { margin-top:.45rem; border-top:1px solid rgba(255,255,255,.045); }
+        /* The open page's item never scrolls out of the menu: it sticks to the top or bottom edge while the rest scrolls. */
+        .sidebar .dn-nav-tree .nav-link.active,.offcanvas .dn-nav-tree .nav-link.active { position:sticky; top:.25rem; bottom:.25rem; z-index:3; }
+        /* The page's name, pinned in the middle of the top bar. */
+        .dn-topbar-center { display:flex; flex:1 1 auto; justify-content:center; min-width:0; padding:0 .6rem; }
+        .dn-current-page { display:inline-flex; align-items:center; gap:.4rem; max-width:150px; min-height:33px; padding:.3rem .9rem; border-radius:999px; background:linear-gradient(90deg,var(--dn-teal),var(--dn-emerald)); color:#fff; font-size:.82rem; font-weight:700; letter-spacing:.01em; white-space:nowrap; box-shadow:0 4px 12px rgba(8,168,115,.24); }
+        .dn-current-page > span { overflow:hidden; text-overflow:ellipsis; }
+        @media (min-width:768px) { .dn-current-page { max-width:260px; } }
+        @media (min-width:1200px) { .dn-current-page { max-width:340px; } }
         .topbar { height:65px; padding:0 1.15rem; border-bottom-color:#e9e9ef; box-shadow:0 1px 5px rgba(42,43,57,.035); }
         .content-body { padding:1.15rem; }
         @media (max-width:1199.98px) { .main-wrapper{margin-left:0}.offcanvas{background:#292b3a !important} }
@@ -325,6 +333,12 @@
                 </div>
             </div>
 
+            @php($dnCurrentPage = trim(strip_tags($__env->yieldPushContent('dn-current-page'))) ?: (collect($businessSidebar['sections'] ?? [])->flatMap(fn ($section) => $section['items'])->firstWhere('active', true)['label'] ?? null))
+            @if($dnCurrentPage)
+            <div class="dn-topbar-center" data-current-page aria-label="Current page">
+                <span class="dn-current-page" title="You are on: {{ $dnCurrentPage }}"><x-lucide name="map-pin" size="15" /><span>{{ $dnCurrentPage }}</span></span>
+            </div>
+            @endif
             <div class="dn-topbar-end">
                 <div class="dropdown">
                     <button class="dn-select-button" type="button" data-bs-toggle="dropdown" aria-expanded="false">
