@@ -101,6 +101,7 @@ final class PlanCatalogService
                 'code' => $p['code'], 'name' => $p['name'], 'name_hi' => $p['name_hi'], 'tagline' => $p['tagline'],
                 'featured' => (bool) ($p['featured'] ?? false), 'custom_quote' => (bool) ($p['custom_quote'] ?? false), 'self_checkout' => (bool) $p['self_checkout'],
                 'price' => $p['price_minor'] === null ? null : $both(fn ($cur) => MonthlyBundle::price($p['code'], $cur)),
+                'price_with_gst' => $p['price_minor'] === null ? null : MonthlyBundle::money(PackageGst::withGst(MonthlyBundle::price($p['code'], 'INR')), 'INR'),
                 'credits' => $p['included_credits'] === null ? null : MonthlyBundle::count(intdiv(MonthlyBundle::includedUnits($p['code']), 100)),
                 'limits' => $p['limits'] === null ? null : array_map(fn ($v) => MonthlyBundle::count((int) $v), $p['limits']),
                 'team_access' => MonthlyBundle::label('team_access', $p['team_access']), 'support' => MonthlyBundle::label('support', $p['support']),
@@ -121,6 +122,7 @@ final class PlanCatalogService
                 'credits_per' => ['INR' => MonthlyBundle::count(MonthlyBundle::unitsPerMinor('INR')), 'USD' => MonthlyBundle::count(MonthlyBundle::unitsPerMinor('USD'))],
                 'credit_price' => ['INR' => CreditPriceList::price(MonthlyBundle::UNITS_PER_CREDIT, 'INR'), 'USD' => CreditPriceList::price(MonthlyBundle::UNITS_PER_CREDIT, 'USD')],
                 'markup_percent' => (int) MonthlyBundle::data()['usd_rule']['markup_percent'],
+                'gst_percent' => PackageGst::RATE_PERCENT,
             ],
         ];
     }

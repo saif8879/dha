@@ -26,7 +26,9 @@ class _PackagePlansScreenState extends State<PackagePlansScreen> {
   final _api = ApiClient();
   final _business = StorageService().getActiveBusinessId();
   late Future<List<Map<String, dynamic>>> _plans = _load();
+  // The business's billing address decides: rupees with GST in India, US dollars without GST elsewhere.
   String _currency = 'INR';
+  int _gstPercent = 18;
   bool _startingTrial = false;
 
   Future<List<Map<String, dynamic>>> _load() async {
@@ -41,6 +43,10 @@ class _PackagePlansScreenState extends State<PackagePlansScreen> {
     );
     final results = await Future.wait([plans, wallet]);
     final package = (results[1].data as Map?)?['package'] as Map?;
+    final billing = (results[1].data as Map?)?['billing'] as Map?;
+    _currency = billing?['currency'] == 'USD' ? 'USD' : 'INR';
+    _gstPercent = (billing?['gst_percent'] as num?)?.toInt() ??
+        (_currency == 'INR' ? 18 : 0);
     return (results[0].data as List<Map<String, dynamic>>? ?? [])
         .map((plan) => {
               ...plan,
@@ -115,16 +121,9 @@ class _PackagePlansScreenState extends State<PackagePlansScreen> {
               ));
             }
             return ListView(padding: const EdgeInsets.all(16), children: [
-              DropdownButtonFormField<String>(
-                initialValue: _currency,
-                decoration: const InputDecoration(labelText: 'Currency'),
-                items: const [
-                  DropdownMenuItem(value: 'INR', child: Text('INR (₹)')),
-                  DropdownMenuItem(value: 'USD', child: Text('USD (\$)')),
-                ],
-                onChanged: (value) =>
-                    setState(() => _currency = value ?? 'INR'),
-              ),
+              Text(_currency == 'USD'
+                  ? 'Your business is billed outside India, so prices are in US dollars and no GST is charged.'
+                  : 'Your business is billed in India, so prices are in rupees. $_gstPercent% GST is added and shown before you pay.'),
               const SizedBox(height: 12),
               for (final plan in snapshot.data!)
                 if (['trial', 'launch', 'grow', 'scale', 'empire']
@@ -148,7 +147,9 @@ class _PackagePlansScreenState extends State<PackagePlansScreen> {
           ? 'Custom quote'
           : trial
               ? 'Free trial'
-              : '${_money(price, _currency)} per month, before taxes'),
+              : _currency == 'USD'
+                  ? '${_money(price, _currency)} per month, no GST'
+                  : '${_money(price, _currency)} per month + $_gstPercent% GST'),
       trailing: TextButton(
         onPressed:
             _startingTrial || (trial && current) ? null : () => _choose(plan),
@@ -295,13 +296,22 @@ class _PackageCheckoutScreenState extends State<_PackageCheckoutScreen>
     }
   }
 
-  Widget _amount(String label, dynamic amount, {bool total = false}) =>
+  /// The server prices the order; its currency is the one shown.
+  String get _currency => _summary?['currency'] as String? ?? widget.currency;
+
+  Widget _amount(String label, dynamic amount,
+          {bool total = false, bool part = false, String? text}) =>
       ListTile(
-        contentPadding: EdgeInsets.zero,
+        contentPadding: EdgeInsets.only(left: part ? 16 : 0),
         dense: !total,
         title: Text(label,
+            style: total
+                ? const TextStyle(fontWeight: FontWeight.bold)
+                : part
+                    ? Theme.of(context).textTheme.bodySmall
+                    : null),
+        trailing: Text(text ?? _money(amount, _currency),
             style: total ? const TextStyle(fontWeight: FontWeight.bold) : null),
-        trailing: Text(_money(amount, widget.currency)),
       );
 
   @override
@@ -342,12 +352,21 @@ class _PackageCheckoutScreenState extends State<_PackageCheckoutScreen>
               'Discount (${summary['coupon']['code']})',
               -(summary['discount_minor'] as int),
             ),
-          for (final tax in taxes)
-            _amount(tax['name'] as String, tax['amount_minor']),
+          const Divider(),
+          _amount('Base price', summary['taxable_minor']),
+          if (taxes.isNotEmpty) ...[
+            _amount('GST (18%)', summary['tax_minor']),
+            for (final tax in taxes)
+              _amount(tax['name'] as String, tax['amount_minor'], part: true),
+          ] else
+            _amount('GST', 0, text: 'Not charged'),
           const Divider(),
           _amount('Total payable', summary['total_minor'], total: true),
-          if (taxes.isNotEmpty)
-            Text('Place of supply · ${taxes.first['place_of_supply']}'),
+          Text(taxes.isNotEmpty
+              ? 'Billed in India, in rupees. Place of supply · ${taxes.first['place_of_supply']}.'
+              : _currency == 'USD'
+                  ? 'Billed outside India, in US dollars. No Indian GST is charged.'
+                  : ''),
           const SizedBox(height: 20),
           if (_order == null)
             FilledButton(

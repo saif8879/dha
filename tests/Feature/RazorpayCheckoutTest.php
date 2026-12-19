@@ -227,18 +227,27 @@ class RazorpayCheckoutTest extends TestCase
         $planId = DB::table('plans')->where('code', 'launch')->value('id');
         $this->webInCountry('US')->get('/pricing')->assertInertia(fn ($page) => $page
             ->where('bundle.currency', 'USD')->where('bundle.packages.0.price.USD', '$10'));
-        $this->get(route('admin.billing-credits.plan-comparison', ['currency' => 'INR']))->assertOk()->assertSee('$10')->assertDontSee('₹999');
+        // Browsing from abroad does not change how a business billed in India pays: rupees, with 18% GST shown.
+        $this->get(route('admin.billing-credits.plan-comparison', ['currency' => 'USD']))->assertOk()
+            ->assertSee('₹999')->assertSee('per month + 18% GST · ₹1,178.82 in all')->assertDontSee('$10');
         $reviewUrl = route('admin.billing-credits.package-checkout', ['plan_id' => $planId]);
         $addressUrl = route('admin.business-setup.business-address');
-        $domestic = $this->get($reviewUrl)->assertOk()->assertSee('CGST (9%)')->assertSee('$11.80')->viewData('summary');
+        $domestic = $this->get($reviewUrl)->assertOk()
+            ->assertSeeInOrder(['Base price', '₹999', 'GST (18%)', '₹179.82', 'CGST (9%)', '₹89.91', 'SGST (9%)', '₹89.91', 'Total payable', '₹1,178.82'])
+            ->assertSee('Billed in India, in rupees.')->assertDontSee('$10')->viewData('summary');
+        $this->assertSame(['INR', 117882], [$domestic['currency'], $domestic['total_minor']]);
         $this->get($addressUrl)->assertOk()->assertSee('United States of America')->assertSee('Billing office');
         $this->post($addressUrl, ['country_id' => $usa, 'line1' => 'US billing office', 'city_name' => 'Austin', 'state_name' => 'Texas'])
             ->assertRedirect()->assertSessionHasNoErrors();
         $this->assertDatabaseHas('business_addresses', ['business_id' => $this->business->id, 'address_type' => 'billing', 'country_id' => $usa]);
         $this->assertDatabaseHas('business_addresses', ['business_id' => $this->business->id, 'address_type' => 'registered', 'country_id' => $india]);
-        $review = $this->get($reviewUrl)->assertOk()->assertSee('$10')->assertDontSee('Show UPI QR code')
-            ->assertDontSee('CGST (9%)')->viewData('summary');
+        // A US billing address: US dollars, the rupee price at the ECB rate with no markup, and no Indian GST.
+        $this->get(route('admin.billing-credits.plan-comparison'))->assertOk()->assertSee('$10')->assertSee('per month · no GST')->assertDontSee('₹999');
+        $review = $this->get($reviewUrl)->assertOk()->assertDontSee('Show UPI QR code')->assertDontSee('CGST (9%)')
+            ->assertSeeInOrder(['Base price', '$10', 'GST', 'Not charged', 'Total payable', '$10'])
+            ->assertSee('Billed outside India, in US dollars. No Indian GST is charged.')->viewData('summary');
         $this->assertSame([], $review['tax_lines']);
+        $this->assertSame(['USD', 0, 1000], [$review['currency'], $review['tax_minor'], $review['total_minor']]);
         $input = ['plan_id' => $planId, 'quote' => $review['quote'], 'currency' => 'INR', 'idempotency_key' => 'usd-checkout'];
         $change = route('admin.billing-credits.subscription-change');
         $this->postJson($change, $input + ['payment_method' => 'upi_qr'])->assertUnprocessable();

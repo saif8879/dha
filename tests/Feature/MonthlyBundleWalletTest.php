@@ -57,12 +57,12 @@ class MonthlyBundleWalletTest extends TestCase
         $this->assertSame('1,000.00', $this->used($business));
         $this->assertSame(0, $this->wallet->balance($business)['available']);
         $this->assertSame('₹2,499', MonthlyBundle::money(MonthlyBundle::price('grow', 'INR'), 'INR'));
-        $this->assertSame('$30', MonthlyBundle::money(MonthlyBundle::price('grow', 'USD'), 'USD'));
+        $this->assertSame('$28', MonthlyBundle::money(MonthlyBundle::price('grow', 'USD'), 'USD'));
     }
 
     public function test_grow_extra_usage_asks_for_200_rupees_or_two_and_a_half_dollars(): void
     {
-        foreach (['INR' => ['₹200', '₹2,699'], 'USD' => ['$2.50', '$32.50']] as $currency => [$topUp, $total]) {
+        foreach (['INR' => ['₹200', '₹2,699'], 'USD' => ['$2.50', '$30.50']] as $currency => [$topUp, $total]) {
             $business = $this->account('grow', $currency);
             $this->spendCredits($business, 1000);
             $gap = $this->shortfall(fn () => $this->spendCredits($business, 200, 'extra'));
@@ -89,7 +89,7 @@ class MonthlyBundleWalletTest extends TestCase
 
     public function test_one_reply_after_the_scale_allowance_costs_a_quarter_rupee_or_one_cent_and_keeps_055(): void
     {
-        foreach (['INR' => ['₹0.25', '₹5,999.25', 0], 'USD' => ['$0.01', '$72.01', 55]] as $currency => [$topUp, $total, $left]) {
+        foreach (['INR' => ['₹0.25', '₹5,999.25', 0], 'USD' => ['$0.01', '$66.01', 55]] as $currency => [$topUp, $total, $left]) {
             $business = $this->account('scale', $currency);
             $this->spendCredits($business, 3125);
             $gap = $this->shortfall(fn () => $this->replies($business, 1, perEvent: true, tag: 'over'));

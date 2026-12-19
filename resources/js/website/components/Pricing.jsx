@@ -24,7 +24,7 @@ const spotlight = (e) => {
 /** "₹2,499" -> ["₹", "2,499"], so the symbol can be styled apart from the number. */
 const split = (price) => [price.slice(0, 1), price.slice(1)];
 
-function Package({ p, currency, i }) {
+function Package({ p, currency, gst, i }) {
   const [ref, rv] = useReveal();
   const [symbol, amount] = p.price ? split(p.price[currency]) : ['', ''];
   return (
@@ -41,7 +41,10 @@ function Package({ p, currency, i }) {
       {p.custom_quote ? (
         <div className="amt quote"><b>Custom quote</b><small>Price and limits as agreed</small></div>
       ) : (
-        <div className="amt"><span>{symbol}</span><b>{amount}</b><small>/ month</small></div>
+        <>
+          <div className="amt"><span>{symbol}</span><b>{amount}</b><small>/ month</small></div>
+          <p className="pk-tax">{currency === 'USD' ? 'No GST' : `+ ${gst}% GST · ${p.price_with_gst} a month in all`}</p>
+        </>
       )}
       {p.limits ? (
         <p className="pk-key"><strong>{p.limits.users} users</strong> · <strong>{p.credits} AI credits</strong> a month</p>
@@ -79,10 +82,13 @@ function Packages({ bundle, currency }) {
           <p><strong>One subscription per account.</strong> AI replies and images share the monthly credits. The owner counts as one user.</p>
         </div>
         <div className="plans n4">
-          {bundle.packages.map((p, i) => <Package key={p.code} p={p} currency={currency} i={i} />)}
+          {bundle.packages.map((p, i) => <Package key={p.code} p={p} currency={currency} gst={bundle.currency_rule.gst_percent} i={i} />)}
         </div>
         <p className="pp-fine">
-          Prices are before taxes and Meta delivery. Limits apply to the whole account, including all businesses and branches.
+          {currency === 'USD'
+            ? 'Businesses outside India pay in US dollars and are not charged Indian GST. Prices are before Meta delivery.'
+            : `Businesses in India pay ${bundle.currency_rule.gst_percent}% GST on top, shown before you pay. Prices are before Meta delivery.`}
+          {' '}Limits apply to the whole account, including all businesses and branches.
           {' '}<MoneyRule rule={bundle.currency_rule} currency={currency} />
         </p>
         <Reveal className="addons">
@@ -120,7 +126,7 @@ function MoneyRule({ rule, currency }) {
   if (currency !== 'USD') return <>You pay in rupees, and ₹1 buys {credits(rule.credits_per.INR)}.</>;
   return (
     <>
-      Dollar package and add-on prices use an exchange reference rate, plus {rule.markup_percent}%, rounded up to a whole dollar.
+      Dollar package and add-on prices are the rupee price at the latest ECB reference rate{rule.markup_percent > 0 ? `, plus ${rule.markup_percent}%` : ''}, rounded up to a whole dollar.
       Credits have their own rate: $1 buys {credits(rule.credits_per.USD)}, so 1 credit costs {rule.credit_price.USD}.
     </>
   );

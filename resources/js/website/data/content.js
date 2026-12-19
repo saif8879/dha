@@ -128,7 +128,7 @@ export const PRICING_FAQS = [
   },
   {
     q: 'How are dollar prices set?',
-    a: (b) => `Dollar package and add-on prices use a reference exchange rate, plus ${b.currency_rule.markup_percent}%, rounded up to a whole dollar. An AI action uses the same number of credits whichever currency you pay in.`,
+    a: (b) => `Businesses outside India pay in US dollars, without Indian GST. Dollar package and add-on prices are the rupee price at the latest ECB reference rate${b.currency_rule.markup_percent > 0 ? `, plus ${b.currency_rule.markup_percent}%` : ''}, rounded up to a whole dollar. Businesses in India pay in rupees with ${b.currency_rule.gst_percent}% GST, shown before they pay. An AI action uses the same number of credits whichever currency you pay in.`,
   },
   { q: 'What happens to unused credits?', a: 'Your package\'s credits are used first and reset every month, so unused included credits end with the month. Credits you buy as a top-up are used after them and never expire.' },
   { q: 'What if I run out of credits?', a: 'AI replies pause and new chats go to your team until you top up. You can top up any amount, and we tell you at 80% and 100% of your monthly credits.' },

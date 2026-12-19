@@ -47,11 +47,11 @@ class MonthlyBundleCheckoutAndLimitsTest extends TestCase
         $usd = app(BundleCheckout::class)->packageOrder($this->business, 'grow', 'USD', $extra, 'k2')['order'];
 
         $this->assertSame([379500, 68310, 447810, 'INR'], [$inr['subtotal_minor'], $inr['tax_minor'], $inr['total_minor'], $inr['currency']]);
-        $this->assertSame([4700, 'USD'], [$usd['total_minor'], $usd['currency']]);
+        $this->assertSame([4500, 'USD'], [$usd['total_minor'], $usd['currency']]);
         $lines = json_decode($inr['line_items'], true);
         $this->assertSame([249900, 39800, 39900, 49900, 34155, 34155], array_column($lines, 'amount_minor'));
         $this->assertSame(['base', 'add_on', 'add_on', 'add_on', 'tax', 'tax'], array_column($lines, 'type'));
-        $this->assertSame([3000, 600, 500, 600], array_column(json_decode($usd['line_items'], true), 'amount_minor'));
+        $this->assertSame([2800, 600, 500, 600], array_column(json_decode($usd['line_items'], true), 'amount_minor'));
     }
 
     public function test_web_package_payment_reviews_gst_and_applies_a_super_admin_coupon(): void
@@ -232,7 +232,7 @@ class MonthlyBundleCheckoutAndLimitsTest extends TestCase
 
         $this->web()->get(route('admin.billing-credits.current-plan'))->assertOk()->assertSee('Grow')->assertSee('ग्रो')->assertSee('1,000.00');
         $this->web()->get(route('admin.billing-credits.plan-comparison', ['currency' => 'INR']))->assertOk()
-            ->assertSeeInOrder(['Launch', '$12', 'Grow', '$30', 'Scale', '$72', 'Empire', 'Custom quote', 'Request a quote']);
+            ->assertSeeInOrder(['Launch', '$11', 'Grow', '$28', 'Scale', '$66', 'Empire', 'Custom quote', 'Request a quote']);
         $this->web()->get(route('admin.billing-credits.credit-wallet'))->assertOk()->assertSee('Standard AI reply')->assertSee('0.25');
         $this->web()->get(route('admin.billing-credits.buy-credit-pack'))->assertOk()->assertSee('$1 buys 80 credits')->assertDontSee('₹1 buys 1 credit');
     }

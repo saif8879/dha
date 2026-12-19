@@ -108,6 +108,7 @@
 .amt.quote { display: grid; gap: 4px; }
 .plans .amt.quote b { font-size: clamp(26px, 2.1vw, 30px); white-space: nowrap; }
 .amt.quote small { margin-left: 0; }
+.pk-tax { margin: -10px 0 0; font-size: 13px; color: var(--mute); }
 .pk-key { margin: -6px 0 0; font-size: 15px; color: var(--mute); }
 .pk-key strong { color: var(--ink); }
 .rec .pk-key { color: #a8b7d1; }
