@@ -64,7 +64,6 @@ document.addEventListener('DOMContentLoaded', () => {
             icon.setAttribute('aria-expanded', String(!searchBox.hidden));
             if (searchBox.hidden) { search.value = ''; search.dispatchEvent(new Event('input')); } else search.focus();
         });
-        sidebar.querySelector('.nav-link.active')?.scrollIntoView({ block: 'nearest' });
         const scrolled = () => document.body.classList.toggle('is-scrolled', scrollY > 8);
         addEventListener('scroll', scrolled, { passive: true }); scrolled();
     }

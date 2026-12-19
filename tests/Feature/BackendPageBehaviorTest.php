@@ -348,6 +348,7 @@ class BackendPageBehaviorTest extends TestCase
             'https://evolution.test/instance/connectionState/dhanode-test' => Http::response([
                 'instance' => ['state' => 'open'],
             ]),
+            'https://evolution.test/instance/fetchInstances*' => Http::response([['name' => 'dhanode-test', 'ownerJid' => '919900112233@s.whatsapp.net', 'profileName' => 'Sharma Sweets']]),
         ]);
 
         DB::table('whatsapp_accounts')->insert([
@@ -372,11 +373,39 @@ class BackendPageBehaviorTest extends TestCase
             ->assertJsonPath('data.status', 'connected')
             ->assertJsonPath('data.provider_state', 'open');
 
+        // The real number replaces "Pending QR scan", and the first connected number becomes the current one.
         $this->assertDatabaseHas('whatsapp_accounts', [
             'business_id' => $business->id,
             'phone_number_id' => 'dhanode-test',
             'connection_status' => 'connected',
+            'display_phone_number' => '+919900112233',
+            'business_account_name' => 'Sharma Sweets',
+            'is_default' => true,
         ]);
+    }
+
+    public function test_admin_whatsapp_qr_status_asks_for_a_fresh_qr_when_the_state_has_none(): void
+    {
+        [$user, $business] = $this->businessMember();
+        config(['services.evolution.enabled' => true, 'services.evolution.base_url' => 'https://evolution.test', 'services.evolution.api_key' => 'secret']);
+        // Real Evolution: connectionState has no QR; the current QR comes from /instance/connect.
+        Http::fake([
+            'https://evolution.test/instance/connectionState/dhanode-rotate' => Http::response(['instance' => ['state' => 'connecting']]),
+            'https://evolution.test/instance/connect/dhanode-rotate' => Http::response(['code' => 'https://wa.me/settings/linked_devices#rotated-qr']),
+        ]);
+        DB::table('whatsapp_accounts')->insert([
+            'public_id' => (string) Str::ulid(), 'business_id' => $business->id, 'provider' => 'evolution',
+            'waba_id' => 'dhanode-rotate', 'phone_number_id' => 'dhanode-rotate', 'display_phone_number' => 'Pending QR scan',
+            'business_account_name' => $business->name, 'access_token_encrypted' => encrypt('secret'), 'connection_status' => 'qr_pending',
+            'connected_by' => DB::table('businesses')->where('id', $business->id)->value('owner_user_id'),
+            'settings' => json_encode(['instance_name' => 'dhanode-rotate']), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->actingAs($user)->withSession(['active_business_id' => $business->id])
+            ->getJson(route('admin.whatsapp.qr-session.status', ['instance' => 'dhanode-rotate']))
+            ->assertOk()->assertJsonPath('data.status', 'qr_pending')
+            ->assertJsonPath('data.qr_code', 'https://wa.me/settings/linked_devices#rotated-qr')
+            ->assertJson(fn ($json) => $json->whereType('data.qr_code_image', 'string')->etc());
     }
 
     public function test_admin_whatsapp_qr_status_returns_refreshed_qr_while_waiting(): void

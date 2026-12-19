@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\AI\MarketingVideoService;
-use App\Services\AI\MediaTrainingGateService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -55,7 +54,6 @@ class SeedanceAdaptiveRatioTest extends TestCase
         Http::preventStrayRequests();
         Sanctum::actingAs(User::factory()->create(['public_id' => (string) Str::ulid(), 'status' => 'active']));
         $business = $this->postJson('/api/v1/businesses', ['name' => 'Seedance frames', 'category_public_id' => DB::table('business_categories')->value('public_id'), 'language_code' => 'en'])->assertCreated()->json('data.public_id');
-        $this->mock(MediaTrainingGateService::class)->shouldReceive('ensureEligible')->once();
         $this->mock(MarketingVideoService::class)->shouldReceive('start')->once()
             ->withArgs(fn ($b, $u, $input) => $input['aspect_ratio'] === 'adaptive')
             ->andReturn(['status' => 'processing', 'asset_id' => 'test-only']);

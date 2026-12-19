@@ -7,7 +7,6 @@
 #videoResult{background:linear-gradient(160deg,#071d46,#17175d);color:#fff;min-height:430px}
 </style>
 <x-page-header title="AI Videos" subtitle="Make short videos for your business from a few lines of text and your own images" :breadcrumbs="['Dashboard'=>route('admin.dashboard.owner-dashboard'),'AI Videos'=>'#']"><x-slot:actions><a href="{{ route('admin.ai-content.generated-assets', ['tab'=>'video']) }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-collection-play"></i> My Creations</a></x-slot:actions></x-page-header>
-@include('admin.ai-content._training-gate')
 <div id="videoAlert"></div>
 <div id="videoUnavailable" class="alert alert-warning d-none" role="status"><i class="bi bi-exclamation-triangle me-1"></i><span></span> <a href="{{ route('admin.integrations-system.create-support-ticket') }}" class="alert-link">Contact support</a></div>
 <div class="row g-4"><div class="col-xl-8"><div class="card card-custom p-4"><div class="d-flex justify-content-between mb-3"><div><h5 class="fw-bold text-navy">Video setup</h5><small class="text-muted">{{ $apiBusiness->name }}{{ $apiBranch?' · '.$apiBranch->name:' · All Branches' }}</small></div><span class="badge bg-primary fs-6"><i class="bi bi-wallet2"></i> <span id="videoWallet">—</span> credits</span></div>

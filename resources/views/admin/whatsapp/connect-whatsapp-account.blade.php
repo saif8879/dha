@@ -71,7 +71,8 @@
                     <div class="col-md-6">
                         <form id="qrForm" class="vstack gap-3">
                             @csrf
-                            <div><label class="form-label fw-semibold">This number is for</label><select class="form-select" name="branch_id"><option value="">Whole business</option>@foreach($branches as $branch)<option value="{{ $branch->public_id }}">{{ $branch->name }}</option>@endforeach</select><div class="form-text">Choose a branch only when this number belongs to that branch.</div></div>
+                            <div><label class="form-label fw-semibold">This number is for</label><select class="form-select" name="branch_id"><option value="">Whole business</option>@foreach($branches as $branch)<option value="{{ $branch->public_id }}" @selected($selectedBranch === $branch->public_id)>{{ $branch->name }}</option>@endforeach</select><div class="form-text">Choose a branch only when this number belongs to that branch.</div></div>
+                            <div class="form-check form-switch border rounded-3 px-3 py-2 ps-5 bg-primary-subtle border-primary-subtle"><input class="form-check-input" type="checkbox" role="switch" id="makeDefault" name="make_default" value="1" @checked(! $hasDefault)><label class="form-check-label fw-semibold" for="makeDefault"><i class="bi bi-star-fill text-primary me-1"></i> Use as the current WhatsApp number</label><div class="form-text mt-0">The current number is shown first in WhatsApp Chats and Numbers.{{ $hasDefault ? ' Switch this on to replace the current number.' : '' }}</div></div>
                             <div class="bg-light border rounded-3 p-3">
                                 <div class="d-flex justify-content-between align-items-center mb-2">
                                     <span class="fw-semibold text-navy">QR code time left</span>

@@ -61,13 +61,19 @@
         const box = document.createElement('div');
         box.className = 'rounded-3 p-3 shadow-sm ' + (own ? 'align-self-end bg-primary-subtle' : 'align-self-start bg-white');
         box.style.cssText = 'max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere';
-        box.textContent = text;
+        const body = document.createElement('div');
+        body.textContent = text;
+        box.append(body);
         if (!own) {
             const note = document.createElement('small');
             note.className = 'text-muted d-block mt-2';
             note.textContent = sources.length ? 'Used: ' + sources.join('; ') : 'No trained answer matches this question. Add it in training if customers ask it.';
             box.append(note);
         }
+        const copy = document.createElement('button');
+        copy.type = 'button'; copy.className = 'btn btn-link btn-sm p-0 mt-2 text-decoration-none d-block ms-auto'; copy.innerHTML = '<i class="bi bi-clipboard"></i> Copy';
+        copy.onclick = async () => { try { await navigator.clipboard.writeText(text); } catch { const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;opacity:0'; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); } copy.innerHTML = '<i class="bi bi-check2"></i> Copied'; setTimeout(() => copy.innerHTML = '<i class="bi bi-clipboard"></i> Copy', 1500); };
+        box.append(copy);
         chat.append(box);
         chat.scrollTop = chat.scrollHeight;
         return box;

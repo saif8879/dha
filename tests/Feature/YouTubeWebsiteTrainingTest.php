@@ -18,7 +18,6 @@ use App\Models\User;
 use App\Models\YouTubeConnection;
 use App\Models\YouTubePost;
 use App\Services\AI\MarketingVideoService;
-use App\Services\AI\MediaTrainingGateService;
 use App\Services\AI\PublicWebsiteReader;
 use App\Services\AI\TrainingLanguagePreference;
 use App\Services\YouTube\YouTubePublisher;
@@ -155,7 +154,6 @@ class YouTubeWebsiteTrainingTest extends TestCase
         $asset = $this->asset($business);
         $asset->update(['status' => 'processing']);
         $asset->aiGeneration->update(['request_metadata' => ['scheduled_job_id' => $id]]);
-        $this->mock(MediaTrainingGateService::class)->shouldReceive('ensureEligible')->once()->andReturn([]);
         $videos = $this->mock(MarketingVideoService::class);
         $videos->shouldReceive('start')->once()->andReturnUsing(function () use ($asset) {
             PollVideoGeneration::dispatch($asset->public_id)->delay(now()->addSeconds(10));

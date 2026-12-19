@@ -139,7 +139,7 @@ class DeepTestMarketingTest extends TestCase
     public function test_ai_studio_pages_have_new_names_cost_notes_and_credit_checks(): void
     {
         $this->web()->get('/admin/ai-content/image-generation')->assertOk()->assertSee('AI Images')->assertDontSee('AI Image Generator')
-            ->assertSee('id="imageGateNote"', false)->assertSee('Top up your wallet')->assertSee('Finish AI Training first');
+            ->assertSee('id="imageGateNote"', false)->assertSee('Top up your wallet')->assertDontSee('Finish AI Training first')->assertDontSee('Open AI Training');
         $this->web()->get('/admin/ai-content/video-generation')->assertOk()->assertSee('AI Videos')->assertDontSee('Digital AI Studio')
             ->assertSee('Same price for any length or quality.')->assertSee('Could not load your images.')->assertSee('Try again')->assertSee('id="videoGateNote"', false);
         $this->web()->get('/admin/ai-content/motion-studio')->assertOk()->assertSee('Animate Photo')->assertDontSee('AI Motion Studio')

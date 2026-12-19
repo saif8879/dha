@@ -6,7 +6,6 @@ use App\Models\Business;
 use App\Models\User;
 use App\Services\AI\MarketingImageService;
 use App\Services\AI\MarketingVideoService;
-use App\Services\AI\MediaTrainingGateService;
 use App\Services\Billing\CreditReservationService;
 use App\Support\ImageGenerationFailure;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -34,7 +33,7 @@ class ExecuteScheduledAiGeneration implements ShouldQueue
         return [(new WithoutOverlapping('scheduled-generation-'.$this->scheduledJobId))->releaseAfter(30)->expireAfter(960)];
     }
 
-    public function handle(MarketingImageService $images, MarketingVideoService $videos, MediaTrainingGateService $mediaTrainingGate, CreditReservationService $creditReservations): void
+    public function handle(MarketingImageService $images, MarketingVideoService $videos, CreditReservationService $creditReservations): void
     {
         $job = DB::table('scheduled_jobs')->where('id', $this->scheduledJobId)->first();
         if (! $job || ! in_array($job->status, ['queued', 'processing'], true)) {
@@ -49,7 +48,6 @@ class ExecuteScheduledAiGeneration implements ShouldQueue
         $user = User::findOrFail((int) ($payload['requested_by'] ?? 0));
         DB::table('scheduled_jobs')->where('id', $job->id)->update(['status' => 'processing', 'started_at' => now(), 'attempts' => ((int) $job->attempts) + 1, 'updated_at' => now()]);
         try {
-            $mediaTrainingGate->ensureEligible((int) $job->business_id, isset($payload['branch_id']) ? (int) $payload['branch_id'] : null);
             unset($payload['requested_by']);
             $autoPrompt = (bool) ($payload['_auto_prompt'] ?? false);
             unset($payload['_auto_prompt'], $payload['schedule_frequency']);

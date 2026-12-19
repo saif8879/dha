@@ -4,6 +4,8 @@
     'breadcrumbs' => [],
     'actions' => null
 ])
+{{-- The top bar pins the page's name (layouts/admin.blade.php), so people always see where they are. --}}
+@push('dn-current-page'){{ $title }}@endpush
 
 <div class="dn-page-header d-flex flex-column flex-md-row align-items-md-center justify-content-between mb-4 gap-3">
     <div>

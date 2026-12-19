@@ -7,7 +7,6 @@ use App\Jobs\ExecuteScheduledAiGeneration;
 use App\Models\CreditRateCard;
 use App\Services\AI\MarketingImageService;
 use App\Services\AI\MarketingVideoService;
-use App\Services\AI\MediaTrainingGateService;
 use App\Services\Api\ApiEndpointService;
 use App\Support\ApiResponse;
 use App\Support\ImageGenerationFailure;
@@ -21,7 +20,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 class ContentController extends Controller
 {
-    public function __construct(private readonly ApiEndpointService $endpoints, private readonly MarketingImageService $marketingImages, private readonly MarketingVideoService $marketingVideos, private readonly MediaTrainingGateService $mediaTrainingGate) {}
+    public function __construct(private readonly ApiEndpointService $endpoints, private readonly MarketingImageService $marketingImages, private readonly MarketingVideoService $marketingVideos) {}
 
     public function getBusinessesContentProjects(Request $request): Response
     {
@@ -54,8 +53,6 @@ class ContentController extends Controller
         $business = $request->attributes->get('business');
         $data['branch_id'] = $this->scopedId('branches', $business->id, $data['branch_id'] ?? null, 'branch');
         $data['product_id'] = $this->scopedId('catalog_products', $business->id, $data['product_id'] ?? null, 'product');
-        // Prompts cost credits, so they follow the same training rule as the images and videos they are for.
-        $this->mediaTrainingGate->ensureEligible($business->id, $data['branch_id'], 'using AI prompts');
         $data['use_brand_ambassador'] = (bool) ($data['use_brand_ambassador'] ?? false);
         $data['brand_ambassador_id'] = $this->ownedAmbassadorId($business->id, $data['use_brand_ambassador'], $data['brand_ambassador_id'] ?? null);
 
@@ -66,7 +63,6 @@ class ContentController extends Controller
     {
         $business = $request->attributes->get('business');
         $configuration = $this->marketingImages->configuration($business);
-        $configuration['training_gate'] = $this->mediaTrainingGate->status($business->id);
 
         return ApiResponse::success($configuration, 'Image generation configuration loaded');
     }
@@ -103,7 +99,6 @@ class ContentController extends Controller
         $data = $request->validate(['prompt' => ['required_without:scheduled_at', 'nullable', 'string', 'max:8000'], 'aspect_ratio' => ['required', 'in:1:1,16:9,9:16'], 'style' => ['nullable', 'string', 'max:80'], 'model_id' => ['required', 'integer', 'exists:ai_models,id'], 'branch_id' => ['nullable', 'string', 'max:26'], 'specialized_prompt' => ['nullable', 'boolean'], 'use_brand_ambassador' => ['nullable', 'boolean'], 'brand_ambassador_id' => ['nullable', 'string', 'max:26', 'required_if:use_brand_ambassador,true'], 'scheduled_at' => ['nullable', 'date', 'after:now'], 'schedule_interval_hours' => ['nullable', 'integer', 'in:1,24'], 'schedule_frequency' => ['nullable', 'in:single,daily,weekly'], 'schedule_until' => ['nullable', 'date', 'after_or_equal:scheduled_at'], 'auto_prompt' => ['nullable', 'boolean']]);
         $business = $request->attributes->get('business');
         $data['branch_id'] = $this->scopedId('branches', $business->id, $data['branch_id'] ?? null, 'branch');
-        $this->mediaTrainingGate->ensureEligible($business->id, $data['branch_id']);
         $data['use_brand_ambassador'] = (bool) ($data['use_brand_ambassador'] ?? false);
         $data['brand_ambassador_id'] = $this->ownedAmbassadorId($business->id, $data['use_brand_ambassador'], $data['brand_ambassador_id'] ?? null);
         if (filled($data['scheduled_at'] ?? null)) {
@@ -181,7 +176,6 @@ class ContentController extends Controller
         $data = $request->validate(['prompt' => ['required', 'string', 'max:20000'], 'aspect_ratio' => ['required', 'in:16:9,4:3,1:1,3:4,9:16,21:9,3:2,2:3,adaptive'], 'model_id' => ['required', 'integer', 'exists:ai_models,id'], 'branch_id' => ['nullable', 'string', 'max:26'], 'source_asset_id' => ['nullable', 'string', 'max:26'], 'duration_seconds' => ['nullable', 'integer', 'in:-1,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30'], 'resolution' => ['nullable', 'string', 'max:10'], 'input_mode' => ['nullable', 'in:standard,start_end,any_frame'], 'generate_audio' => ['nullable', 'boolean'], 'camera_motion' => ['nullable', 'in:from_prompt,360_orbit,fpv_first_person,micro_zoom,cyber_rain,volumetric_layers'], 'reference_asset_ids' => ['nullable', 'array', 'max:30'], 'reference_asset_ids.*' => ['string', 'max:26'], 'scheduled_at' => ['nullable', 'date', 'after:now'], 'schedule_interval_hours' => ['nullable', 'integer', 'in:1,24'], 'schedule_frequency' => ['nullable', 'in:single,daily,weekly'], 'schedule_until' => ['nullable', 'date', 'after_or_equal:scheduled_at'], 'auto_prompt' => ['nullable', 'boolean'], 'use_brand_ambassador' => ['nullable', 'boolean'], 'brand_ambassador_id' => ['nullable', 'string', 'max:26', 'required_if:use_brand_ambassador,true']]);
         $business = $request->attributes->get('business');
         $data['branch_id'] = $this->scopedId('branches', $business->id, $data['branch_id'] ?? null, 'branch');
-        $this->mediaTrainingGate->ensureEligible($business->id, $data['branch_id']);
         $data['use_brand_ambassador'] = (bool) ($data['use_brand_ambassador'] ?? false);
         $data['brand_ambassador_id'] = $this->ownedAmbassadorId($business->id, $data['use_brand_ambassador'], $data['brand_ambassador_id'] ?? null);
         if (filled($data['scheduled_at'] ?? null)) {
@@ -242,7 +236,6 @@ class ContentController extends Controller
         abort_unless($quote && (int) $quote['business_id'] === (int) $business->id && (int) $quote['user_id'] === (int) $request->user()->id
             && hash_equals((string) $quote['fingerprint'], hash('sha256', json_encode($quotedInput))), 422, 'Motion quote expired or inputs changed. Request a fresh quote.');
         $data['branch_id'] = $this->scopedId('branches', $business->id, $data['branch_id'] ?? null, 'branch');
-        $this->mediaTrainingGate->ensureEligible($business->id, $data['branch_id']);
         $data['use_brand_ambassador'] = (bool) ($data['use_brand_ambassador'] ?? false);
         $data['brand_ambassador_id'] = $this->ownedAmbassadorId($business->id, $data['use_brand_ambassador'], $data['brand_ambassador_id'] ?? null);
         $references = array_values(array_unique(array_filter(array_merge(
@@ -372,7 +365,6 @@ class ContentController extends Controller
         $data = $request->validate(['prompt' => ['required', 'string', 'max:20000'], 'aspect_ratio' => ['required', 'in:16:9,4:3,1:1,3:4,9:16,21:9,3:2,2:3,adaptive'], 'model_id' => ['nullable', 'integer', 'exists:ai_models,id'], 'branch_id' => ['nullable', 'string', 'max:26'], 'source_asset_id' => ['nullable', 'string', 'max:26']]);
         $business = $request->attributes->get('business');
         $data['branch_id'] = $this->scopedId('branches', $business->id, $data['branch_id'] ?? null, 'branch');
-        $this->mediaTrainingGate->ensureEligible($business->id, $data['branch_id'], 'using AI prompts');
 
         return ApiResponse::success($this->marketingVideos->enhancePrompt($business, $request->user(), $data), 'Video prompt enhanced');
     }
@@ -381,7 +373,6 @@ class ContentController extends Controller
     {
         $business = $request->attributes->get('business');
         $configuration = $this->marketingVideos->configuration($business);
-        $configuration['training_gate'] = $this->mediaTrainingGate->status($business->id);
 
         return ApiResponse::success($configuration, 'Video generation configuration loaded');
     }
