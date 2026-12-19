@@ -54,6 +54,7 @@ import '../../features/customers/presentation/screens/customer_screens.dart';
 import '../../features/customers/presentation/screens/dynamic_customer_screens.dart';
 import '../../features/content_studio/presentation/screens/content_studio_screens.dart';
 import '../../features/marketing/presentation/screens/marketing_ads_screens.dart';
+import '../../features/marketing/presentation/screens/marketing_overview_screen.dart';
 import '../../features/billing/presentation/screens/billing_wallet_screens.dart';
 import '../../features/more/presentation/screens/app_settings_screens.dart';
 import '../../features/more/presentation/screens/account_security_screens.dart';
@@ -534,6 +535,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/marketing/meta-leads',
         builder: (context, state) => const MetaAdLeadsListScreen(),
+      ),
+      GoRoute(
+        path: '/marketing/overview',
+        builder: (context, state) => const MarketingOverviewScreen(),
       ),
       GoRoute(
         path: '/billing/choose-plan',
