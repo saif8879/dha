@@ -22,8 +22,11 @@ class LoginAddressesTest extends TestCase
 
     public function test_users_and_platform_admins_sign_in_at_their_own_addresses(): void
     {
+        // User sign-in pages post to a relative address, so the form stays on the origin the visitor opened
+        // (www or not, http or https) and the session cookie matches. See "Keep web authentication on the correct origin".
         $this->get(self::USER_LOGIN)->assertOk()->assertSee('Email or mobile number')
-            ->assertSee('action="'.url(self::USER_LOGIN).'"', false)->assertDontSee('ganpatibappa');
+            ->assertSee('action="'.self::USER_LOGIN.'"', false)
+            ->assertDontSee('action="'.url(self::USER_LOGIN).'"', false)->assertDontSee('ganpatibappa');
         $this->get(self::ADMIN_LOGIN)->assertOk()->assertSee('Secure platform administration')
             ->assertSee('action="'.url(self::ADMIN_LOGIN).'"', false);
     }
@@ -34,7 +37,7 @@ class LoginAddressesTest extends TestCase
             $this->get($old)->assertMovedPermanently()->assertRedirect(self::USER_LOGIN);
             $this->get($old.'?ref=demo')->assertRedirect('/login?ref=demo');
         }
-        $this->get('/admin/authentication/forgot-recover-access')->assertOk()->assertSee('href="'.url(self::USER_LOGIN).'"', false);
+        $this->get('/admin/authentication/forgot-recover-access')->assertOk()->assertSee('href="'.self::USER_LOGIN.'"', false);
     }
 
     public function test_old_admin_address_is_gone_and_does_not_reveal_the_new_one(): void
