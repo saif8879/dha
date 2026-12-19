@@ -10,7 +10,6 @@ use App\Models\User;
 use App\Models\WhatsappConversation;
 use App\Services\AI\MarketingImageService;
 use App\Services\AI\MarketingVideoService;
-use App\Services\AI\MediaTrainingGateService;
 use App\Services\Billing\CreditReservationService;
 use App\Services\WhatsApp\ConversationLeadAnalyzer;
 use Database\Seeders\DatabaseSeeder;
@@ -1112,8 +1111,8 @@ class DynamicCommerceAndNotificationsTest extends TestCase
                     return $payload['prompt'] === 'Fresh business-specific prompt';
                 })->andReturn(['asset_id' => 'test-'.$type, 'status' => 'ready', 'credits_charged' => 10]);
             $job = new ExecuteScheduledAiGeneration($id);
-            $job->handle($images, $videos, app(MediaTrainingGateService::class), app(CreditReservationService::class));
-            $job->handle($images, $videos, app(MediaTrainingGateService::class), app(CreditReservationService::class));
+            $job->handle($images, $videos, app(CreditReservationService::class));
+            $job->handle($images, $videos, app(CreditReservationService::class));
             $saved = json_decode(DB::table('scheduled_jobs')->where('id', $id)->value('payload'), true);
             $this->assertSame(2, $saved['_generated_prompt']['credits_charged']);
             $this->assertSame(10, $saved['result']['credits_charged']);
@@ -1183,8 +1182,9 @@ class DynamicCommerceAndNotificationsTest extends TestCase
             ->assertOk()->assertJsonPath('data.question.question', 'Aapka business customers ko kaun-kaun si services ya products provide karta hai?');
     }
 
-    public function test_image_generation_requires_fifty_percent_training_in_the_exact_scope_and_video_does_not(): void
+    public function test_images_and_videos_need_no_ai_training(): void
     {
+        // AI Training is needed for chat replies only. Every other tool works without it.
         [$user, $business] = $this->tenant('media-training-gate@example.test');
         $businessId = DB::table('businesses')->where('public_id', $business)->value('id');
         $imageModel = DB::table('ai_models')->where('model_type', 'image')->where('is_active', true)->value('id');
@@ -1197,24 +1197,24 @@ class DynamicCommerceAndNotificationsTest extends TestCase
         }
         $auth = $this->withToken($user->createToken('media-training-gate')->plainTextToken)->withHeader('X-Business-Id', $business);
 
+        // With 0% training the image request gets past any training check (and stops later only for its own reasons).
+        $images = \Mockery::mock(app(MarketingImageService::class))->makePartial();
+        $images->shouldReceive('generateImage')->once()->andReturn(['status' => 'ready', 'asset_id' => 'test-only']);
+        $this->instance(MarketingImageService::class, $images);
         $auth->postJson("/api/v1/businesses/$business/images/generate", [
             'prompt' => 'Premium launch', 'aspect_ratio' => '1:1', 'model_id' => $imageModel,
-        ])->assertUnprocessable()->assertJsonPath('error.fields.ai_training.0', 'Complete at least 50% AI Training for the selected business before generating images. Current progress: 0%.');
-        // Videos have no training rule: the request gets past it (and stops later only for its own reasons).
-        $this->mock(MarketingVideoService::class)->shouldReceive('start')->once()->andReturn(['status' => 'processing', 'asset_id' => 'test-only']);
+        ])->assertSuccessful()->assertJsonMissingPath('error.fields.ai_training');
+        $videos = \Mockery::mock(app(MarketingVideoService::class))->makePartial();
+        $videos->shouldReceive('start')->once()->andReturn(['status' => 'processing', 'asset_id' => 'test-only']);
+        $this->instance(MarketingVideoService::class, $videos);
         $auth->postJson("/api/v1/businesses/$business/videos/generate", [
             'prompt' => 'Premium launch motion', 'aspect_ratio' => '16:9', 'model_id' => $videoModel,
         ])->assertStatus(202)->assertJsonMissingPath('error.fields.ai_training');
         $this->assertDatabaseCount('scheduled_jobs', 0);
 
-        $this->markMediaTraining($businessId, $user->id, 3);
-        $auth->getJson("/api/v1/businesses/$business/image-generation/configuration")
-            ->assertOk()->assertJsonPath('data.training_gate.eligible', false)
-            ->assertJsonPath('data.training_gate.completion_percentage', 37.5);
-
-        // The fourth of the eight topics reaches 50%.
-        $this->markMediaTraining($businessId, $user->id);
-        $auth->getJson("/api/v1/businesses/$business/image-generation/configuration")->assertOk()->assertJsonPath('data.training_gate.eligible', true);
+        // The configuration no longer carries a training gate for the app to show.
+        $auth->getJson("/api/v1/businesses/$business/image-generation/configuration")->assertOk()->assertJsonMissingPath('data.training_gate');
+        $auth->getJson("/api/v1/businesses/$business/video-generation/configuration")->assertOk()->assertJsonMissingPath('data.training_gate');
     }
 
     public function test_additional_information_is_saved_atomically_on_completion(): void

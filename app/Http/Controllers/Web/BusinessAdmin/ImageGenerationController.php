@@ -7,7 +7,6 @@ use App\Jobs\ExecuteScheduledAiGeneration;
 use App\Models\Business;
 use App\Models\GeneratedAsset;
 use App\Services\AI\MarketingImageService;
-use App\Services\AI\MediaTrainingGateService;
 use App\Services\Billing\CreditReservationService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -18,7 +17,7 @@ use Illuminate\Validation\Rule;
 
 class ImageGenerationController extends Controller
 {
-    public function __construct(private MarketingImageService $images, private MediaTrainingGateService $gate, private CreditReservationService $reservations) {}
+    public function __construct(private MarketingImageService $images, private CreditReservationService $reservations) {}
 
     private function business(): Business
     {
@@ -55,7 +54,6 @@ class ImageGenerationController extends Controller
         } else {
             $data['brand_ambassador_id'] = null;
         }
-        $this->gate->ensureEligible($business->id, $branchId);
         $cfg = $this->images->configuration($business);
         $model = collect($cfg['image_models'])->firstWhere('id', (int) $data['model_id']);
         abort_unless($model, 422, 'Selected image model is unavailable.');

@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\AI\MarketingVideoService;
-use App\Services\AI\MediaTrainingGateService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +22,6 @@ class VideoPromptLimitTest extends TestCase
         Http::preventStrayRequests();
         Sanctum::actingAs(User::factory()->create(['public_id' => (string) Str::ulid(), 'status' => 'active']));
         $business = $this->postJson('/api/v1/businesses', ['name' => 'Long video prompts', 'category_public_id' => DB::table('business_categories')->value('public_id'), 'language_code' => 'en'])->assertCreated()->json('data.public_id');
-        $this->mock(MediaTrainingGateService::class)->shouldNotReceive('ensureEligible');
         $videos = $this->mock(MarketingVideoService::class);
         $prompts = [str_repeat('A', 20000), str_repeat('अ', 20000)];
         foreach ($prompts as $prompt) {

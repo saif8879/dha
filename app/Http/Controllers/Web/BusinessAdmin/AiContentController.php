@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Business;
 use App\Services\AI\BrandKitService;
-use App\Services\AI\MediaTrainingGateService;
 use App\Services\AI\TrainingTestService;
 use App\Services\WebParity\BusinessRecordsService;
 use App\Services\WebParity\WorkspaceReportService;
@@ -115,7 +114,7 @@ class AiContentController extends Controller
     // 121: Image Generation
     public function imageGen()
     {
-        return view('admin.ai-content.image-generation', $this->studioContext());
+        return view('admin.ai-content.image-generation', $this->apiContext());
     }
 
     // 122: Video Generation
@@ -148,14 +147,6 @@ class AiContentController extends Controller
             : null;
 
         return ['apiBusiness' => $business, 'apiBranch' => $branch];
-    }
-
-    /** The image and video pages also show the training progress that decides whether they may generate. */
-    private function studioContext(): array
-    {
-        $context = $this->apiContext();
-
-        return $context + ['trainingGate' => app(MediaTrainingGateService::class)->status($context['apiBusiness']->id, $context['apiBranch']?->id)];
     }
 
     // 123: Generation Job Status. Content Studio shows the real status of every job.

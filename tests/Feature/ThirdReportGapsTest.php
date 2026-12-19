@@ -11,7 +11,6 @@ use App\Models\BusinessTrainingSession;
 use App\Models\ContentProject;
 use App\Models\TrainingQuestion;
 use App\Models\User;
-use App\Services\AI\MediaTrainingGateService;
 use App\Services\Billing\CreditLedgerService;
 use App\Services\Platform\SchedulerHeartbeat;
 use Database\Seeders\DatabaseSeeder;
@@ -227,32 +226,24 @@ class ThirdReportGapsTest extends TestCase
         $this->assertSame([200, 0], [$usage['prompt']['total'], $usage['image']['total']]);
     }
 
-    public function test_image_rule_and_training_page_show_the_same_progress_for_the_same_scope(): void
+    public function test_training_page_shows_the_progress_of_the_selected_scope_and_media_pages_never_ask_for_training(): void
     {
         // The saved percentage is older than the answers: only the answers count.
         $this->train(['business_info', 'offerings'], null, 88);
         $branch = DB::table('branches')->where('business_id', $this->business->id)->whereNull('deleted_at')->first();
-        $gate = app(MediaTrainingGateService::class);
-        $this->assertSame([25.0, 0.0], [$gate->status($this->business->id)['completion_percentage'], $gate->status($this->business->id, $branch->id)['completion_percentage']]);
 
         $business = $this->web()->get(route('admin.ai-training.training-session', ['branch_id' => 'business']))->assertOk()->assertSee('25% trained');
         $this->assertNull($business->viewData('branch'));
         $this->web()->get(route('admin.ai-training.training-answers', ['branch_id' => 'business']))->assertOk()->assertSee('25% complete')->assertSee('whole business');
-        $this->web()->get(route('admin.ai-content.image-generation'))->assertOk()->assertSee('is 25% complete')->assertSee('branch_id=business', false);
 
         // With an active branch every page speaks about that branch, and the list shows it as selected.
         $active = fn () => $this->actingAs($this->owner)->withSession(['active_business_id' => $this->business->id, 'active_branch_id' => $branch->id]);
         $active()->get(route('admin.ai-training.training-session'))->assertOk()->assertSee('0% trained')->assertSee('<option value="'.$branch->public_id.'" selected', false);
-        $active()->get(route('admin.ai-content.image-generation'))->assertOk()->assertSee('is 0% complete')->assertSee('branch_id='.$branch->public_id, false);
-        // Videos have no training rule: no progress banner and no "Finish AI Training" note.
-        foreach (['video-generation', 'motion-studio'] as $page) {
+        // AI Training is for chat replies only: no media page shows a progress banner or a "Finish AI Training" note.
+        foreach (['image-generation', 'video-generation', 'motion-studio'] as $page) {
             $active()->get(route('admin.ai-content.'.$page))->assertOk()->assertDontSee('is 0% complete')->assertDontSee('Open AI Training')
-                ->assertSee('trainingReady = true', false);
+                ->assertDontSee('Finish AI Training')->assertDontSee('trainingReady');
         }
-
-        $this->train(['business_info', 'offerings', 'pricing_taxes', 'policies'], $branch->id);
-        $active()->get(route('admin.ai-content.image-generation'))->assertOk()->assertDontSee('need at least 50%');
-        $this->assertTrue($gate->status($this->business->id, $branch->id)['eligible']);
     }
 
     public function test_prompt_studio_asks_the_real_ai_with_the_typed_instructions(): void
