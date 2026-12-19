@@ -11,6 +11,7 @@ use App\Services\Dashboard\InboxFeed;
 use App\Services\WebParity\WorkspaceReportService;
 use App\Services\WhatsApp\ConversationService;
 use App\Services\WhatsApp\EvolutionApiGateway;
+use App\Services\WhatsApp\MetaCloudApiGateway;
 use App\Support\ApiResponse;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -22,7 +23,7 @@ use RuntimeException;
 
 class WhatsappController extends Controller
 {
-    public function __construct(private readonly EvolutionApiGateway $evolution, private readonly ConversationService $conversations) {}
+    public function __construct(private readonly EvolutionApiGateway $evolution, private readonly ConversationService $conversations, private readonly MetaCloudApiGateway $meta) {}
 
     // 052: WhatsApp Accounts
     public function accounts(Request $request)
@@ -40,7 +41,7 @@ class WhatsappController extends Controller
         $branches = DB::table('branches')->where('business_id', $businessId)->whereNull('deleted_at')->where('status', 'active')->orderBy('name')->get(['id', 'public_id', 'name']);
         $hasConnected = DB::table('whatsapp_accounts')->where('business_id', $businessId)->whereNull('deleted_at')->where('connection_status', 'connected')->exists();
 
-        return view('admin.whatsapp.whatsapp-accounts', compact('accounts', 'branches', 'status', 'hasConnected'));
+        return view('admin.whatsapp.whatsapp-accounts', compact('accounts', 'branches', 'status', 'hasConnected') + ['cloudReady' => MetaCloudApiGateway::configured()]);
     }
 
     // 053: Connect WhatsApp Account
@@ -52,8 +53,11 @@ class WhatsappController extends Controller
         // With no current number yet, the new one becomes current unless the person unticks it.
         $hasDefault = DB::table('whatsapp_accounts')->where('business_id', $this->businessId())->whereNull('deleted_at')->where('connection_status', 'connected')->where('is_default', true)->exists();
         $selectedBranch = (string) request('branch_id', '');
+        // Official WhatsApp Business API through Meta's Embedded Signup; shown when the Meta app and its signup configuration are set.
+        $cloud = ['ready' => MetaCloudApiGateway::configured(), 'app_id' => (string) config('services.whatsapp_cloud.app_id'),
+            'config_id' => (string) config('services.whatsapp_cloud.config_id'), 'graph_version' => (string) config('services.whatsapp_cloud.graph_version', 'v23.0')];
 
-        return view('admin.whatsapp.connect-whatsapp-account', compact('branches', 'ready', 'hasDefault', 'selectedBranch'));
+        return view('admin.whatsapp.connect-whatsapp-account', compact('branches', 'ready', 'hasDefault', 'selectedBranch', 'cloud'));
     }
 
     public function startQrSession(Request $request)
@@ -345,6 +349,15 @@ class WhatsappController extends Controller
         $name = (string) (data_get($payload, '_dhanode_cached_media_filename') ?: $item->message_type.'-'.$item->public_id);
         if ($path && Storage::disk($disk)->exists($path)) {
             $binary = Storage::disk($disk)->get($path);
+        } elseif ($chat->loadMissing('whatsappAccount')->whatsappAccount->provider === MetaCloudApiGateway::PROVIDER) {
+            $mediaId = (string) ($item->media_id ?: data_get($payload, $item->message_type.'.id'));
+            abort_unless($mediaId !== '', 404, 'WhatsApp media is no longer available.');
+            try {
+                [$binary, $mime] = $this->meta->downloadMedia($chat->whatsappAccount, $mediaId);
+            } catch (\Throwable $e) {
+                report($e);
+                abort(404, 'WhatsApp media is no longer available.');
+            }
         } else {
             $chat->loadMissing('whatsappAccount');
             $instance = data_get($chat->whatsappAccount->settings, 'instance_name') ?: $chat->whatsappAccount->waba_id;
@@ -415,12 +428,15 @@ class WhatsappController extends Controller
     {
         $data = $request->validate(['confirmation' => ['required', 'accepted']]);
         $item = WhatsappAccount::where('business_id', $this->businessId())->where('public_id', $account)->whereNull('deleted_at')->firstOrFail();
-        try {
-            $this->evolution->logout(data_get($item->settings, 'instance_name') ?: $item->waba_id);
-        } catch (\Throwable $error) {
-            report($error);
+        if ($item->provider === 'evolution') {
+            try {
+                $this->evolution->logout(data_get($item->settings, 'instance_name') ?: $item->waba_id);
+            } catch (\Throwable $error) {
+                report($error);
+            }
         }
-        $item->update(['connection_status' => 'disconnected', 'disconnected_at' => now()]);
+        // An official (Meta) number keeps its token so it can be reconnected; it just stops receiving and sending here.
+        $item->update(['connection_status' => 'disconnected', 'disconnected_at' => now(), 'is_default' => false]);
 
         return back()->with('success', 'WhatsApp disconnected. Existing contacts, conversations and messages were preserved.');
     }
@@ -522,6 +538,127 @@ class WhatsappController extends Controller
     public function automationRules()
     {
         return app(\App\Services\WebParity\ConnectionRecordsService::class)->automationRules($this->businessId());
+    }
+
+    /**
+     * Official WhatsApp Business API: Embedded Signup finished in the browser. The code becomes a business token,
+     * the number is read from Meta, the WABA's webhooks are pointed at Dhanode and the number is registered.
+     */
+    public function completeCloudSignup(Request $request)
+    {
+        abort_unless(MetaCloudApiGateway::configured(), 503, 'The official WhatsApp Business API is not set up yet. Please contact Dhanode support.');
+        $data = $request->validate([
+            'code' => ['required', 'string', 'max:2000'], 'waba_id' => ['required', 'string', 'max:64', 'regex:/^\d+$/'],
+            'phone_number_id' => ['required', 'string', 'max:64', 'regex:/^\d+$/'], 'branch_id' => ['nullable', 'string', 'max:26'], 'make_default' => ['nullable', 'boolean'],
+        ]);
+        $business = $this->activeBusiness();
+        $branchId = $this->branchId($data['branch_id'] ?? null);
+        $taken = WhatsappAccount::where('provider', MetaCloudApiGateway::PROVIDER)->where('phone_number_id', $data['phone_number_id'])
+            ->where('business_id', '!=', $business->id)->whereNull('deleted_at')->exists();
+        abort_if($taken, 422, 'This WhatsApp number is already linked to another business on Dhanode.');
+        $existing = WhatsappAccount::where('provider', MetaCloudApiGateway::PROVIDER)->where('phone_number_id', $data['phone_number_id'])->where('business_id', $business->id)->first();
+        if (! $existing || $existing->connection_status !== 'connected') {
+            app(\App\Services\Billing\AccountLimits::class)->assertCanAdd((int) $business->id, 'whatsapp_numbers', 1, 'branch_id');
+        }
+
+        try {
+            $token = $this->meta->exchangeCode($data['code']);
+            $phone = $this->meta->phoneNumber($data['phone_number_id'], $token);
+            $waba = rescue(fn () => $this->meta->businessAccount($data['waba_id'], $token), [], false);
+            rescue(fn () => $this->meta->subscribeApp($data['waba_id'], $token), null, true);
+            $pin = (string) (rescue(fn () => decrypt((string) data_get($existing?->settings, 'pin_encrypted')), null, false) ?: random_int(100000, 999999));
+            $registered = rescue(fn () => $this->meta->registerPhone($data['phone_number_id'], $token, $pin), false, false);
+        } catch (ConnectionException $e) {
+            report($e);
+
+            return ApiResponse::error('Meta could not be reached right now. Please try again in a few minutes.', 'WHATSAPP_META_UNREACHABLE', 503);
+        } catch (RuntimeException $e) {
+            report($e);
+
+            return ApiResponse::error($e->getMessage(), 'WHATSAPP_META_SIGNUP_FAILED', 422);
+        }
+        $ownerBusinessId = (string) data_get($waba, 'owner_business_info.id');
+        $verification = $ownerBusinessId !== '' ? $this->meta->businessVerificationStatus($ownerBusinessId, $token) : null;
+
+        $settings = array_merge($existing?->settings ?: [], [
+            'mode' => 'cloud_api', 'pin_encrypted' => encrypt($pin), 'registered' => (bool) $registered,
+            'waba_name' => data_get($waba, 'name'), 'account_review_status' => strtolower((string) data_get($waba, 'account_review_status')) ?: null,
+            'owner_business_id' => $ownerBusinessId ?: null, 'business_verification_status' => $verification,
+            'name_status' => strtolower((string) data_get($phone, 'name_status')) ?: null, 'code_verification_status' => strtolower((string) data_get($phone, 'code_verification_status')) ?: null,
+            'status_checked_at' => now()->toIso8601String(),
+        ]);
+        $hasDefault = WhatsappAccount::where('business_id', $business->id)->whereNull('deleted_at')->where('connection_status', 'connected')
+            ->where('is_default', true)->when($existing, fn ($q) => $q->where('id', '!=', $existing->id))->exists();
+        $makeDefault = $request->boolean('make_default') || ! $hasDefault;
+        $values = [
+            'business_id' => $business->id, 'branch_id' => $branchId, 'provider' => MetaCloudApiGateway::PROVIDER,
+            'waba_id' => $data['waba_id'], 'phone_number_id' => $data['phone_number_id'],
+            'display_phone_number' => $this->formatDisplayNumber((string) data_get($phone, 'display_phone_number')),
+            'business_account_name' => (string) (data_get($phone, 'verified_name') ?: data_get($waba, 'name') ?: $business->name),
+            'access_token_encrypted' => encrypt($token), 'token_expires_at' => null,
+            'quality_rating' => data_get($phone, 'quality_rating') ? strtoupper((string) data_get($phone, 'quality_rating')) : null,
+            'messaging_limit' => data_get($phone, 'messaging_limit_tier') ? (string) data_get($phone, 'messaging_limit_tier') : null,
+            'connection_status' => 'connected', 'connected_by' => $request->user()->id,
+            'connected_at' => $existing?->connected_at ?: now(), 'disconnected_at' => null, 'settings' => $settings, 'is_default' => $makeDefault,
+        ];
+        $account = DB::transaction(function () use ($existing, $values, $business, $makeDefault) {
+            if ($makeDefault) {
+                WhatsappAccount::where('business_id', $business->id)->update(['is_default' => false]);
+            }
+            if ($existing) {
+                $existing->update($values);
+
+                return $existing->fresh();
+            }
+
+            return WhatsappAccount::create(['public_id' => (string) Str::ulid()] + $values);
+        });
+
+        return ApiResponse::success([
+            'account_public_id' => $account->public_id, 'display_phone_number' => $account->display_phone_number,
+            'business_verification_status' => $verification, 'registered' => (bool) $registered,
+            'redirect_url' => route('admin.whatsapp.whatsapp-accounts'),
+        ], 'WhatsApp Business API connected', 201);
+    }
+
+    /** Re-reads quality, messaging limit, account review and business verification from Meta. */
+    public function refreshCloudStatus(string $account)
+    {
+        $item = WhatsappAccount::where('business_id', $this->businessId())->where('public_id', $account)->where('provider', MetaCloudApiGateway::PROVIDER)->whereNull('deleted_at')->firstOrFail();
+        try {
+            $token = $this->meta->tokenFor($item);
+            $phone = $this->meta->phoneNumber($item->phone_number_id, $token);
+            $waba = rescue(fn () => $this->meta->businessAccount($item->waba_id, $token), [], false);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Meta could not be asked for the status of this number right now. Please try again in a few minutes.');
+        }
+        $settings = $item->settings ?: [];
+        $ownerBusinessId = (string) (data_get($waba, 'owner_business_info.id') ?: ($settings['owner_business_id'] ?? ''));
+        $settings = array_merge($settings, [
+            'waba_name' => data_get($waba, 'name', $settings['waba_name'] ?? null),
+            'account_review_status' => strtolower((string) data_get($waba, 'account_review_status')) ?: ($settings['account_review_status'] ?? null),
+            'owner_business_id' => $ownerBusinessId ?: null,
+            'business_verification_status' => $ownerBusinessId !== '' ? $this->meta->businessVerificationStatus($ownerBusinessId, $token) : ($settings['business_verification_status'] ?? null),
+            'name_status' => strtolower((string) data_get($phone, 'name_status')) ?: null, 'status_checked_at' => now()->toIso8601String(),
+        ]);
+        $item->update([
+            'display_phone_number' => $this->formatDisplayNumber((string) data_get($phone, 'display_phone_number')) ?: $item->display_phone_number,
+            'business_account_name' => (string) (data_get($phone, 'verified_name') ?: $item->business_account_name),
+            'quality_rating' => data_get($phone, 'quality_rating') ? strtoupper((string) data_get($phone, 'quality_rating')) : $item->quality_rating,
+            'messaging_limit' => data_get($phone, 'messaging_limit_tier') ? (string) data_get($phone, 'messaging_limit_tier') : $item->messaging_limit,
+            'settings' => $settings,
+        ]);
+
+        return back()->with('success', 'Status of '.$item->display_phone_number.' refreshed from Meta.');
+    }
+
+    private function formatDisplayNumber(string $raw): string
+    {
+        $digits = preg_replace('/\D+/', '', $raw);
+
+        return $digits !== '' ? '+'.$digits : trim($raw);
     }
 
     /** The real phone number and profile name of a linked instance; nothing when the gateway cannot say. */

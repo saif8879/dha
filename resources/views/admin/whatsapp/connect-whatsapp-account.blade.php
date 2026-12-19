@@ -3,7 +3,7 @@
 @section('content')
 <x-page-header
     title="Add WhatsApp Number"
-    :subtitle="$ready ? 'Scan a QR code with your phone to link a WhatsApp number' : 'Linking a WhatsApp number is coming soon'"
+    :subtitle="$cloud['ready'] ? 'Connect the official WhatsApp Business API, or link the WhatsApp on your phone with a QR code' : ($ready ? 'Scan a QR code with your phone to link a WhatsApp number' : 'Linking a WhatsApp number is coming soon')"
     :breadcrumbs="['Dashboard' => '/admin/dashboard/owner-dashboard', 'WhatsApp Numbers' => '/admin/whatsapp/whatsapp-accounts', 'Add' => '#']"
 >
     <x-slot:actions>
@@ -11,7 +11,7 @@
     </x-slot:actions>
 </x-page-header>
 
-@if(! $ready)
+@if(! $ready && ! $cloud['ready'])
 {{-- The same words as the WhatsApp card on "Connect an App", so both pages agree. --}}
 <div class="row justify-content-center">
     <div class="col-xl-6 col-lg-8">
@@ -25,6 +25,10 @@
     </div>
 </div>
 @else
+@if($cloud['ready'])
+@include('admin.whatsapp._cloud-signup')
+@endif
+@if($ready)
 <div class="row justify-content-center">
     <div class="col-xl-8 col-lg-9">
         <div class="card border-0 shadow-sm rounded-3">
@@ -294,5 +298,6 @@
     refreshButton.addEventListener('click', generateQr);
 })();
 </script>
+@endif
 @endif
 @endsection

@@ -146,13 +146,28 @@ class WhatsAppAccountController extends Controller
 
     public function createWebhooksWhatsapp(Request $request): Response
     {
+        if ($request->route('provider') === 'meta') {
+            return ApiResponse::success(app(\App\Services\WhatsApp\MetaWebhookService::class)->handle($request), 'Webhook processed', 202);
+        }
         abort_unless($request->route('provider') === 'evolution', 422, 'Unsupported WhatsApp webhook provider.');
 
         return ApiResponse::success($this->evolutionWebhook->handle($request), 'Webhook processed', 202);
     }
 
+    /** Meta checks its callback URL with a GET on the same address: the challenge goes back as plain text. */
+    public function getWebhooksWhatsappMetaVerify(Request $request): Response
+    {
+        $challenge = app(\App\Services\WhatsApp\MetaWebhookService::class)->verify($request);
+        abort_if($challenge === null, 403, 'Webhook verification failed.');
+
+        return response($challenge, 200, ['Content-Type' => 'text/plain']);
+    }
+
     public function getWebhooksWhatsappVerify(Request $request): Response
     {
+        if ($request->route('provider') === 'meta') {
+            return $this->getWebhooksWhatsappMetaVerify($request);
+        }
         abort_unless($request->route('provider') === 'evolution', 422, 'Unsupported WhatsApp webhook provider.');
 
         return ApiResponse::success(['provider' => 'evolution', 'configured' => (bool) config('services.evolution.enabled')]);

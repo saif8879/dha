@@ -35,6 +35,7 @@ class WhatsAppSamplePolicyTest extends TestCase
         $service = new ConversationService(
             Mockery::mock(ConversationAiService::class),
             Mockery::mock(EvolutionApiGateway::class),
+            Mockery::mock(\App\Services\WhatsApp\MetaCloudApiGateway::class),
             Mockery::mock(ConversationLeadAnalyzer::class),
             app(ContentSafetyService::class),
         );

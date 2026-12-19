@@ -33,6 +33,7 @@ class ConversationService
     public function __construct(
         private ConversationAiService $ai,
         private EvolutionApiGateway $evolution,
+        private MetaCloudApiGateway $meta,
         private ConversationLeadAnalyzer $leadAnalyzer,
         private ContentSafetyService $safety,
         ?CreditLedgerService $ledger = null,
@@ -71,17 +72,20 @@ class ConversationService
         $conversation->loadMissing(['whatsappAccount', 'whatsappContact']);
         $account = $conversation->whatsappAccount;
         $contact = $conversation->whatsappContact;
-        if ($account->provider !== 'evolution') {
-            throw new RuntimeException('Only the Evolution gateway is configured by this adapter. Use a Meta Cloud adapter for cloud accounts.');
+        if ($account->provider === MetaCloudApiGateway::PROVIDER) {
+            $provider = $this->meta->sendText($account, $contact->mobile, $text);
+        } elseif ($account->provider === 'evolution') {
+            $instance = data_get($account->settings, 'instance_name') ?: $account->waba_id;
+            $provider = $this->evolution->sendText($instance, $contact->mobile, $text);
+        } else {
+            throw new RuntimeException('This WhatsApp number uses a provider Dhanode cannot send through.');
         }
-        $instance = data_get($account->settings, 'instance_name') ?: $account->waba_id;
-        $provider = $this->evolution->sendText($instance, $contact->mobile, $text);
 
         $message = DB::transaction(function () use ($conversation, $account, $text, $generation, $sender, $provider) {
             $message = WhatsappMessage::create([
                 'public_id' => (string) Str::ulid(), 'business_id' => $conversation->business_id,
                 'conversation_id' => $conversation->id, 'whatsapp_account_id' => $account->id,
-                'provider_message_id' => data_get($provider, 'key.id') ?? data_get($provider, 'id'),
+                'provider_message_id' => data_get($provider, 'key.id') ?? data_get($provider, 'messages.0.id') ?? data_get($provider, 'id'),
                 'direction' => 'outbound', 'sender_type' => $generation ? 'ai' : 'human',
                 'sender_user_id' => $sender?->id, 'message_type' => 'text', 'text_body' => $text,
                 'status' => 'sent', 'sent_at' => now(), 'ai_generation_id' => $generation?->id,
@@ -134,8 +138,8 @@ class ConversationService
     {
         $conversation->loadMissing(['whatsappAccount', 'whatsappContact']);
         $account = $conversation->whatsappAccount;
-        if ($account->provider !== 'evolution') {
-            throw new RuntimeException('Media sending currently requires an Evolution WhatsApp account.');
+        if (! in_array($account->provider, ['evolution', MetaCloudApiGateway::PROVIDER], true)) {
+            throw new RuntimeException('This WhatsApp number uses a provider Dhanode cannot send media through.');
         }
 
         $mime = (string) ($file->getMimeType() ?: 'application/octet-stream');
@@ -147,8 +151,12 @@ class ConversationService
         $url = str_starts_with($storageUrl, 'http://') || str_starts_with($storageUrl, 'https://')
             ? $storageUrl
             : url($storageUrl);
-        $instance = data_get($account->settings, 'instance_name') ?: $account->waba_id;
-        $provider = $this->evolution->sendMedia($instance, $conversation->whatsappContact->mobile, $url, $mime, $name, $caption);
+        if ($account->provider === MetaCloudApiGateway::PROVIDER) {
+            $provider = $this->meta->sendMedia($account, $conversation->whatsappContact->mobile, $url, $mime, $name, $caption);
+        } else {
+            $instance = data_get($account->settings, 'instance_name') ?: $account->waba_id;
+            $provider = $this->evolution->sendMedia($instance, $conversation->whatsappContact->mobile, $url, $mime, $name, $caption);
+        }
         $type = str_starts_with($mime, 'image/') ? 'image' : (str_starts_with($mime, 'video/') ? 'video' : 'document');
 
         return DB::transaction(function () use ($conversation, $account, $sender, $replyTo, $provider, $path, $url, $mime, $name, $caption, $type) {
@@ -162,7 +170,7 @@ class ConversationService
             $message = WhatsappMessage::create([
                 'public_id' => (string) Str::ulid(), 'business_id' => $conversation->business_id,
                 'conversation_id' => $conversation->id, 'whatsapp_account_id' => $account->id,
-                'provider_message_id' => data_get($provider, 'key.id') ?? data_get($provider, 'id'),
+                'provider_message_id' => data_get($provider, 'key.id') ?? data_get($provider, 'messages.0.id') ?? data_get($provider, 'id'),
                 'reply_to_message_id' => $replyTo?->id, 'direction' => 'outbound', 'sender_type' => 'human',
                 'sender_user_id' => $sender?->id, 'message_type' => $type, 'text_body' => $caption ?: null,
                 'media_url' => $url, 'status' => 'sent', 'sent_at' => now(), 'provider_payload' => $payload,

@@ -45,6 +45,15 @@ return [
     ],
 
     'whatsapp' => ['enabled' => (bool) env('WHATSAPP_ACCESS_TOKEN'), 'access_token' => env('WHATSAPP_ACCESS_TOKEN'), 'webhook_secret' => env('WHATSAPP_WEBHOOK_SECRET')],
+    // Official WhatsApp Business Platform (Meta Cloud API) linked through Embedded Signup. Reuses the Meta app
+    // unless WHATSAPP_CLOUD_APP_ID/SECRET point at another app. The config id is the Embedded Signup configuration.
+    'whatsapp_cloud' => [
+        'app_id' => env('WHATSAPP_CLOUD_APP_ID') ?: env('META_APP_ID') ?: env('FACEBOOK_APP_ID'),
+        'app_secret' => env('WHATSAPP_CLOUD_APP_SECRET') ?: env('META_APP_SECRET') ?: env('FACEBOOK_APP_SECRET'),
+        'config_id' => env('WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID'),
+        'graph_version' => env('META_GRAPH_VERSION', 'v23.0'),
+        'webhook_verify_token' => env('WHATSAPP_CLOUD_WEBHOOK_VERIFY_TOKEN'),
+    ],
     'meta' => [
         'enabled' => (bool) ((env('META_APP_ID') ?: env('FACEBOOK_APP_ID')) && (env('META_APP_SECRET') ?: env('FACEBOOK_APP_SECRET'))),
         'app_id' => env('META_APP_ID') ?: env('FACEBOOK_APP_ID'),
