@@ -69,6 +69,30 @@ class PublicWebsiteTest extends TestCase
         Http::assertSentCount(3);
     }
 
+    /**
+     * Cloudflare's email hiding turns any address it finds into "[email protected]" until a script runs.
+     * Every address on the server-made website pages sits inside <!--email_off--> so it always shows.
+     */
+    public function test_every_email_on_the_website_pages_is_kept_readable_behind_cloudflare(): void
+    {
+        $addresses = array_unique(array_filter([config('company.email'), config('legal.grievance_officer.email')]));
+        $this->assertNotEmpty($addresses);
+        $pages = ['/privacy-policy', '/terms', '/cookie-policy', '/acceptable-use-policy', '/refund-and-cancellation-policy',
+            '/copyright-and-takedown-policy', '/grievance-redressal-policy', '/resources', '/a-page-that-does-not-exist'];
+
+        foreach ($pages as $page) {
+            $html = $this->get($page)->getContent();
+            $shown = substr_count($html, '<!--email_off-->');
+            $this->assertSame($shown, substr_count($html, '<!--/email_off-->'), "$page: every email_off is closed");
+            $outside = preg_replace('#<!--email_off-->.*?<!--/email_off-->#s', '', $html);
+            $this->assertStringNotContainsString('mailto:', $outside, "$page has a mailto link Cloudflare would hide");
+            foreach ($addresses as $address) {
+                $this->assertStringNotContainsString($address, $outside, "$page shows $address where Cloudflare would hide it");
+            }
+            $this->assertGreaterThan(0, $shown, "$page shows at least one protected address");
+        }
+    }
+
     public function test_the_home_page_no_longer_carries_the_price_list(): void
     {
         $this->seed(BillingPlanSeeder::class);

@@ -16,7 +16,7 @@
                 <option value="{{ $timestamp }}">{{ $slot->format('D, j M · g:i A T') }}</option>
             @endforeach
         </select>
-        <label class="my-3 text-break"><input type="checkbox" name="invite" value="1" required> Send the meeting invitation to {{ $email }} and share this email with the demo host.</label>
+        <label class="my-3 text-break"><input type="checkbox" name="invite" value="1" required> Send the meeting invitation to <!--email_off-->{{ $email }}<!--/email_off--> and share this email with the demo host.</label>
         <button class="entry-submit" type="submit">Confirm demo</button>
     </form>
 @else

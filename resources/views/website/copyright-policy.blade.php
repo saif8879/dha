@@ -28,7 +28,7 @@
     </ul>
 
     <h2 id="notice">3. How to send a copyright notice</h2>
-    <p>Write to our Grievance Officer at <a href="mailto:{{ $officer['email'] }}?subject=Copyright%20notice">{{ $officer['email'] }}</a> with the subject “Copyright notice”. To be valid, your notice must include:</p>
+    <p>Write to our Grievance Officer at <!--email_off--><a href="mailto:{{ $officer['email'] }}?subject=Copyright%20notice">{{ $officer['email'] }}</a><!--/email_off--> with the subject “Copyright notice”. To be valid, your notice must include:</p>
     <div class="table"><table>
         <thead><tr><th>#</th><th>What to include</th></tr></thead>
         <tbody>

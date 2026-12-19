@@ -39,7 +39,7 @@
     <ul>
         <li><strong>Already a customer?</strong> <a href="/support">Sign in and open Support</a> to create a ticket. You can follow the answer there.</li>
         <li><strong>Questions before you buy?</strong> <a href="{{ route('website.contact-us') }}">Send us a message</a> or <a href="/#demo">book a free demo</a>.</li>
-        <li><strong>Call or write to us:</strong> <a href="tel:{{ preg_replace('/\s+/', '', $phone) }}">{{ $phone }}</a> or <a href="mailto:{{ $email }}">{{ $email }}</a>.</li>
+        <li><strong>Call or write to us:</strong> <a href="tel:{{ preg_replace('/\s+/', '', $phone) }}">{{ $phone }}</a> or <!--email_off--><a href="mailto:{{ $email }}">{{ $email }}</a><!--/email_off-->.</li>
         <li><strong>Not happy with an answer?</strong> The <a href="{{ route('website.grievance') }}">Grievance Redressal Policy</a> explains how to complain and how fast we reply.</li>
     </ul>
 
