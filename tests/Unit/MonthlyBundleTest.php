@@ -13,9 +13,9 @@ class MonthlyBundleTest extends TestCase
         $this->assertSame(['launch', 'grow', 'scale'], MonthlyBundle::checkoutCodes());
         $this->assertSame(['Launch', 'Grow', 'Scale', 'Empire'], array_column(MonthlyBundle::packages(), 'name'));
         $expected = [
-            'launch' => [99900, 1200, '250.00', [3, 1, 1, 1, 5000]],
-            'grow' => [249900, 3000, '1,000.00', [10, 3, 1, 3, 25000]],
-            'scale' => [599900, 7200, '3,125.00', [25, 6, 3, 10, 100000]],
+            'launch' => [99900, 1100, '250.00', [3, 1, 1, 1, 5000]],
+            'grow' => [249900, 2800, '1,000.00', [10, 3, 1, 3, 25000]],
+            'scale' => [599900, 6600, '3,125.00', [25, 6, 3, 10, 100000]],
         ];
         foreach ($expected as $code => [$inr, $usd, $credits, $limits]) {
             $this->assertSame($inr, MonthlyBundle::price($code, 'INR'));
@@ -29,8 +29,10 @@ class MonthlyBundleTest extends TestCase
         MonthlyBundle::price('empire', 'INR');
     }
 
-    public function test_every_usd_price_follows_the_92_rupee_rule_with_ten_percent_rounded_up(): void
+    public function test_every_usd_price_is_the_rupee_price_at_92_with_no_markup_rounded_up(): void
     {
+        $this->assertSame(0, MonthlyBundle::data()['usd_rule']['markup_percent']);
+        $this->assertSame(600, MonthlyBundle::usdFromInr(50000), '₹500 is $5.43, rounded up to $6.');
         foreach (MonthlyBundle::checkoutCodes() as $code) {
             $this->assertSame(MonthlyBundle::usdFromInr(MonthlyBundle::price($code, 'INR')), MonthlyBundle::price($code, 'USD'), $code);
         }
