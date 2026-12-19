@@ -58,7 +58,7 @@ class OfficialWhatsappController extends Controller
         ], ['document_registration.required' => 'Please attach your business registration proof.', 'document_identity.required' => 'Please attach the owner\'s ID proof.',
             'consent.accepted' => 'Please confirm that the documents belong to this business.']);
 
-        $businessPublicId = (string) DB::table('businesses')->where('id', $businessId)->value('public_id');
+        $publicId = (string) Str::ulid();
         $documents = [];
         foreach (array_keys(WhatsappKycRequest::DOCUMENT_TYPES) as $type) {
             $file = $request->file('document_'.$type);
@@ -66,12 +66,13 @@ class OfficialWhatsappController extends Controller
                 continue;
             }
             // SECURITY: the stored name is ours (ULID + checked extension), never the uploader's file name.
-            $path = $file->storeAs('whatsapp-kyc/'.$businessPublicId, (string) Str::ulid().'.'.($file->extension() ?: 'bin'), self::DISK);
+            // Folder per request (its public id), so account deletion removes the whole folder (ErasureMap).
+            $path = $file->storeAs('whatsapp-kyc/'.$publicId, $type.'-'.(string) Str::ulid().'.'.($file->extension() ?: 'bin'), self::DISK);
             $documents[] = ['type' => $type, 'path' => $path, 'name' => Str::limit(preg_replace('/[^A-Za-z0-9._ -]/', '_', $file->getClientOriginalName()) ?: $type, 120, ''),
                 'mime' => (string) $file->getMimeType(), 'size' => $file->getSize()];
         }
         $kyc = WhatsappKycRequest::create([
-            'public_id' => (string) Str::ulid(), 'business_id' => $businessId, 'status' => 'pending',
+            'public_id' => $publicId, 'business_id' => $businessId, 'status' => 'pending',
             'legal_name' => $data['legal_name'], 'business_type' => $data['business_type'] ?? null, 'registration_number' => $data['registration_number'] ?? null,
             'contact_name' => $data['contact_name'], 'contact_phone' => $data['contact_phone'], 'website' => $data['website'] ?? null, 'address' => $data['address'] ?? null,
             'documents' => $documents, 'notes' => $data['notes'] ?? null, 'submitted_by' => $request->user()->id, 'submitted_at' => now(),

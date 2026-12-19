@@ -75,6 +75,7 @@ final class ErasureMap
             'whatsapp_templates' => $delete('Message templates of the business.'),
             'whatsapp_automation_rules' => $delete('Auto-reply rules of the business.'),
             'whatsapp_webhook_events' => $delete('Raw incoming WhatsApp events (full chat history). Linked to the business by the instance name inside the payload, or by phone_number_id.', ['handler' => 'whatsappWebhookEvents']),
+            'whatsapp_kyc_requests' => $delete('Documents and details sent for Official WhatsApp verification (KYC), with the uploaded files.', ['directories' => [['local', 'whatsapp-kyc/{public_id}']]]),
             'whatsapp_accounts' => $anonymize('Connected WhatsApp number: logged out at the provider, tokens cleared, number removed, soft-deleted.', [
                 'before' => 'queueWhatsappLogout',
                 'set' => [
@@ -375,6 +376,7 @@ final class ErasureMap
         'platform_feature_flags.updated_by', 'reengagement_campaigns.created_by', 'social_accounts.connected_by',
         'user_permission_overrides.created_by', 'website_scrape_jobs.requested_by', 'website_scrape_results.approved_by',
         'whatsapp_accounts.connected_by', 'whatsapp_automation_rules.created_by', 'whatsapp_human_takeovers.requested_by_user_id',
+        'whatsapp_kyc_requests.submitted_by', 'whatsapp_kyc_requests.reviewed_by',
         'whatsapp_messages.sender_user_id',
         'social_connections.user_id', 'social_posts.created_by', 'social_posts.approved_by', 'social_media.uploaded_by',
         'social_messages.sent_by', 'social_conversation_notes.user_id', 'social_automation_rules.created_by', 'social_audit_logs.user_id',
