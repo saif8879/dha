@@ -9,6 +9,7 @@ import '../data/social_repository.dart';
 import 'social_composer_screen.dart';
 import 'social_engagement_tabs.dart';
 import 'social_insights_tab.dart';
+import 'social_lead_ads_tab.dart';
 import 'social_posts_tab.dart';
 import 'social_shared.dart';
 
@@ -94,6 +95,7 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
             ('messages', 'Messages'),
             ('comments', 'Comments'),
             ('automation', 'AI Automation'),
+            ('leadads', 'Lead Ads'),
             ('insights', 'Insights'),
           ],
         'threads' => const [
@@ -640,9 +642,11 @@ class _SocialScreenState extends ConsumerState<SocialScreen>
       'accounts' => _accountsTab(),
       'posts' => SocialPostsTab(key: k, ctx: ctx),
       'calendar' => SocialCalendarTab(key: k, ctx: ctx),
-      'messages' => SocialMessagesTab(key: k, ctx: ctx),
+      'messages' => SocialMessagesTab(
+          key: k, ctx: ctx, tabIndex: _tabs.indexWhere((t) => t.$1 == 'messages')),
       'comments' => SocialCommentsTab(key: k, ctx: ctx),
       'automation' => SocialAutomationTab(key: k, ctx: ctx),
+      'leadads' => SocialLeadAdsTab(key: k, ctx: ctx),
       'insights' => SocialInsightsTab(key: k, ctx: ctx),
       _ => const SizedBox.shrink(),
     };

@@ -211,8 +211,56 @@ class _FakeServer {
         {'id': 'user-2', 'name': 'Asha Verma', 'role': 'Sales employee', 'is_me': false},
       ];
     }
+    // The account's posts read live from Instagram, and one post's comments.
+    if (path == '/accounts/instagram-1/posts') {
+      return {
+        'data': [
+          {
+            'id': '17890000000000001',
+            'caption': 'Live from Instagram',
+            'media_type': 'VIDEO',
+            'media_product_type': 'REELS',
+            'permalink': 'https://www.instagram.com/reel/abc/',
+            'timestamp': '2026-12-18T10:00:00+0000',
+            'like_count': 12,
+            'comments_count': 1,
+          }
+        ],
+        'next': null,
+      };
+    }
+    if (path == '/accounts/instagram-1/media/17890000000000001/comments') return [comment];
+    if (path == '/lead-forms') {
+      if (r.method == 'PUT') savedLeadForm = Map<String, dynamic>.from(r.data as Map);
+      return {
+        'meta_connected': true,
+        'webhook_ready': true,
+        'form_discovery': false,
+        'webhook_url': 'https://dhanode.test/api/v1/webhooks/meta/lead-ads',
+        'forms': [
+          {
+            'form_id': '123456789',
+            'name': 'Diwali offer form',
+            'status': 'active',
+            'field_mapping': {'budget_question': 'requirement'},
+            'pipeline_id': null,
+            'last_lead_at': '2026-12-18 10:00:00',
+            'leads': 4,
+          }
+        ],
+        'events': [
+          {'id': 1, 'form_id': '123456789', 'status': 'processed', 'error': null, 'received_at': '2026-12-18 10:00:00', 'platform': 'ig', 'lead_id': 'lead-1'},
+        ],
+        'pipelines': [
+          {'id': 'pipe-1', 'name': 'Sales'}
+        ],
+        'summary': {'instagram_leads': 4, 'facebook_leads': 0, 'failed': 0},
+      };
+    }
     return <String, dynamic>{};
   }
+
+  Map<String, dynamic>? savedLeadForm;
 }
 
 /// Uses the fake server for everything except the file upload, which needs a real file.
@@ -548,6 +596,50 @@ void main() {
     await tester.tap(find.text('Connect'));
     await tester.pumpAndSettle();
     expect(opened.single.host, 'threads.net');
+  });
+
+  testWidgets('posts tab also shows the account posts read live from Instagram, with their comments', (tester) async {
+    final server = await _pump(tester, tab: 'posts');
+    await tester.tap(find.text('On Instagram'));
+    await tester.pumpAndSettle();
+    expect(find.text('Live from Instagram'), findsOneWidget);
+    expect(find.text('Open on Instagram'), findsOneWidget);
+    await tester.tap(find.ancestor(of: find.text('Comments'), matching: find.byWidgetPredicate((w) => w is TextButton)));
+    await tester.pumpAndSettle();
+    expect(find.text('Comments on this post'), findsOneWidget);
+    expect(find.text('@priya.shops'), findsOneWidget);
+    expect(_called(server, 'GET', '/accounts/instagram-1/media/17890000000000001/comments'), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Lead Ads tab shows forms and leads and keeps the question mapping when saving', (tester) async {
+    final server = await _pump(tester, tab: 'leadads');
+    expect(find.text('Instagram Lead Ads leads'), findsOneWidget);
+    expect(find.text('Diwali offer form'), findsOneWidget);
+    expect(find.text('Open lead'), findsOneWidget);
+    await tester.tap(find.byTooltip('Form settings'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(server.savedLeadForm?['form_id'], '123456789');
+    expect(server.savedLeadForm?['field_mapping'], {'budget_question': 'requirement'});
+    expect(find.text('Form saved.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('messages filter by who is answering and refresh themselves while open', (tester) async {
+    final server = await _pump(tester, tab: 'messages');
+    await tester.tap(find.text('Team replying'));
+    await tester.pumpAndSettle();
+    final conversations = server.requests.where((r) => r.path.endsWith('/conversations')).toList();
+    expect(conversations.last.queryParameters['mode'], 'human');
+    await tester.pump(const Duration(seconds: 16));
+    await tester.pumpAndSettle();
+    final after = server.requests.where((r) => r.path.endsWith('/conversations')).toList();
+    expect(after.length, conversations.length + 1);
+    expect(after.last.queryParameters['mode'], 'human');
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('social overview fits a small phone with both platforms', (tester) async {

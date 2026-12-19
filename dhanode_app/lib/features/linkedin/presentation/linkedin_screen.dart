@@ -575,11 +575,39 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
     final s = liMap(_overview['summary']);
     final upcoming = liList(_overview['upcoming']);
     final scheduler = liMap(_overview['scheduler']);
+    final connections = liList(_overview['connections']);
+    final stuck = (liMap(_overview['queue'])['stuck'] as num?) ?? 0;
+    final schedulerOk = (scheduler['state'] ?? (scheduler['healthy'] == true ? 'running' : 'not_running')) == 'running';
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(padding: const EdgeInsets.all(16), children: [
         if (_overview['configured'] != true)
-          _banner('Setup required. ${_overview['setup_message'] ?? ''}', DhanodeColors.warningLight),
+          _banner('Setup required. ${_overview['setup_message'] ?? ''}', DhanodeColors.warningLight)
+        else if (connections.isEmpty)
+          _banner(
+              _can('manage')
+                  ? 'Connect a LinkedIn profile to start publishing.'
+                  : 'Connect a LinkedIn profile to start publishing. Ask a business admin to connect LinkedIn.',
+              DhanodeColors.warningLight,
+              button: _can('manage') ? 'Connect' : null,
+              onTap: _busy ? null : _connect),
+        // Same warnings as the website: posts stuck in the queue, access that ends soon or has ended,
+        // and a scheduler that does not run.
+        if (stuck > 0)
+          _banner(
+              '$stuck post(s) have been waiting to publish for more than 5 minutes. They will go out as soon as our system catches up. If this message stays, please contact support.',
+              DhanodeColors.errorLight),
+        for (final c in connections)
+          if (const {'expiring', 'expired', 'reconnect_required'}.contains(c['token_state']))
+            _banner(
+                '${c['name'] ?? 'LinkedIn'}: ${c['token_state'] == 'expiring' ? 'LinkedIn access ends in ${c['expires_in_days']} day(s).' : 'LinkedIn access has ended.'} Reconnect to keep scheduled posts going.',
+                c['token_state'] == 'expiring' ? DhanodeColors.warningLight : DhanodeColors.errorLight,
+                button: c['connected_by_me'] == true && _can('manage') ? 'Reconnect' : null,
+                onTap: _busy ? null : _connect),
+        if (!schedulerOk && _overview['configured'] == true)
+          _banner(
+              'Scheduled posts, recurring queues and videos are not being sent. ${liSchedulerText(scheduler, _timezone)} Publish now still works for text, link, photo and document posts.',
+              DhanodeColors.errorLight),
         if (_settings['automation_paused'] == true)
           _banner('Automation is paused. Scheduled posts wait until you resume.', DhanodeColors.warningLight,
               button: _can('manage') ? 'Resume' : null,
@@ -673,6 +701,13 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
                   Row(children: [
                     CircleAvatar(
                         backgroundColor: linkedInBlue.withValues(alpha: .12),
+                        // The LinkedIn profile picture, as on the website; the initial shows until it loads or if it fails.
+                        foregroundImage: (c['picture_url'] ?? '').toString().startsWith('https://')
+                            ? NetworkImage(c['picture_url'].toString())
+                            : null,
+                        onForegroundImageError: (c['picture_url'] ?? '').toString().startsWith('https://')
+                            ? (_, __) {}
+                            : null,
                         child: Text((c['name'] ?? '?').toString().characters.first,
                             style: const TextStyle(color: linkedInBlue, fontWeight: FontWeight.w800))),
                     const SizedBox(width: 10),
@@ -689,7 +724,9 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
                       style: const TextStyle(fontSize: 12, color: DhanodeColors.textSecondaryLight)),
                   Text(
                       [
-                        if (c['connected_by'] != null) 'Connected by ${c['connected_by']}',
+                        if (c['connected_by'] != null || c['connected_by_me'] == true)
+                          'Connected by ${c['connected_by_me'] == true ? 'you' : c['connected_by']}'
+                              '${c['connected_at'] != null ? ' · ${liWhen(c['connected_at'])}' : ''}',
                         if (c['last_checked_at'] != null) 'Last checked ${liWhen(c['last_checked_at'])}',
                       ].join(' · '),
                       style: const TextStyle(fontSize: 12, color: DhanodeColors.textSecondaryLight)),

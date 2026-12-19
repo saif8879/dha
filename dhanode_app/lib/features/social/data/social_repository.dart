@@ -1,7 +1,20 @@
+import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exceptions.dart';
+
+/// Sends the bytes [offset]..[end] of a video; reports that part's progress 0..1.
+typedef VideoPartSender = Future<Map<String, dynamic>> Function(
+    int offset, int end, void Function(double progress) progress);
+
+/// A video part the server did not take; [retryAfter] comes from the server's Retry-After.
+class UploadPartException extends ApiException {
+  final Duration? retryAfter;
+  UploadPartException(super.message, {super.statusCode, this.retryAfter});
+}
 
 /// Talks to the Dhanode Social API. Meta tokens and app secrets stay on the server.
 class SocialRepository {
@@ -135,10 +148,141 @@ class SocialRepository {
     }
   }
 
+  /// Videos bigger than this go up in parts, the same as the website (a phone connection drops less
+  /// of a 16 MB part than of a whole video, and servers refuse very large single requests).
+  static const videoPartBytes = 16 * 1024 * 1024;
+  static const minVideoPartBytes = 512 * 1024;
+  static const maxVideoBytes = 1024 * 1024 * 1024;
+
+  static bool isVideoName(String name) =>
+      RegExp(r'\.(mp4|mov)$', caseSensitive: false).hasMatch(name);
+
   /// Uploads a photo or video to a saved draft. [onProgress] gets 0..1.
+  /// A video over [videoPartBytes], or one the server refuses as too large, is sent in parts.
   Future<Map<String, dynamic>> upload(
       String business, String postId, String path, String name,
       {String role = 'item', void Function(double)? onProgress}) async {
+    final video = role == 'item' && isVideoName(name);
+    final size = await File(path).length();
+    if (video && size > maxVideoBytes) {
+      throw ApiException('Videos can be at most 1 GB.');
+    }
+    var partBytes = videoPartBytes;
+    if (!video || size <= videoPartBytes) {
+      try {
+        return await _uploadWhole(business, postId, path, name, role, onProgress);
+      } on ApiException catch (e) {
+        if (e.statusCode != 413) rethrow;
+        if (!video) {
+          throw ApiException('$name exceeds the server upload limit. Choose a smaller file.',
+              statusCode: 413);
+        }
+        partBytes = max(minVideoPartBytes, size ~/ 2);
+      }
+    }
+    final upload = newUploadId();
+    final file = await File(path).open();
+    try {
+      return await sendInParts(
+        size: size,
+        partBytes: partBytes,
+        onProgress: onProgress,
+        send: (offset, end, progress) async {
+          await file.setPosition(offset);
+          final bytes = await file.read(end - offset);
+          return _uploadPart(business, postId, upload, bytes, offset, size, name, progress);
+        },
+      );
+    } finally {
+      await file.close();
+    }
+  }
+
+  /// The 26 hex characters the server expects as the id of one video upload.
+  static String newUploadId() {
+    final random = Random.secure();
+    return List.generate(13, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  /// Sends a video part by part and returns the media the server made of it.
+  /// The server answers each part with how much it has (`received`) and the last one with the media.
+  /// A part the server finds too large is halved; a dropped connection, a server error or "too many
+  /// requests" is tried again twice. Parts already received are never sent again.
+  @visibleForTesting
+  static Future<Map<String, dynamic>> sendInParts({
+    required int size,
+    required VideoPartSender send,
+    int partBytes = videoPartBytes,
+    void Function(double)? onProgress,
+    Future<void> Function(Duration)? wait,
+  }) async {
+    final pause = wait ?? (Duration d) => Future<void>.delayed(d);
+    var offset = 0, retries = 0, chunk = partBytes;
+    while (offset < size) {
+      final start = offset;
+      final end = min(size, start + chunk);
+      try {
+        final result = await send(start, end, (p) => onProgress?.call((start + (end - start) * p) / size));
+        if (result['id'] != null) return result;
+        final received = (result['received'] as num?)?.toInt();
+        if (received != end || received! >= size) {
+          throw ApiException('The server did not finish the video upload. Choose the video again.');
+        }
+        offset = received;
+        retries = 0;
+      } on UploadPartException catch (e) {
+        if (e.statusCode == 413) {
+          if (end - start <= minVideoPartBytes) {
+            throw ApiException('The server refused even the smallest video part. Ask the platform administrator to check the upload limit.',
+                statusCode: 413);
+          }
+          chunk = max(minVideoPartBytes, (end - start) ~/ 2);
+          continue;
+        }
+        final status = e.statusCode ?? 0;
+        if ((status == 429 || status == 0 || status >= 500) && retries < 2) {
+          retries++;
+          await pause(status == 429 ? (e.retryAfter ?? const Duration(seconds: 60)) : Duration(seconds: retries));
+          continue;
+        }
+        rethrow;
+      }
+    }
+    throw ApiException('The server did not finish the video upload. Choose the video again.');
+  }
+
+  Future<Map<String, dynamic>> _uploadPart(String business, String postId, String upload, Uint8List bytes,
+      int offset, int size, String name, void Function(double) progress) async {
+    try {
+      final response = await _api.rawDio.post<dynamic>('${base(business)}/posts/$postId/media/uploads/$upload',
+          data: FormData.fromMap({
+            'chunk': MultipartFile.fromBytes(bytes, filename: 'video-part'),
+            'offset': offset,
+            'size': size,
+            'name': name,
+          }),
+          options: Options(
+              contentType: 'multipart/form-data',
+              sendTimeout: const Duration(minutes: 5),
+              receiveTimeout: const Duration(minutes: 5)),
+          onSendProgress: (sent, total) {
+            if (total > 0) progress(sent / total);
+          });
+      return map(map(response.data)['data']);
+    } on DioException catch (e) {
+      final body = map(e.response?.data);
+      final retryAfter = int.tryParse(e.response?.headers.value('retry-after') ?? '');
+      throw UploadPartException(
+          e.response == null
+              ? 'No connection. $name was not uploaded.'
+              : (body['message'] ?? '$name could not be uploaded (${e.response?.statusCode}).').toString(),
+          statusCode: e.response?.statusCode,
+          retryAfter: retryAfter == null ? null : Duration(seconds: retryAfter));
+    }
+  }
+
+  Future<Map<String, dynamic>> _uploadWhole(String business, String postId, String path, String name,
+      String role, void Function(double)? onProgress) async {
     try {
       final response = await _api.rawDio.post<dynamic>(
           '${base(business)}/posts/$postId/media',

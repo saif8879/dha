@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
+import 'social_live_posts.dart';
 import 'social_screen.dart';
 import 'social_shared.dart';
 
@@ -24,6 +25,8 @@ class SocialPostsTab extends StatefulWidget {
 class _SocialPostsTabState extends State<SocialPostsTab>
     with AutomaticKeepAliveClientMixin {
   String _filter = 'draft';
+  // 'mine': posts made in Dhanode; 'live': the account's posts read from Instagram or Threads.
+  String _mode = 'mine';
   final _items = <Map<String, dynamic>>[];
   int _page = 1, _pages = 1;
   bool _loading = true;
@@ -76,6 +79,34 @@ class _SocialPostsTabState extends State<SocialPostsTab>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final provider = widget.ctx.provider;
+    // Instagram and Threads also show the account's own posts, read live (as on the website).
+    if (provider != 'instagram' && provider != 'threads') return _saved();
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        child: SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: [
+              const ButtonSegment(
+                  value: 'mine', icon: Icon(Icons.collections_outlined), label: Text('In Dhanode')),
+              ButtonSegment(
+                  value: 'live',
+                  icon: Icon(soProviderIcon(provider)),
+                  label: Text('On ${soProviderLabel(provider)}')),
+            ],
+            selected: {_mode},
+            onSelectionChanged: (s) => setState(() => _mode = s.first),
+          ),
+        ),
+      ),
+      Expanded(child: _mode == 'live' ? SoLivePosts(ctx: widget.ctx) : _saved()),
+    ]);
+  }
+
+  Widget _saved() {
     return RefreshIndicator(
       onRefresh: () => _load(reset: true),
       child: ListView(padding: const EdgeInsets.all(16), children: [

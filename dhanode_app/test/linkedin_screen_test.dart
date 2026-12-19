@@ -21,6 +21,8 @@ class _FakeServer {
   bool configured = true;
   bool canManage = true;
   int connected = 1;
+  String tokenState = 'valid';
+  int stuck = 0;
   String connectUrl = 'https://www.linkedin.com/oauth/v2/authorization?response_type=code&state=abc';
   final requests = <RequestOptions>[];
   final postStatus = <String, String>{'p-draft': 'draft', 'p-failed': 'failed', 'p-check': 'verification_required'};
@@ -62,7 +64,9 @@ class _FakeServer {
               'id': 'conn-1',
               'name': 'Asha Patel',
               'status': 'connected',
-              'token_state': 'valid',
+              'token_state': tokenState,
+              'expires_in_days': 4,
+              'connected_by_me': true,
               'expires_at': '2027-02-10T10:00:00+05:30',
               'auto_refresh': false,
               'scopes': ['openid', 'profile', 'w_member_social'],
@@ -90,6 +94,7 @@ class _FakeServer {
         'upcoming': [],
         'settings': {'automation_paused': false, 'timezone': 'Asia/Kolkata'},
         'scheduler': {'healthy': true},
+        'queue': {'stuck': stuck},
         'templates': {'product_promotion': 'Product promotion', 'hiring': 'Hiring announcement'},
         'tones': ['professional', 'founder'],
         'limits': {'commentary_max': 3000, 'schedule_max_days': 30, 'max_images': 20, 'image_max_mb': 10, 'video_max_mb': 500, 'document_max_mb': 100},
@@ -182,6 +187,18 @@ void main() {
     final connect = tester.widget<FilledButton>(find.ancestor(of: find.text('Connect LinkedIn'), matching: find.byWidgetPredicate((w) => w is FilledButton)));
     expect(connect.onPressed, isNull);
     expect(find.textContaining('not set up on this server'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('like the website: access ending soon offers Reconnect, a stuck queue is explained', (tester) async {
+    await _pump(tester, setup: (s) {
+      s.tokenState = 'expiring';
+      s.stuck = 2;
+    });
+    expect(find.textContaining('LinkedIn access ends in 4 day(s)'), findsOneWidget);
+    expect(find.text('Reconnect'), findsOneWidget);
+    expect(find.textContaining('2 post(s) have been waiting to publish'), findsOneWidget);
+    expect(find.textContaining('are not being sent'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

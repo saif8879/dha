@@ -1,19 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/auth/auth_notifier.dart';
 import '../../../../core/links/app_link_service.dart';
 import '../../../../core/links/provider_links.dart';
 import '../../../../core/widgets/dhanode_logo.dart';
 import '../../data/meta_ad_repository.dart';
 
+/// Whether the signed-in role may do a Meta Ads action (meta.view, meta.create, meta.update), the same
+/// module the website and the API check. While the role is not known yet the server decides.
+bool metaAdsAllowed(WidgetRef ref, String permission) {
+  final user = ref.read(authProvider).user;
+  return user == null || user.hasPermission(permission);
+}
+
 // ==========================================================
 // Set_16 Screen: Meta Ads Manager Hub
 // ==========================================================
-class MetaAdsManagerScreen extends StatelessWidget {
+class MetaAdsManagerScreen extends ConsumerWidget {
   const MetaAdsManagerScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final canCreate = metaAdsAllowed(ref, 'meta.create');
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
@@ -68,6 +78,7 @@ class MetaAdsManagerScreen extends StatelessWidget {
                                   color: Colors.white70, fontSize: 12)),
                         ],
                       ),
+                      if (canCreate)
                       ElevatedButton.icon(
                         onPressed: () => context.push('/marketing/create-ad'),
                         icon: const Icon(Icons.add,
@@ -331,16 +342,16 @@ class QuickCreateMetaAdScreen extends StatelessWidget {
 // ==========================================================
 // Set_17 Screen: Social Connected Accounts & OAuth
 // ==========================================================
-class SocialConnectedAccountsScreen extends StatefulWidget {
+class SocialConnectedAccountsScreen extends ConsumerStatefulWidget {
   const SocialConnectedAccountsScreen({super.key});
 
   @override
-  State<SocialConnectedAccountsScreen> createState() =>
+  ConsumerState<SocialConnectedAccountsScreen> createState() =>
       _SocialConnectedAccountsScreenState();
 }
 
 class _SocialConnectedAccountsScreenState
-    extends State<SocialConnectedAccountsScreen> with WidgetsBindingObserver {
+    extends ConsumerState<SocialConnectedAccountsScreen> with WidgetsBindingObserver {
   final _repository = MetaAdRepository();
   late Future<List<Map<String, dynamic>>> _future;
   bool _working = false;
@@ -366,6 +377,10 @@ class _SocialConnectedAccountsScreenState
   }
 
   void _reload() => setState(() => _future = _repository.socialAccounts());
+
+  /// Connecting, reconnecting and disconnecting change the Meta account: the server asks for meta.update
+  /// (the website's Meta Ads pages check the same module). Unknown role: the server decides.
+  bool get _canManage => metaAdsAllowed(ref, 'meta.update');
 
   Future<void> _connect() async {
     setState(() => _working = true);
@@ -472,9 +487,14 @@ class _SocialConnectedAccountsScreenState
                     textAlign: TextAlign.center),
                 const SizedBox(height: 24),
                 FilledButton.icon(
-                    onPressed: _working ? null : _connect,
+                    onPressed: _working || !_canManage ? null : _connect,
                     icon: const Icon(Icons.link),
                     label: const Text('Connect Facebook')),
+                if (!_canManage)
+                  const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: Text('Your role cannot connect Facebook. Ask the business owner.',
+                          textAlign: TextAlign.center)),
               ]);
             }
             return ListView.separated(
@@ -483,6 +503,7 @@ class _SocialConnectedAccountsScreenState
               separatorBuilder: (_, __) => const SizedBox(height: 12),
               itemBuilder: (context, index) {
                 if (index == connected.length) {
+                  if (!_canManage) return const SizedBox.shrink();
                   return OutlinedButton.icon(
                       onPressed: _working ? null : _connect,
                       icon: const Icon(Icons.sync),
@@ -552,14 +573,15 @@ class _SocialConnectedAccountsScreenState
                       '$stateLabel • ${account['ad_account_count'] ?? 0} Ad Account(s)',
                       style: TextStyle(fontSize: 12, color: stateColor)),
                 ])),
-            PopupMenuButton<String>(
-              onSelected: (value) {
-                if (value == 'disconnect') _disconnect(account);
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'disconnect', child: Text('Disconnect'))
-              ],
-            ),
+            if (_canManage)
+              PopupMenuButton<String>(
+                onSelected: (value) {
+                  if (value == 'disconnect') _disconnect(account);
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'disconnect', child: Text('Disconnect'))
+                ],
+              ),
           ]),
           if (pages.isNotEmpty) ...[
             const Divider(height: 24),
@@ -589,7 +611,7 @@ class _SocialConnectedAccountsScreenState
                 child: Text(stateLabel,
                     style: TextStyle(
                         color: stateColor, fontWeight: FontWeight.w700))),
-            if (!ok)
+            if (!ok && _canManage)
               TextButton(
                   onPressed: _working ? null : _connect,
                   child: const Text('Reconnect')),

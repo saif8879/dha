@@ -1,7 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dhanode_app/core/network/api_client.dart';
 import 'package:dhanode_app/core/models/business_model.dart';
 import 'package:dhanode_app/core/tenant/tenant_notifier.dart';
@@ -18,6 +20,12 @@ class _PublishingTenant extends TenantNotifier {
 }
 
 void main() {
+  // The YouTube screens read the sign-in state; with nothing stored it is "signed out" and the server decides.
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+  });
+
   void api(Object? Function(RequestOptions) data) {
     ApiClient().rawDio.interceptors.clear();
     ApiClient().rawDio.interceptors.add(InterceptorsWrapper(

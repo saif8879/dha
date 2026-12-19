@@ -1,21 +1,31 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/auth/auth_notifier.dart';
 import '../../../../core/links/app_link_service.dart';
 import '../../../../core/links/provider_links.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/widgets/dhanode_authenticated_header.dart';
 
-class YouTubePublishScreen extends StatefulWidget {
+/// True when an upload has waited longer than the server's recovery interval (10 minutes): the website
+/// then says the upload worker is behind.
+bool youTubeStillQueued(Map post, DateTime now) {
+  if (post['status'] != 'queued') return false;
+  final created = DateTime.tryParse('${post['created_at'] ?? ''}');
+  return created != null && now.difference(created) > const Duration(minutes: 10);
+}
+
+class YouTubePublishScreen extends ConsumerStatefulWidget {
   const YouTubePublishScreen(
       {super.key, required this.businessId, this.assetId});
   final String businessId;
   final String? assetId;
   @override
-  State<YouTubePublishScreen> createState() => _YouTubePublishScreenState();
+  ConsumerState<YouTubePublishScreen> createState() => _YouTubePublishScreenState();
 }
 
-class _YouTubePublishScreenState extends State<YouTubePublishScreen> {
+class _YouTubePublishScreenState extends ConsumerState<YouTubePublishScreen> {
   final _api = ApiClient();
   final _title = TextEditingController();
   final _description = TextEditingController();
@@ -191,9 +201,18 @@ class _YouTubePublishScreenState extends State<YouTubePublishScreen> {
     });
   }
 
+  /// The same checks as the server: connecting, uploading and disconnecting need content.create,
+  /// retrying content.update. While the role is not known yet the buttons stay on and the server decides.
+  bool _can(String permission) {
+    final user = ref.watch(authProvider).user;
+    return user == null || user.hasPermission(permission);
+  }
+
   @override
   Widget build(BuildContext context) {
     final connected = _overview['connection']?['status'] == 'connected';
+    final canChange = _can('content.create');
+    final canRetry = _can('content.update');
     final posts = (_overview['posts'] as List? ?? []).whereType<Map>().toList();
     return Scaffold(
         backgroundColor: const Color(0xFFF5F7FB),
@@ -219,12 +238,18 @@ class _YouTubePublishScreenState extends State<YouTubePublishScreen> {
                               if (_overview['configured'] != true)
                                 const Text(
                                     'Administrator setup required: YouTube OAuth credentials and API access.'),
+                              if (!canChange)
+                                const Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 6),
+                                    child: Text(
+                                        'Your role can see YouTube uploads but cannot connect a channel or upload videos. Ask the business owner.')),
                               if (!connected)
                                 FilledButton.icon(
-                                    onPressed:
-                                        _busy || _overview['configured'] != true
-                                            ? null
-                                            : _connect,
+                                    onPressed: _busy ||
+                                            _overview['configured'] != true ||
+                                            !canChange
+                                        ? null
+                                        : _connect,
                                     icon: const Icon(Icons.play_circle_outline),
                                     label: const Text('Connect YouTube')),
                               if (connected &&
@@ -238,7 +263,7 @@ class _YouTubePublishScreenState extends State<YouTubePublishScreen> {
                               TextButton(
                                   onPressed: _busy ? null : _load,
                                   child: const Text('Refresh connection')),
-                              if (connected)
+                              if (connected && canChange)
                                 TextButton(
                                     onPressed: _busy
                                         ? null
@@ -288,6 +313,7 @@ class _YouTubePublishScreenState extends State<YouTubePublishScreen> {
                       child: Text(
                           'To upload a video, select the YouTube icon on a completed video in your Video Library.')),
                 if (connected &&
+                    canChange &&
                     widget.assetId != null &&
                     _overview['configured'] == true)
                   Card(
@@ -415,6 +441,11 @@ class _YouTubePublishScreenState extends State<YouTubePublishScreen> {
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w700)),
                                 Text('Status: ${post['status']}'),
+                                if (youTubeStillQueued(post, DateTime.now()))
+                                  const Text(
+                                      "Still waiting for the server's upload worker. Dhanode sends it again automatically every few minutes; if it keeps waiting, contact support.",
+                                      style: TextStyle(
+                                          fontSize: 12, color: Colors.black54)),
                                 if (post['publish_at'] != null)
                                   Text(
                                       'Scheduled: ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.parse(post['publish_at']).toUtc().add(const Duration(hours: 5, minutes: 30)))} IST'),
@@ -429,7 +460,7 @@ class _YouTubePublishScreenState extends State<YouTubePublishScreen> {
                                         'v': '${post['youtube_video_id']}'
                                       }).toString()),
                                       child: const Text('Open on YouTube')),
-                                if (post['status'] == 'failed')
+                                if (post['status'] == 'failed' && canRetry)
                                   TextButton(
                                       onPressed: _busy
                                           ? null
