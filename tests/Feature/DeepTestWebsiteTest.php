@@ -47,7 +47,7 @@ class DeepTestWebsiteTest extends TestCase
 
         $this->actingAs($owner)->withSession(['active_business_id' => $business])->get(route('admin.billing-credits.plan-comparison', ['plan' => 'grow']))->assertOk()
             ->assertSee('You picked Grow on our website.')->assertSee('Your pick')
-            ->assertSee('$30')->assertDontSee('₹2,499');
+            ->assertSee('$28')->assertDontSee('₹2,499');
         $this->actingAs($owner)->withSession(['active_business_id' => $business])->get(route('admin.billing-credits.plan-comparison', ['plan' => 'trial']))->assertOk()
             ->assertSee('You picked the free trial on our website.');
     }
@@ -84,7 +84,8 @@ class DeepTestWebsiteTest extends TestCase
         $response->assertInertia(fn ($page) => $page->component('Website/Pricing')
             ->where('bundle.currency_rule.credits_per.INR', '1')->where('bundle.currency_rule.credits_per.USD', '80')
             ->where('bundle.currency_rule.credit_price.INR', '₹1')->where('bundle.currency_rule.credit_price.USD', '$0.0125')
-            ->where('bundle.currency', 'USD')->where('bundle.currency_rule.markup_percent', 10));
+            ->where('bundle.currency', 'USD')->where('bundle.currency_rule.markup_percent', 0)->where('bundle.currency_rule.gst_percent', 18)
+            ->where('bundle.packages.0.price_with_gst', '₹1,178.82'));
 
         $rates = collect($response->viewData('page')['props']['bundle']['more_rates'])->keyBy('code');
         $this->assertSame(['ai_video', 'ai_prompt', 'social_caption', 'linkedin_post', 'brand_ambassador'], $rates->keys()->all());

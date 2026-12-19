@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web\BusinessAdmin;
 use App\Models\Invoice;
 use App\Services\Billing\AccountLimits;
 use App\Services\Billing\BillingAccount;
+use App\Services\Billing\BillingCountry;
 use App\Services\Billing\BundleCheckout;
 use App\Services\Billing\BundleWallet;
 use App\Services\Billing\CheckoutService;
@@ -12,7 +13,6 @@ use App\Services\Billing\MonthlyBundle;
 use App\Services\Billing\OrderSettlementService;
 use App\Services\Billing\PlanChanges;
 use App\Services\Billing\PlanCatalogService;
-use App\Services\Billing\VisitorCurrency;
 use App\Services\Payments\RazorpayGateway;
 use App\Services\Website\ContactMessageService;
 use Illuminate\Http\RedirectResponse;
@@ -28,7 +28,13 @@ use Symfony\Component\HttpFoundation\Response;
 /** Billing in the business panel: the Monthly Bundle package, add-ons, the account wallet, orders and invoices. */
 class BillingCreditsController
 {
-    public function __construct(private readonly VisitorCurrency $visitor) {}
+    public function __construct(private readonly BillingCountry $billing) {}
+
+    /** Rupees with GST for a business billed in India, US dollars without Indian GST everywhere else. */
+    private function currency(Request $request): string
+    {
+        return $this->billing->currency($request, $this->businessId());
+    }
 
     private function businessId(): int
     {
@@ -63,7 +69,7 @@ class BillingCreditsController
             'businesses' => $businesses, 'isOwner' => (int) request()->user()->id === $account->ownerId,
             'canBuyAddOns' => $account->live() && ! $account->onTrial() && in_array($account->planCode, MonthlyBundle::checkoutCodes(), true),
             'checkoutAvailable' => app(CheckoutService::class)->available(),
-            'purchaseCurrency' => $this->visitor->for($request),
+            'purchaseCurrency' => $this->currency($request),
             'changes' => app(PlanChanges::class), 'cancelled' => PlanChanges::cancelled($subscription),
             'addOnsNext' => $meta['add_ons_next'] ?? null,
             // The free trial button: once per account, so only while no business of the account ever had a package.
@@ -113,7 +119,7 @@ class BillingCreditsController
     public function planComparison(Request $r)
     {
         $account = $this->account();
-        $currency = $this->visitor->for($r);
+        $currency = $this->currency($r);
 
         return view('admin.billing-credits.plan-comparison', [
             'account' => $account, 'currency' => $currency, 'plans' => app(PlanCatalogService::class)->plans(),
@@ -140,7 +146,7 @@ class BillingCreditsController
     {
         $data = $r->validate($this->packageRules());
         $plan = DB::table('plans')->where('id', $data['plan_id'])->where('is_active', true)->firstOrFail();
-        $currency = $this->visitor->for($r);
+        $currency = $this->currency($r);
         $addOns = (array) ($data['add_ons'] ?? []);
         $coupon = $data['coupon_code'] ?? null;
         $couponError = null;
@@ -171,7 +177,7 @@ class BillingCreditsController
 
             return redirect()->route('admin.billing-credits.current-plan')->with('success', 'Your '.MonthlyBundle::trialDays().'-day free trial has started with '.MonthlyBundle::credits(MonthlyBundle::trialUnits()).' credits.');
         }
-        $built = $bundle->packageOrder($bid, (string) $p->code, $this->visitor->for($r), (array) ($d['add_ons'] ?? []),
+        $built = $bundle->packageOrder($bid, (string) $p->code, $this->currency($r), (array) ($d['add_ons'] ?? []),
             $d['idempotency_key'], $d['coupon_code'] ?? null, $d['quote'] ?? null);
 
         return $this->checkout($r, $checkout, $bid, $d['idempotency_key'], $built, 'Your package changes after the payment is confirmed.');
@@ -214,7 +220,7 @@ class BillingCreditsController
             'idempotency_key' => ['required', 'string', 'max:100'], 'currency' => ['nullable', Rule::in(MonthlyBundle::CURRENCIES)],
             'total_minor' => ['nullable', 'integer']]);
         $bid = $this->businessId();
-        $currency = $this->visitor->for($r);
+        $currency = $this->currency($r);
         $built = $bundle->addOnOrder($bid, (array) $d['add_ons'], $d['idempotency_key'], $currency);
         if ((isset($d['currency']) && $d['currency'] !== $currency)
             || (isset($d['total_minor']) && (int) $d['total_minor'] !== $built['order']['total_minor'])) {
@@ -231,7 +237,7 @@ class BillingCreditsController
         $d = $r->validate(['amount' => ['required', 'regex:/^\d{1,7}(\.\d{1,2})?$/'], 'currency' => ['nullable', Rule::in(MonthlyBundle::CURRENCIES)], 'idempotency_key' => ['required', 'string', 'max:100']],
             ['amount.required' => 'Enter the amount to add.', 'amount.regex' => 'Enter a positive amount in numbers, like 500 or 2.50.']);
         $bid = $this->businessId();
-        $currency = $this->visitor->for($r);
+        $currency = $this->currency($r);
         if (isset($d['currency']) && $d['currency'] !== $currency) {
             throw ValidationException::withMessages(['amount' => 'Your billing currency changed. Review the top-up amount and try again.']);
         }
@@ -298,7 +304,7 @@ class BillingCreditsController
         });
         $featureUsage = $this->featureUsage($walletIds->all());
         $transactions = DB::table('credit_transactions')->whereIn('wallet_id', $walletIds)->latest('id')->limit(10)->get();
-        $currency = $this->visitor->for($request);
+        $currency = $this->currency($request);
         $shortfall = session('credit_shortfall_units') ? $bundle->topUpForShortfall((int) session('credit_shortfall_units'), $currency) : null;
 
         return view('admin.billing-credits.credit-wallet', [
@@ -365,7 +371,7 @@ class BillingCreditsController
     /** The top-up page: any amount, or one of the ready amounts. */
     public function buyCreditPack(Request $request, BundleCheckout $bundle)
     {
-        $currency = $this->visitor->for($request);
+        $currency = $this->currency($request);
         $packs = DB::table('credit_packs')->where('is_active', true)->whereIn('currency', array_unique(['INR', $currency]))
             ->orderBy('sort_order')->get()->each(fn ($pack) => $pack->display_minor = $this->creditPackAmount($pack, $currency));
 
@@ -382,7 +388,7 @@ class BillingCreditsController
         $d = $r->validate(['credit_pack_id' => ['required', 'integer', 'exists:credit_packs,id'], 'idempotency_key' => ['required', 'string', 'max:100'],
             'price_minor' => ['nullable', 'integer'], 'currency' => ['nullable', Rule::in(MonthlyBundle::CURRENCIES)]]);
         $bid = $this->businessId();
-        $currency = $this->visitor->for($r);
+        $currency = $this->currency($r);
         $p = DB::table('credit_packs')->where('id', $d['credit_pack_id'])->where('is_active', true)
             ->whereIn('currency', array_unique(['INR', $currency]))->firstOrFail();
         $price = $this->creditPackAmount($p, $currency);

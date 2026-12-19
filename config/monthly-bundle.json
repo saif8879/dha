@@ -6,7 +6,7 @@
         "INR": { "symbol": "₹", "credits_per_unit": "1.00" },
         "USD": { "symbol": "$", "credits_per_unit": "80.00" }
     },
-    "usd_rule": { "inr_per_usd": 92, "markup_percent": 10, "rounding": "next_whole_dollar" },
+    "usd_rule": { "inr_per_usd": 92, "markup_percent": 0, "rounding": "next_whole_dollar" },
     "trial": { "days": 14, "credits": "62.50", "setup_fee_minor": { "INR": 0, "USD": 0 } },
     "usage_rates": {
         "ai_reply": { "name": "Standard AI reply", "credits": "0.25" },

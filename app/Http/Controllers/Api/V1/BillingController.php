@@ -9,6 +9,8 @@ use App\Services\Billing\PlanCatalogService;
 use App\Services\Billing\OrderSettlementService;
 use App\Services\Billing\BundleCheckout;
 use App\Services\Billing\BillingAccount;
+use App\Services\Billing\BillingCountry;
+use App\Services\Billing\PackageGst;
 use App\Services\Billing\MonthlyBundle;
 use App\Services\Billing\PlanChanges;
 use App\Services\Payments\RazorpayWebhook;
@@ -16,6 +18,7 @@ use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 class BillingController extends Controller
@@ -47,7 +50,7 @@ class BillingController extends Controller
         $businessId = (int) $request->attributes->get('business')->id;
         $data = $request->validate($this->packageRules());
         $plan = $this->packagePlan($data['plan_id']);
-        $currency = $data['currency'] ?? BillingAccount::forBusiness($businessId)->currency();
+        $currency = $this->billingCurrency($request, $businessId, $data['currency'] ?? null);
 
         return ApiResponse::success($bundle->packagePreview($businessId, $plan->code, $currency, (array) ($data['add_ons'] ?? []), $data['coupon_code'] ?? null), 'Price calculated');
     }
@@ -69,7 +72,7 @@ class BillingController extends Controller
         }
         $key = (string) ($request->header('Idempotency-Key') ?: ($data['idempotency_key'] ?? ''));
         abort_if($key === '', 422, 'Idempotency-Key header is required.');
-        $currency = $data['currency'] ?? BillingAccount::forBusiness((int) $business->id)->currency();
+        $currency = $this->billingCurrency($request, (int) $business->id, $data['currency'] ?? null);
         $built = $bundle->packageOrder((int) $business->id, (string) $plan->code, $currency, (array) ($data['add_ons'] ?? []), $key, $data['coupon_code'] ?? null, $data['quote'] ?? null);
         $built['order']['order_number'] = 'SUB-'.Str::upper(substr(hash('sha256', $business->id.'|'.$key), 0, 20));
         if ($checkout->available()) {
@@ -85,6 +88,22 @@ class BillingController extends Controller
 
         return ApiResponse::success(['order_public_id' => $order->public_id, 'status' => $order->status, 'plan' => $plan->code, 'currency' => $order->currency, 'total_minor' => (int) $order->total_minor, 'gateway_required' => true],
             'Plan change request created. Your plan changes only after verified payment.', 202);
+    }
+
+    /**
+     * The currency this business pays in: rupees with 18% GST in India, US dollars without GST elsewhere.
+     * Older apps let people pick a currency; a different one is refused, never swapped behind their back.
+     */
+    private function billingCurrency(Request $request, int $businessId, ?string $asked): string
+    {
+        $currency = app(BillingCountry::class)->currency($request, $businessId);
+        if ($asked !== null && $asked !== $currency) {
+            throw ValidationException::withMessages(['currency' => $currency === 'INR'
+                ? 'This business is billed in India, so it pays in rupees with 18% GST. Choose INR and try again.'
+                : 'This business is billed outside India, so it pays in US dollars without GST. Choose USD and try again.']);
+        }
+
+        return $currency;
     }
 
     private function packageRules(): array
@@ -118,6 +137,10 @@ class BillingController extends Controller
         ];
         $summary['package'] = ['code' => $account->live() ? $account->planCode : null, 'name' => $account->packageName(), 'currency' => $account->currency(),
             'period_end' => $account->live() ? $account->subscription->current_period_end : null];
+        // How new purchases are billed: the billing address decides, as on the website.
+        $currency = app(BillingCountry::class)->currency($request, (int) $business->id);
+        $summary['billing'] = ['country' => BillingCountry::of((int) $business->id), 'currency' => $currency,
+            'gst_percent' => $currency === 'INR' ? PackageGst::RATE_PERCENT : 0];
         $usage = DB::table('ai_generations')->where('business_id', $business->id)
             ->whereNotNull('branch_id')->where('status', 'completed')
             ->selectRaw('branch_id, COALESCE(SUM(credits_charged), 0) as credits_consumed')

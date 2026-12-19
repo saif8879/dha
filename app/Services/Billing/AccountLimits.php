@@ -97,7 +97,9 @@ final class AccountLimits
         $text = 'You have used all '.MonthlyBundle::count($limit).' '.($limit === 1 ? $one : $many).' in '.$package.'.';
         if ($account->live() && ! $account->onTrial() && MonthlyBundle::isAddOn($resource) && $account->planCode !== 'empire') {
             $request = request();
-            $currency = $request->routeIs('admin.*') ? app(VisitorCurrency::class)->for($request) : $account->currency();
+            $currency = $request->routeIs('admin.*')
+                ? app(BillingCountry::class)->currency($request, (int) session('active_business_id', $account->mainBusinessId))
+                : $account->currency();
             $text .= ' Add another '.$one.' for '.MonthlyBundle::money(MonthlyBundle::addOnPrice($resource, $currency), $currency).' a month in Billing > Current plan, or move to a bigger package.';
         } else {
             $text .= ' Choose a package in Billing to add more.';

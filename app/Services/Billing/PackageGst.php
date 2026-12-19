@@ -6,8 +6,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * GST on Monthly Bundle packages: 18% for businesses billed in India (CGST + SGST or UTGST in the supplier's state,
+ * IGST elsewhere in India). Businesses outside India pay in US dollars and are never charged Indian GST.
+ */
 final class PackageGst
 {
+    public const RATE_PERCENT = 18;
+
     private const STATES = [
         '01' => 'Jammu and Kashmir', '02' => 'Himachal Pradesh', '03' => 'Punjab', '04' => 'Chandigarh',
         '05' => 'Uttarakhand', '06' => 'Haryana', '07' => 'Delhi', '08' => 'Rajasthan', '09' => 'Uttar Pradesh',
@@ -23,11 +29,14 @@ final class PackageGst
     /** The tax amounts saved with the order, in paise or cents. */
     public function lines(int $businessId, string $currency, int $taxable): array
     {
+        if ($currency !== 'INR') {
+            return [];
+        }
         $supplier = (string) config('billing.package_gst.supplier_state');
         if (! isset(self::STATES[$supplier])) {
             throw new \LogicException('Invalid billing GST supplier state code.');
         }
-        $state = $this->placeOfSupply($businessId, $currency, $supplier);
+        $state = $this->placeOfSupply($businessId, $supplier);
         if ($state === null) {
             return [];
         }
@@ -45,16 +54,15 @@ final class PackageGst
         return $lines;
     }
 
-    private function placeOfSupply(int $businessId, string $currency, string $supplier): ?string
+    private function placeOfSupply(int $businessId, string $supplier): ?string
     {
         $address = BillingAccount::billingAddress($businessId);
         if ($address && $address->iso2 !== 'IN') {
             return null;
         }
 
-        $gstin = strtoupper(trim((string) DB::table('businesses')->where('id', $businessId)->value('gst_number')));
-        $state = substr($gstin, 0, 2);
-        if (preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/D', $gstin) && isset(self::STATES[$state])) {
+        $state = self::gstinState($businessId);
+        if ($state !== null) {
             return $state;
         }
 
@@ -73,6 +81,21 @@ final class PackageGst
             return $state === false ? $supplier : (string) $state;
         }
 
-        return $currency === 'INR' ? $supplier : null;
+        return $supplier;
+    }
+
+    /** A price with 18% GST added, as shown before checkout. Checkout itself splits it into CGST and SGST or IGST. */
+    public static function withGst(int $minor): int
+    {
+        return $minor + intdiv($minor * self::RATE_PERCENT * 100 + 5000, 10000);
+    }
+
+    /** The state code of the business's GSTIN, or null when it has no valid GSTIN. */
+    public static function gstinState(int $businessId): ?string
+    {
+        $gstin = strtoupper(trim((string) DB::table('businesses')->where('id', $businessId)->value('gst_number')));
+        $state = substr($gstin, 0, 2);
+
+        return preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/D', $gstin) && isset(self::STATES[$state]) ? $state : null;
     }
 }

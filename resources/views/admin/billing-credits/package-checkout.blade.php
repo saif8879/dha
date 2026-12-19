@@ -32,14 +32,24 @@
                 @if($summary['coupon'])
                     <tr><th scope="row" class="fw-normal">Discount ({{ $summary['coupon']['code'] }})</th><td class="text-end">{{ $money(-$summary['discount_minor']) }}</td></tr>
                 @endif
-                @foreach($summary['tax_lines'] as $tax)
-                    <tr><th scope="row" class="fw-normal">{{ $tax['name'] }}</th><td class="text-end">{{ $money($tax['amount_minor']) }}</td></tr>
-                @endforeach
+                <tr class="border-top"><th scope="row">Base price</th><td class="text-end">{{ $money($summary['taxable_minor']) }}</td></tr>
+                @if($summary['tax_lines'])
+                    <tr><th scope="row">GST ({{ \App\Services\Billing\PackageGst::RATE_PERCENT }}%)</th><td class="text-end">{{ $money($summary['tax_minor']) }}</td></tr>
+                    @foreach($summary['tax_lines'] as $tax)
+                        <tr class="small text-muted"><th scope="row" class="fw-normal ps-4">{{ $tax['name'] }}</th><td class="text-end">{{ $money($tax['amount_minor']) }}</td></tr>
+                    @endforeach
+                @else
+                    <tr><th scope="row" class="fw-normal">GST</th><td class="text-end">Not charged</td></tr>
+                @endif
             </tbody>
             <tfoot><tr><th scope="row">Total payable</th><td class="text-end fw-bold">{{ $money($summary['total_minor']) }}</td></tr></tfoot>
         </table>
         <p class="small text-muted">
-            @if($summary['tax_lines'])Place of supply · {{ $summary['tax_lines'][0]['place_of_supply'] }}. @endif
+            @if($summary['tax_lines'])
+                Billed in India, in rupees. Place of supply · {{ $summary['tax_lines'][0]['place_of_supply'] }}.
+            @elseif($currency === 'USD')
+                Billed outside India, in US dollars. No Indian GST is charged.
+            @endif
             <a href="{{ route('admin.business-setup.business-address') }}">Edit billing address</a>
         </p>
 

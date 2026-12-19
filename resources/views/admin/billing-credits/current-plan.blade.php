@@ -40,7 +40,7 @@
             @if($code && $code !== 'trial')<p class="bundle-tagline">“{{ $B::package($code)['tagline'] }}”</p>@endif
             @if($live)
                 <p class="bundle-note mb-0 mt-2">Cycle {{ \App\Support\IndiaTime::show($subscription->current_period_start, '—', 'd M Y') }} – {{ \App\Support\IndiaTime::show($subscription->current_period_end, '—', 'd M Y') }} · Billed in {{ $account->currency() }}</p>
-                @if($code && in_array($code, $B::checkoutCodes(), true))<p class="bundle-note mb-0">Current package price {{ $B::money($B::price($code, $purchaseCurrency), $purchaseCurrency) }} a month before taxes</p>@endif
+                @if($code && in_array($code, $B::checkoutCodes(), true))<p class="bundle-note mb-0">Current package price {{ $B::money($B::price($code, $purchaseCurrency), $purchaseCurrency) }} a month{{ $purchaseCurrency === 'INR' ? ' + '.\App\Services\Billing\PackageGst::RATE_PERCENT.'% GST' : ', no GST' }}</p>@endif
             @endif
             @if($live && $changes->paidCycle($account) && ! $cancelled && ! $nextPlan)<p class="bundle-note mb-0">Paid month by month: nothing is charged automatically. Renew before {{ \App\Support\IndiaTime::show($subscription->current_period_end, '—', 'd M Y') }} to keep the package.</p>@endif
             @if($nextPlan)<p class="bundle-note mb-0 text-success"><i class="bi bi-check2-circle"></i> Next cycle already paid: {{ $nextPlan }} in {{ $nextCurrency }}, starting {{ \App\Support\IndiaTime::show($subscription->current_period_end, '—', 'd M Y') }}.</p>@endif

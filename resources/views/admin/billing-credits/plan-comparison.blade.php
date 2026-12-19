@@ -1,6 +1,7 @@
 @extends('layouts.admin')
 @section('content')
 @php($B = \App\Services\Billing\MonthlyBundle::class)
+@php($G = \App\Services\Billing\PackageGst::class)
 @include('admin.billing-credits._bundle-styles')
 <x-page-header title="Choose a package" subtitle="Monthly Bundle: one subscription for your whole account. AI replies and images share the monthly credits." :breadcrumbs="['Dashboard'=>'/admin/dashboard/owner-dashboard','Billing'=>'#','Packages'=>'#']"/>
 {{-- The package picked on the website's pricing page stands out, and its button gets the focus. --}}
@@ -42,7 +43,7 @@
                 <textarea id="quote-note" name="message" class="form-control form-control-sm mb-2" rows="2" maxlength="2000"></textarea>
                 <button class="btn btn-navy w-100" @if($isChosen) autofocus @endif>Request a quote</button></form>
         @else
-            <div class="price">{{ $B::money($B::price($p['code'], $currency), $currency) }}</div><div class="bundle-note">per month, before taxes</div>
+            <div class="price">{{ $B::money($B::price($p['code'], $currency), $currency) }}</div><div class="bundle-note">{{ $currency === 'INR' ? 'per month + '.$G::RATE_PERCENT.'% GST · '.$B::money($G::withGst($B::price($p['code'], $currency)), $currency).' in all' : 'per month · no GST' }}</div>
             <ul>
                 <li><span>Included AI credits</span><span>{{ $B::count(intdiv($B::includedUnits($p['code']), 100)) }}</span></li>
                 <li><span>Team users</span><span>{{ $p['limits']['users'] }}</span></li>
@@ -84,5 +85,13 @@
         @foreach($B::usageRates() as $code => $rate)<tr><td>{{ $rate['name'] }}</td><td class="text-end fw-bold">{{ $B::credits($B::rateUnits($code)) }} credits</td></tr>@endforeach
     </tbody></table><p class="bundle-note px-3 py-2 mb-0">Included credits are used first and end with the cycle. Bought credits carry forward.</p></div></div>
 </div>
-<p class="bundle-note mt-3">Prices are before taxes and Meta delivery. @if($currency === 'USD')Dollar package and add-on prices use a reference exchange rate, plus {{ $B::data()['usd_rule']['markup_percent'] }}%, rounded up to a whole dollar. @endif Monthly Bundle v{{ $B::version() }}.</p>
+@php($markup = (int) $B::data()['usd_rule']['markup_percent'])
+<p class="bundle-note mt-3">
+    @if($currency === 'USD')
+        Businesses billed outside India pay in US dollars, and no Indian GST is charged. Dollar package and add-on prices are the rupee price at the latest ECB reference rate{{ $markup > 0 ? ', plus '.$markup.'%' : '' }}, rounded up to a whole dollar.
+    @else
+        Businesses billed in India pay {{ $G::RATE_PERCENT }}% GST on packages, shown at checkout before you pay.
+    @endif
+    Prices are before Meta delivery. Your <a href="{{ route('admin.business-setup.business-address') }}">billing address</a> decides the currency. Monthly Bundle v{{ $B::version() }}.
+</p>
 @endsection
