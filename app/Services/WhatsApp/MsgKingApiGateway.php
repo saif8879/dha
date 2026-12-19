@@ -4,9 +4,10 @@ namespace App\Services\WhatsApp;
 
 use App\Models\Business;
 use App\Models\MsgKingIntegration;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
-use RuntimeException;
 
 class MsgKingApiGateway
 {
@@ -37,7 +38,7 @@ class MsgKingApiGateway
     public function wabas(int $businessId): array
     {
         if ($this->allowedWabas($businessId) === []) {
-            throw new RuntimeException('No WhatsApp account is assigned to this business.');
+            throw new MsgKingException('No WhatsApp account is assigned to this business.', 422);
         }
 
         return $this->get($businessId, '/wabas');
@@ -61,12 +62,12 @@ class MsgKingApiGateway
     public function sendMessage(int $businessId, string $wabaId, string $to, string $message, string $idempotencyKey): array
     {
         $this->assertAllowedWaba($businessId, $wabaId);
-        $response = $this->client(true)
+        $response = $this->reach(fn () => $this->client(true)
             ->withHeader('Idempotency-Key', $idempotencyKey)
-            ->post('/messages/send', ['waba_id' => $wabaId, 'to' => $to, 'message' => $message]);
+            ->post('/messages/send', ['waba_id' => $wabaId, 'to' => $to, 'message' => $message]));
 
         if ($response->failed()) {
-            throw new RuntimeException($this->errorMessage($response->status(), $response->json()));
+            throw $this->failure($response->status(), $response->json());
         }
 
         return (array) ($response->json() ?? []);
@@ -101,9 +102,9 @@ class MsgKingApiGateway
         if (isset($query['waba_id'])) {
             $this->assertAllowedWaba($businessId, (string) $query['waba_id']);
         }
-        $response = $this->client()->get($path, $query);
+        $response = $this->reach(fn () => $this->client()->get($path, $query));
         if ($response->failed()) {
-            throw new RuntimeException($this->errorMessage($response->status(), $response->json()));
+            throw $this->failure($response->status(), $response->json());
         }
 
         $json = $response->json();
@@ -115,7 +116,7 @@ class MsgKingApiGateway
     {
         $key = $this->apiKey($reply);
         if (! filled($key)) {
-            throw new RuntimeException('WhatsApp Broadcast is not set up for this business yet.');
+            throw new MsgKingException('WhatsApp Broadcast is not set up for this business yet.', 422);
         }
 
         return Http::baseUrl(rtrim((string) config('services.msgking.base_url'), '/'))
@@ -136,24 +137,41 @@ class MsgKingApiGateway
     {
         $allowed = $this->allowedWabas($businessId);
         if ($allowed === [] || ! in_array($wabaId, $allowed, true)) {
-            throw new RuntimeException('This WhatsApp account is not linked to your business.');
+            throw new MsgKingException('This WhatsApp account is not linked to your business.', 403);
+        }
+    }
+
+    /** Sends the request. When the service cannot be reached at all, says so in plain words instead of a network error. */
+    private function reach(callable $request): Response
+    {
+        try {
+            return $request();
+        } catch (ConnectionException) {
+            throw new MsgKingException('WhatsApp Broadcast is busy right now. Please try again in a few minutes.', 503);
         }
     }
 
     /** Plain words for the business owner. The service's own reply is kept short and never names the service. */
-    private function errorMessage(int $status, mixed $body): string
+    private function failure(int $status, mixed $body): MsgKingException
     {
         $provider = is_array($body) ? data_get($body, 'message', data_get($body, 'error.message')) : null;
-        $safe = match ($status) {
-            401, 403 => 'WhatsApp Broadcast could not open your WhatsApp account. Please contact support.',
-            404 => 'This message or report was not found.',
-            409 => 'This message was already sent.',
-            429 => 'Too many messages were sent. Please wait a few minutes and try again.',
-            502, 503 => 'WhatsApp Broadcast is busy right now. Please try again in a few minutes.',
-            default => 'The message could not be sent. Please try again.',
+        [$safe, $apiStatus] = match ($status) {
+            // The service refused our own key: the business can do nothing about it, so it is not their error.
+            401, 403 => ['WhatsApp Broadcast could not open your WhatsApp account. Please contact support.', 502],
+            404 => ['This message or report was not found.', 404],
+            409 => ['This message was already sent.', 409],
+            429 => ['Too many messages were sent. Please wait a few minutes and try again.', 429],
+            500, 502, 503, 504 => ['WhatsApp Broadcast is busy right now. Please try again in a few minutes.', 503],
+            default => ['The message could not be sent. Please try again.', 422],
         };
-        $provider = $provider ? trim((string) preg_replace('/\b(msg\s*king|message\s*king)\b/i', 'WhatsApp service', (string) $provider)) : null;
+        $provider = is_scalar($provider) ? self::withoutServiceName((string) $provider) : '';
 
-        return $provider ? $safe.' ('.str($provider)->limit(200).')' : $safe;
+        return new MsgKingException($provider !== '' ? $safe.' ('.str($provider)->limit(200).')' : $safe, $apiStatus);
+    }
+
+    /** Text from the service, with its name and web address replaced, so the business owner never sees them. */
+    public static function withoutServiceName(string $text): string
+    {
+        return trim((string) preg_replace('/\b(?:msg\s*king|message\s*king)(?:\s*cloud)?(?:\.com)?/i', 'WhatsApp service', $text));
     }
 }

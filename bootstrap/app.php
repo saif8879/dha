@@ -43,6 +43,12 @@ $app = Application::configure(basePath: dirname(__DIR__))
                 return \App\Support\ProviderFailureResponse::render($e);
             }
         });
+        // WhatsApp Broadcast refused or could not be reached: the app shows the reason instead of "Server Error".
+        $exceptions->render(function (\App\Services\WhatsApp\MsgKingException $e, Request $request) {
+            if ($request->is('api/*')) {
+                return ApiResponse::error($e->getMessage(), 'WHATSAPP_SERVICE_ERROR', $e->status);
+            }
+        });
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());
         $exceptions->render(function (ValidationException $e, Request $request) {
             if ($request->is('api/*')) {

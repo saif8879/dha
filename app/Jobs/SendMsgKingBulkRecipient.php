@@ -73,30 +73,6 @@ class SendMsgKingBulkRecipient implements ShouldQueue
 
     private function refreshCampaign(int $campaignId, ?string $error = null): void
     {
-        DB::transaction(function () use ($campaignId, $error): void {
-            $campaign = MsgKingBulkCampaign::lockForUpdate()->find($campaignId);
-            if ($campaign) {
-                $this->updateCounts($campaign, $error);
-            }
-        });
-    }
-
-    private function updateCounts(MsgKingBulkCampaign $campaign, ?string $error): void
-    {
-        $counts = $campaign->recipients()
-            ->selectRaw("SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent_count")
-            ->selectRaw("SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed_count")
-            ->selectRaw("SUM(CASE WHEN status IN ('pending','sending','retrying') THEN 1 ELSE 0 END) AS open_count")
-            ->first();
-        $updates = [
-            'sent_count' => (int) $counts->sent_count,
-            'failed_count' => (int) $counts->failed_count,
-            'last_error' => $error ? Str::limit($error, 2000, '') : ($counts->failed_count ? $campaign->last_error : null),
-        ];
-        if ((int) $counts->open_count === 0) {
-            $updates['status'] = (int) $counts->failed_count > 0 ? 'completed_with_errors' : 'completed';
-            $updates['completed_at'] = now();
-        }
-        $campaign->update($updates);
+        MsgKingBulkCampaign::refreshCounts($campaignId, $error);
     }
 }

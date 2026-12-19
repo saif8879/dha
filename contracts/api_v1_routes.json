@@ -1658,14 +1658,6 @@
     },
     {
         "methods": [
-            "POST"
-        ],
-        "uri": "api/v1/businesses/{business}/msgking/settings",
-        "name": "api.v1.msgking.settings",
-        "action": "App\\Http\\Controllers\\Api\\V1\\MsgKingController@settings"
-    },
-    {
-        "methods": [
             "GET"
         ],
         "uri": "api/v1/businesses/{business}/msgking",

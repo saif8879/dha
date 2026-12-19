@@ -229,6 +229,7 @@ Route::prefix('admin')->name('platform-admin.')->group(function (): void {
         Route::get('businesses/{business}', [PlatformAdminBusinessController::class, 'show'])->name('businesses.show');
         Route::patch('businesses/{business}/status', [PlatformAdminBusinessController::class, 'status'])->name('businesses.status');
         Route::post('businesses/{business}/credits', [PlatformAdminBusinessController::class, 'adjustCredits'])->middleware('throttle:30,1,platform-credits')->name('businesses.credits.adjust');
+        Route::post('businesses/{business}/whatsapp-broadcast', [PlatformAdminBusinessController::class, 'whatsappBroadcast'])->middleware('throttle:30,1')->name('businesses.whatsapp-broadcast');
         Route::post('businesses/{business}/empire', [PlatformAdminBusinessController::class, 'startEmpire'])->middleware('throttle:10,1,platform-credits')->name('businesses.empire');
         Route::post('businesses/{business}/limit-reviews/{review}', [PlatformAdminBusinessController::class, 'resolveLimitReview'])->whereNumber('review')->name('businesses.limit-reviews.resolve');
         Route::get('users', [PlatformAdminUserController::class, 'index'])->name('users.index');
@@ -498,7 +499,6 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('whatsapp/conversation-details/{id}', [WhatsappController::class, 'conversationDetails'])->name('whatsapp.conversation-details');
         Route::get('whatsapp/message-composer', [WhatsappController::class, 'composer'])->name('whatsapp.message-composer');
         Route::get('whatsapp/msgking', [MsgKingController::class, 'index'])->name('whatsapp.msgking');
-        Route::post('whatsapp/msgking/settings', [MsgKingController::class, 'settings'])->name('whatsapp.msgking.settings');
         Route::post('whatsapp/msgking/send', [MsgKingController::class, 'send'])->name('whatsapp.msgking.send');
         Route::post('whatsapp/msgking/bulk', [MsgKingController::class, 'bulk'])->name('whatsapp.msgking.bulk');
         Route::get('whatsapp/msgking/campaigns/{campaign}', [MsgKingController::class, 'campaign'])->name('whatsapp.msgking.campaign');
