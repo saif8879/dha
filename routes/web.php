@@ -501,6 +501,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('whatsapp/conversations/{conversation}/takeover', [WhatsappController::class, 'takeover'])->name('whatsapp.takeover');
         Route::post('whatsapp/conversations/{conversation}/release-to-ai', [WhatsappController::class, 'releaseToAi'])->name('whatsapp.release-to-ai');
         Route::post('whatsapp/accounts/{account}/disconnect', [WhatsappController::class, 'disconnect'])->name('whatsapp.disconnect');
+        Route::post('whatsapp/accounts/{account}/default', [WhatsappController::class, 'setDefault'])->name('whatsapp.default');
         Route::get('whatsapp/conversation-details/{id}', [WhatsappController::class, 'conversationDetails'])->name('whatsapp.conversation-details');
         Route::get('whatsapp/message-composer', [WhatsappController::class, 'composer'])->name('whatsapp.message-composer');
         Route::get('whatsapp/msgking', [MsgKingController::class, 'index'])->name('whatsapp.msgking');

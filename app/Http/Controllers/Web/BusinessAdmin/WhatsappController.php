@@ -30,14 +30,17 @@ class WhatsappController extends Controller
         $businessId = $this->businessId();
         $scope = $request->input('branch_id');
         $branchId = $scope === 'business' ? null : $this->branchId($scope);
+        // Connected numbers by default. "Disconnected" shows numbers that can be reconnected; unfinished QR scans never show.
+        $status = in_array($request->input('status'), ['disconnected', 'all'], true) ? $request->input('status') : 'connected';
         $accounts = DB::table('whatsapp_accounts')->leftJoin('branches', 'branches.id', '=', 'whatsapp_accounts.branch_id')
             ->where('whatsapp_accounts.business_id', $businessId)->whereNull('whatsapp_accounts.deleted_at')
-            ->where('whatsapp_accounts.connection_status', 'connected')
+            ->whereIn('whatsapp_accounts.connection_status', $status === 'all' ? ['connected', 'disconnected'] : [$status])
             ->when($request->filled('branch_id'), fn ($query) => $branchId ? $query->where('whatsapp_accounts.branch_id', $branchId) : $query->whereNull('whatsapp_accounts.branch_id'))
-            ->select(['whatsapp_accounts.*', 'branches.name as branch_name'])->latest('whatsapp_accounts.id')->paginate(15)->withQueryString();
+            ->select(['whatsapp_accounts.*', 'branches.name as branch_name', 'branches.public_id as branch_public_id'])->orderByDesc('whatsapp_accounts.is_default')->latest('whatsapp_accounts.id')->paginate(15)->withQueryString();
         $branches = DB::table('branches')->where('business_id', $businessId)->whereNull('deleted_at')->where('status', 'active')->orderBy('name')->get(['id', 'public_id', 'name']);
+        $hasConnected = DB::table('whatsapp_accounts')->where('business_id', $businessId)->whereNull('deleted_at')->where('connection_status', 'connected')->exists();
 
-        return view('admin.whatsapp.whatsapp-accounts', compact('accounts', 'branches'));
+        return view('admin.whatsapp.whatsapp-accounts', compact('accounts', 'branches', 'status', 'hasConnected'));
     }
 
     // 053: Connect WhatsApp Account
@@ -46,8 +49,11 @@ class WhatsappController extends Controller
         $branches = DB::table('branches')->where('business_id', $this->businessId())->whereNull('deleted_at')->where('status', 'active')->orderBy('name')->get(['public_id', 'name']);
         // Same check as "Connect an App": when WhatsApp is not set up on the server, say so instead of a QR button that fails.
         $ready = EvolutionApiGateway::configured();
+        // With no current number yet, the new one becomes current unless the person unticks it.
+        $hasDefault = DB::table('whatsapp_accounts')->where('business_id', $this->businessId())->whereNull('deleted_at')->where('connection_status', 'connected')->where('is_default', true)->exists();
+        $selectedBranch = (string) request('branch_id', '');
 
-        return view('admin.whatsapp.connect-whatsapp-account', compact('branches', 'ready'));
+        return view('admin.whatsapp.connect-whatsapp-account', compact('branches', 'ready', 'hasDefault', 'selectedBranch'));
     }
 
     public function startQrSession(Request $request)
@@ -87,6 +93,7 @@ class WhatsappController extends Controller
             'settings' => [
                 'mode' => 'qr',
                 'instance_name' => $instanceName,
+                'make_default' => $request->boolean('make_default'),
                 'qr_started_at' => now()->toIso8601String(),
                 'provider_payload' => $this->redactPayload($qr),
             ],
@@ -143,18 +150,33 @@ class WhatsappController extends Controller
 
         $connected = in_array($state, ['open', 'connected', 'online'], true);
         $qr = $connected ? ['qr_code' => null, 'qr_code_image' => null] : $this->evolution->qrFromPayload($statePayload);
+        if (! $connected && ! $qr['qr_code']) {
+            // The state call does not carry a QR; WhatsApp rotates it every few seconds, so ask for the current one.
+            $qr = rescue(fn () => $this->evolution->qrFromPayload($this->evolution->connect($instance)), $qr, false);
+        }
         $settings = array_merge(json_decode($account->settings ?: '{}', true) ?: [], [
             'last_state_payload' => $this->redactPayload($statePayload),
             'last_qr_code' => $qr['qr_code'],
             'last_checked_at' => now()->toIso8601String(),
         ]);
 
-        DB::table('whatsapp_accounts')->where('id', $account->id)->update([
+        $values = [
             'connection_status' => $connected ? 'connected' : 'qr_pending',
             'connected_at' => $connected ? ($account->connected_at ?: now()) : $account->connected_at,
             'settings' => json_encode($settings),
             'updated_at' => now(),
-        ]);
+        ];
+        if ($connected) {
+            $values += $this->connectedNumberDetails($instance);
+            $values['disconnected_at'] = null;
+            $hasDefault = DB::table('whatsapp_accounts')->where('business_id', $business->id)->whereNull('deleted_at')
+                ->where('connection_status', 'connected')->where('is_default', true)->where('id', '!=', $account->id)->exists();
+            if (! empty($settings['make_default']) || ! $hasDefault) {
+                DB::table('whatsapp_accounts')->where('business_id', $business->id)->update(['is_default' => false]);
+                $values['is_default'] = true;
+            }
+        }
+        DB::table('whatsapp_accounts')->where('id', $account->id)->update($values);
 
         return ApiResponse::success([
             'instance_name' => $instance,
@@ -222,7 +244,7 @@ class WhatsappController extends Controller
             $this->markConversationRead($selectedConversation);
         }
         $unreadCount = $this->unreadCountValue($businessId, $branchId, $userId);
-        $accounts = WhatsappAccount::where('business_id', $businessId)->where('connection_status', 'connected')->whereNull('deleted_at')->orderBy('display_phone_number')->get(['id', 'public_id', 'display_phone_number', 'connection_status']);
+        $accounts = WhatsappAccount::where('business_id', $businessId)->where('connection_status', 'connected')->whereNull('deleted_at')->orderByDesc('is_default')->orderBy('display_phone_number')->get(['id', 'public_id', 'display_phone_number', 'connection_status', 'is_default']);
         $aiSettings = DB::table('business_ai_settings')->where('business_id', $businessId)->where(fn ($q) => $q->where('branch_id', $branchId)->orWhereNull('branch_id'))->orderByRaw('branch_id IS NULL')->first();
         $trainingReady = DB::table('business_training_sessions')->where('business_id', $businessId)->where(fn ($q) => $q->where('branch_id', $branchId)->orWhereNull('branch_id'))->where('status', 'published')->exists();
 
@@ -500,6 +522,36 @@ class WhatsappController extends Controller
     public function automationRules()
     {
         return app(\App\Services\WebParity\ConnectionRecordsService::class)->automationRules($this->businessId());
+    }
+
+    /** The real phone number and profile name of a linked instance; nothing when the gateway cannot say. */
+    private function connectedNumberDetails(string $instance): array
+    {
+        $details = rescue(fn () => $this->evolution->instance($instance), [], false);
+        $number = preg_replace('/\D+/', '', (string) (data_get($details, 'number') ?: strtok((string) data_get($details, 'ownerJid'), '@')));
+        $values = [];
+        if ($number) {
+            $values['display_phone_number'] = '+'.$number;
+        }
+        if (filled(data_get($details, 'profileName'))) {
+            $values['business_account_name'] = (string) data_get($details, 'profileName');
+        }
+
+        return $values;
+    }
+
+    /** Makes one connected number the business's current number. */
+    public function setDefault(string $account)
+    {
+        $businessId = $this->businessId();
+        $item = WhatsappAccount::where('business_id', $businessId)->where('public_id', $account)->whereNull('deleted_at')->firstOrFail();
+        abort_unless($item->connection_status === 'connected', 422, 'Connect this number first, then make it the current number.');
+        DB::transaction(function () use ($businessId, $item): void {
+            WhatsappAccount::where('business_id', $businessId)->where('id', '!=', $item->id)->update(['is_default' => false]);
+            $item->update(['is_default' => true]);
+        });
+
+        return back()->with('success', $item->display_phone_number.' is now the current WhatsApp number.');
     }
 
     private function businessId(): int
