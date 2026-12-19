@@ -59,11 +59,21 @@ class SocialEntitlements
         ];
     }
 
-    public function assertCanConnect(int $businessId, string $provider, ?string $providerUserId = null): void
+    /**
+     * Refuses a connection the plan has no room for. Renewing a sign-in that already counts is not a new account:
+     * $providerUserId (known after sign-in) leaves that account's own connection out of the count, and
+     * $renewingUserId (before sign-in, when the account is not known yet) leaves out one connection of that person,
+     * so someone whose sign-in expired can start reconnecting on a full plan. Signing in as another account is still
+     * checked with $providerUserId when Instagram or Threads returns.
+     */
+    public function assertCanConnect(int $businessId, string $provider, ?string $providerUserId = null, ?int $renewingUserId = null): void
     {
         $plan = $this->for($businessId, $provider);
-        $existing = SocialConnection::where('business_id', $businessId)->where('provider', $provider)->where('status', '!=', 'disconnected')
-            ->when($providerUserId, fn ($q) => $q->where('provider_user_id', '!=', $providerUserId))->count();
+        $connections = SocialConnection::where('business_id', $businessId)->where('provider', $provider)->where('status', '!=', 'disconnected');
+        $existing = (clone $connections)->when($providerUserId, fn ($q) => $q->where('provider_user_id', '!=', $providerUserId))->count();
+        if ($renewingUserId !== null && (clone $connections)->where('user_id', $renewingUserId)->exists()) {
+            $existing--;
+        }
         if ($plan['accounts'] !== null && $existing >= $plan['accounts']) {
             throw ValidationException::withMessages(['plan' => 'Your plan allows '.$plan['accounts'].' connected '.self::label($provider).' account(s). Disconnect one first.']);
         }
