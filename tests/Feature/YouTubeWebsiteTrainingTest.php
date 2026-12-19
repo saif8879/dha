@@ -155,7 +155,7 @@ class YouTubeWebsiteTrainingTest extends TestCase
         $asset = $this->asset($business);
         $asset->update(['status' => 'processing']);
         $asset->aiGeneration->update(['request_metadata' => ['scheduled_job_id' => $id]]);
-        $this->mock(MediaTrainingGateService::class)->shouldReceive('ensureEligible')->once()->andReturn([]);
+        $this->mock(MediaTrainingGateService::class)->shouldNotReceive('ensureEligible');
         $videos = $this->mock(MarketingVideoService::class);
         $videos->shouldReceive('start')->once()->andReturnUsing(function () use ($asset) {
             PollVideoGeneration::dispatch($asset->public_id)->delay(now()->addSeconds(10));

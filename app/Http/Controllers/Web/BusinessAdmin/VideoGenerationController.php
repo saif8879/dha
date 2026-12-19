@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Jobs\ExecuteScheduledAiGeneration;
 use App\Models\Business;
 use App\Services\AI\MarketingVideoService;
-use App\Services\AI\MediaTrainingGateService;
 use App\Services\Billing\CreditReservationService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -16,7 +15,7 @@ use Illuminate\Validation\Rule;
 
 class VideoGenerationController extends Controller
 {
-    public function __construct(private MarketingVideoService $videos, private MediaTrainingGateService $gate, private CreditReservationService $reservations) {}
+    public function __construct(private MarketingVideoService $videos, private CreditReservationService $reservations) {}
 
     private function business(): Business
     {
@@ -51,7 +50,6 @@ class VideoGenerationController extends Controller
         } else {
             $data['brand_ambassador_id'] = null;
         }
-        $this->gate->ensureEligible($business->id, $branchId);
         $config = $this->videos->configuration($business);
         $model = collect($config['models'])->firstWhere('id', (int) $data['model_id']);
         abort_unless($model && $model['available'], 422, MarketingVideoService::UNAVAILABLE);

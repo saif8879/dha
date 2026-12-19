@@ -121,12 +121,12 @@ class AiContentController extends Controller
     // 122: Video Generation
     public function videoGen()
     {
-        return view('admin.ai-content.video-generation', $this->studioContext());
+        return view('admin.ai-content.video-generation', $this->apiContext());
     }
 
     public function motionStudio()
     {
-        return view('admin.ai-content.motion-studio', $this->studioContext());
+        return view('admin.ai-content.motion-studio', $this->apiContext());
     }
 
     public function productCatalog()

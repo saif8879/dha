@@ -243,8 +243,11 @@ class ThirdReportGapsTest extends TestCase
         // With an active branch every page speaks about that branch, and the list shows it as selected.
         $active = fn () => $this->actingAs($this->owner)->withSession(['active_business_id' => $this->business->id, 'active_branch_id' => $branch->id]);
         $active()->get(route('admin.ai-training.training-session'))->assertOk()->assertSee('0% trained')->assertSee('<option value="'.$branch->public_id.'" selected', false);
-        foreach (['image-generation', 'video-generation', 'motion-studio'] as $page) {
-            $active()->get(route('admin.ai-content.'.$page))->assertOk()->assertSee('is 0% complete')->assertSee('branch_id='.$branch->public_id, false);
+        $active()->get(route('admin.ai-content.image-generation'))->assertOk()->assertSee('is 0% complete')->assertSee('branch_id='.$branch->public_id, false);
+        // Videos have no training rule: no progress banner and no "Finish AI Training" note.
+        foreach (['video-generation', 'motion-studio'] as $page) {
+            $active()->get(route('admin.ai-content.'.$page))->assertOk()->assertDontSee('is 0% complete')->assertDontSee('Open AI Training')
+                ->assertSee('trainingReady = true', false);
         }
 
         $this->train(['business_info', 'offerings', 'pricing_taxes', 'policies'], $branch->id);

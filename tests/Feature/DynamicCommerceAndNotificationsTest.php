@@ -1183,7 +1183,7 @@ class DynamicCommerceAndNotificationsTest extends TestCase
             ->assertOk()->assertJsonPath('data.question.question', 'Aapka business customers ko kaun-kaun si services ya products provide karta hai?');
     }
 
-    public function test_image_and_video_generation_require_fifty_percent_training_in_the_exact_scope(): void
+    public function test_image_generation_requires_fifty_percent_training_in_the_exact_scope_and_video_does_not(): void
     {
         [$user, $business] = $this->tenant('media-training-gate@example.test');
         $businessId = DB::table('businesses')->where('public_id', $business)->value('id');
@@ -1199,10 +1199,12 @@ class DynamicCommerceAndNotificationsTest extends TestCase
 
         $auth->postJson("/api/v1/businesses/$business/images/generate", [
             'prompt' => 'Premium launch', 'aspect_ratio' => '1:1', 'model_id' => $imageModel,
-        ])->assertUnprocessable()->assertJsonPath('error.fields.ai_training.0', 'Complete at least 50% AI Training for the selected business before generating images or videos. Current progress: 0%.');
+        ])->assertUnprocessable()->assertJsonPath('error.fields.ai_training.0', 'Complete at least 50% AI Training for the selected business before generating images. Current progress: 0%.');
+        // Videos have no training rule: the request gets past it (and stops later only for its own reasons).
+        $this->mock(MarketingVideoService::class)->shouldReceive('start')->once()->andReturn(['status' => 'processing', 'asset_id' => 'test-only']);
         $auth->postJson("/api/v1/businesses/$business/videos/generate", [
             'prompt' => 'Premium launch motion', 'aspect_ratio' => '16:9', 'model_id' => $videoModel,
-        ])->assertUnprocessable()->assertJsonPath('error.fields.ai_training.0', 'Complete at least 50% AI Training for the selected business before generating images or videos. Current progress: 0%.');
+        ])->assertStatus(202)->assertJsonMissingPath('error.fields.ai_training');
         $this->assertDatabaseCount('scheduled_jobs', 0);
 
         $this->markMediaTraining($businessId, $user->id, 3);

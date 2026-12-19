@@ -279,6 +279,23 @@
         </div>
         @if ($canTrainAi)<x-workspace.ai-promo />@endif
     </aside>
+    {{-- Runs before the first paint (data-cfasync keeps Cloudflare Rocket Loader from deferring it), so the menu
+         does not jump: it keeps the scroll position of the last page, and the open page's item is centred
+         only when it would otherwise be hidden or sit under the fade at the bottom. --}}
+    <script data-cfasync="false">
+        (() => {
+            const menu = document.querySelector('.sidebar .sidebar-menu');
+            if (!menu) return;
+            const key = 'dn.sidebar.scroll';
+            try { menu.scrollTop = Number(sessionStorage.getItem(key)) || 0; } catch { /* Storage blocked: start at the top. */ }
+            const active = menu.querySelector('.nav-link.active');
+            if (active) {
+                const box = menu.getBoundingClientRect(), item = active.getBoundingClientRect();
+                if (item.top < box.top + 8 || item.bottom > box.bottom - 32) menu.scrollTop += item.top - box.top - (box.height - item.height) / 2;
+            }
+            addEventListener('pagehide', () => { try { sessionStorage.setItem(key, String(Math.round(menu.scrollTop))); } catch { /* Not saved. */ } });
+        })();
+    </script>
 
     <!-- Main Wrapper -->
     <div class="main-wrapper">

@@ -22,7 +22,7 @@ class MediaTrainingGateService
         ];
     }
 
-    public function ensureEligible(int $businessId, ?int $branchId = null, string $action = 'generating images or videos'): array
+    public function ensureEligible(int $businessId, ?int $branchId = null, string $action = 'generating images'): array
     {
         $status = $this->status($businessId, $branchId);
 

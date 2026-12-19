@@ -49,7 +49,10 @@ class ExecuteScheduledAiGeneration implements ShouldQueue
         $user = User::findOrFail((int) ($payload['requested_by'] ?? 0));
         DB::table('scheduled_jobs')->where('id', $job->id)->update(['status' => 'processing', 'started_at' => now(), 'attempts' => ((int) $job->attempts) + 1, 'updated_at' => now()]);
         try {
-            $mediaTrainingGate->ensureEligible((int) $job->business_id, isset($payload['branch_id']) ? (int) $payload['branch_id'] : null);
+            // AI Training is required for images only; videos can be made without it.
+            if ($job->job_type === 'ai_image_generation') {
+                $mediaTrainingGate->ensureEligible((int) $job->business_id, isset($payload['branch_id']) ? (int) $payload['branch_id'] : null);
+            }
             unset($payload['requested_by']);
             $autoPrompt = (bool) ($payload['_auto_prompt'] ?? false);
             unset($payload['_auto_prompt'], $payload['schedule_frequency']);

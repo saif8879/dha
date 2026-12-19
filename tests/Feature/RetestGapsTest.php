@@ -102,11 +102,12 @@ class RetestGapsTest extends TestCase
         config(['services.ai.enabled' => true]);
         $base = '/api/v1/businesses/'.$this->business->public_id;
         $this->trained(20);
-        foreach (['content/prompts/generate' => '1:1', 'video-prompts/enhance' => '16:9'] as $path => $ratio) {
-            $message = $this->postJson("$base/$path", ['prompt' => 'Diwali sweets offer', 'aspect_ratio' => $ratio])->assertUnprocessable()->json('error.fields.ai_training.0');
-            $this->assertStringContainsString('50% AI Training', (string) $message);
-            $this->assertStringContainsString('using AI prompts', (string) $message);
-        }
+        $message = $this->postJson("$base/content/prompts/generate", ['prompt' => 'Diwali sweets offer', 'aspect_ratio' => '1:1'])->assertUnprocessable()->json('error.fields.ai_training.0');
+        $this->assertStringContainsString('50% AI Training', (string) $message);
+        $this->assertStringContainsString('using AI prompts', (string) $message);
+        // Video prompts have no training rule.
+        $this->mock(\App\Services\AI\MarketingVideoService::class)->shouldReceive('enhancePrompt')->once()->andReturn(['prompt' => 'Enhanced']);
+        $this->postJson("$base/video-prompts/enhance", ['prompt' => 'Diwali sweets offer', 'aspect_ratio' => '16:9'])->assertOk()->assertJsonMissingPath('error.fields.ai_training');
         $this->assertSame(0, DB::table('ai_generations')->where('business_id', $this->business->id)->count());
     }
 

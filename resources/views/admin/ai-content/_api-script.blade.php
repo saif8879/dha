@@ -50,11 +50,12 @@ window.DhanodeAi = (() => {
   const money = value => new Intl.NumberFormat('en-IN').format(Number(value || 0));
   const escape = value => String(value ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
   const walletUrl = @json($aiStudioGate['wallet']), trainingUrl = @json($aiStudioGate['training']), trainingReady = @json($aiStudioGate['trainingReady']);
-  // Switches a "create" button off and says why (AI Training not finished, or not enough credits).
+  // Switches a "create" button off and says why (AI Training not finished for images, or not enough credits).
   // The server still checks both; this only stops people pressing a button that cannot work.
   function gate(button, note, needed, balance, ready = true) {
     let reason = '';
-    if (!trainingReady) reason = `Finish AI Training first. <a href="${trainingUrl}">Open AI Training</a>`;
+    {{-- Only AI Images have a training rule; the video pages never pass $trainingGate. --}}
+    if (!trainingReady) reason = @isset($trainingGate)`Finish AI Training first. <a href="${trainingUrl}">Open AI Training</a>`@else ''@endisset;
     else if (ready && Number(needed) > 0 && Number(balance || 0) < Number(needed)) reason = `You need ${money(needed)} credits and have ${money(balance)}. <a href="${walletUrl}">Top up your wallet</a>`;
     if (button) button.disabled = !!reason || !ready;
     if (note) { note.innerHTML = reason; note.classList.toggle('d-none', !reason); }
