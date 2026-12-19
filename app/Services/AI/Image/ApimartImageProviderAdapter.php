@@ -9,15 +9,18 @@ use RuntimeException;
 
 class ApimartImageProviderAdapter
 {
-    private const CREDENTIAL_SLOTS = ['chatgpt25', 'chatgpt2', 'nano_banana_pro', 'nano_banana_2', 'seedream50pro'];
+    private const CREDENTIAL_SLOTS = ['chatgpt25', 'chatgpt26', 'chatgpt2', 'nano_banana_pro', 'nano_banana_2', 'nano_banana_3', 'seedream50pro', 'muse_image_2'];
 
     private const MODEL_CREDENTIALS = [
         'gpt-image-2-official' => 'chatgpt25',
+        'gpt-image-2.6-flare' => 'chatgpt26',
         'gpt-image-2' => 'chatgpt2',
         'gemini-3-pro-image-preview' => 'nano_banana_pro',
         'gemini-3.1-flash-image-preview' => 'nano_banana_2',
+        'gemini-nano-banana-3' => 'nano_banana_3',
         'doubao-seedream-5-0-lite' => 'seedream50pro',
         'seedream-5-0-pro' => 'seedream50pro',
+        'muse-image-2-ext' => 'muse_image_2',
     ];
 
     public function configured(AiModel $model): bool
@@ -32,7 +35,8 @@ class ApimartImageProviderAdapter
         $payload = [
             'model' => (string) ($settings['api_model'] ?? $model->code),
             'prompt' => $prompt,
-            'size' => $ratio,
+            // Muse Image takes the ratio as "aspect_ratio"; the other APIMart image models call it "size".
+            (($settings['payload_family'] ?? null) === 'muse' ? 'aspect_ratio' : 'size') => $ratio,
             'resolution' => (string) ($settings['resolution'] ?? '2K'),
             'n' => 1,
         ];

@@ -93,10 +93,14 @@
     promptCost.textContent = cfg.prompt_generation_credits;
     imageStyle.innerHTML = cfg.styles.map((item) => '<option>' + A.escape(item) + '</option>').join('');
     imageRatio.innerHTML = cfg.aspect_ratios.map((item) => '<option>' + item + '</option>').join('');
-    imageModel.innerHTML = cfg.image_models.map((item) =>
-      '<option value="' + item.id + '">' + A.escape(item.name) + ' - ' + item.credits + ' credits</option>'
+    // A model without its key on the server is listed but cannot be chosen, like on the video pages.
+    imageModel.innerHTML = (cfg.default_image_model_id ? '' : '<option value="">No image model is available right now</option>') + cfg.image_models.map((item) =>
+      '<option value="' + item.id + '"' + (item.available ? '' : ' disabled') + '>' + A.escape(item.name) + ' - ' + item.credits + ' credits' + (item.available ? '' : ' (not available)') + '</option>'
     ).join('');
     imageModel.value = cfg.default_image_model_id || '';
+    if (!cfg.default_image_model_id) {
+      err(new Error('No image model is set up on Dhanode yet, so images cannot be generated right now. Please contact support.'));
+    }
     ambassador.innerHTML = cfg.brand_ambassadors.map((item) =>
       '<option value="' + item.public_id + '">' + A.escape(item.name) + '</option>'
     ).join('');
@@ -106,7 +110,7 @@
   function updateCost() {
     const model = (cfg?.image_models || []).find((item) => String(item.id) === imageModel.value);
     imageCost.textContent = model?.credits || '-';
-    A.gate(generateImage, document.getElementById('imageGateNote'), model?.credits, cfg?.wallet_balance, Boolean(model));
+    A.gate(generateImage, document.getElementById('imageGateNote'), model?.credits, cfg?.wallet_balance, Boolean(model?.available));
   }
   updateCost();
   imageModel.onchange = updateCost;
