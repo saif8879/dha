@@ -14,7 +14,7 @@ export const CONTACT = {
   address: 'Wakad, Pune, Maharashtra 411057, India',
   phone: '+91 90360 41446',
   phoneHref: 'tel:+919036041446',
-  email: 'connect@dhanode.com',
+  email: 'support@dhanode.com',
 };
 
 /* Lead sources the app really takes in. Add a channel here only once the app can receive it. */

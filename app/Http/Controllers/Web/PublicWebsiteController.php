@@ -27,22 +27,25 @@ class PublicWebsiteController extends Controller
     {
         return Inertia::render('Website/Home', [
             'ready' => ['voice' => $ready->voice(), 'video' => $ready->video()],
-            'products' => $this->launcherProducts(),
         ] + $this->site($request));
     }
 
-    /** @return array<string, array{name: string, description: string, logo: string, url: string|null}> */
+    /** @return array<string, array{name: string, description: string, logo: string, url: string|null, current: bool}> */
     private function launcherProducts(): array
     {
         $products = config('product_switcher.products', []);
+        $current = config('product_switcher.current');
         foreach ($products as $key => $product) {
             $url = $product['url'] ?? null;
-            $products[$key]['url'] = is_string($url)
+            // A path on this site ("/", not "//host" or "/\host", which browsers read as another site), or a full http(s) address.
+            $local = is_string($url) && preg_match('#^/(?![/\\\\])#', $url) === 1;
+            $products[$key]['url'] = $local || (is_string($url)
                 && filter_var($url, FILTER_VALIDATE_URL)
-                && in_array(strtolower(parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true)
+                && in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true))
                 ? $url
                 : null;
             $products[$key]['logo'] = asset($product['logo']);
+            $products[$key]['current'] = $key === $current;
         }
 
         return $products;
@@ -63,9 +66,10 @@ class PublicWebsiteController extends Controller
 
     /**
      * What every website page needs from the server: our contact details (config/company.php, the same ones the
-     * policy pages show) and, for a signed-in visitor, where "Go to dashboard" leads instead of "Log in".
+     * policy pages show), for a signed-in visitor where "Go to dashboard" leads instead of "Log in", and the products
+     * in the logo's product switcher.
      *
-     * @return array{company: array<string, string>, dashboard: string|null}
+     * @return array{company: array<string, string>, dashboard: string|null, products: array<string, array<string, mixed>>}
      */
     private function site(Request $request): array
     {
@@ -76,6 +80,8 @@ class PublicWebsiteController extends Controller
                 'phone' => (string) config('company.phone'), 'email' => (string) config('company.email')],
             'dashboard' => $user === null ? null : ($user->platform_role === 'super_admin'
                 ? route('platform-admin.dashboard', [], false) : route('admin.dashboard.owner-dashboard', [], false)),
+            // The logo's product switcher, on every website page.
+            'products' => $this->launcherProducts(),
         ];
     }
 

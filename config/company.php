@@ -9,7 +9,7 @@ return [
     'address' => 'Wakad, Pune, Maharashtra 411057, India',
     'phone' => '+91 90360 41446',
     // The one email address for customers (sales, support, billing and policy questions).
-    'email' => 'connect@dhanode.com',
+    'email' => 'support@dhanode.com',
     // Change this date whenever the text of the privacy policy or the terms changes.
     'legal_updated_on' => '16 December 2026',
 ];

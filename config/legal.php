@@ -14,7 +14,7 @@ return [
     'grievance_officer' => [
         'name' => env('GRIEVANCE_OFFICER_NAME'),
         'title' => 'Technical Head',
-        'email' => 'connect@dhanode.com', // The same customer address as config/company.php.
+        'email' => 'support@dhanode.com', // The same customer address as config/company.php.
         'phone' => '+91 90360 41446',
     ],
 

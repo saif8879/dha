@@ -19,3 +19,9 @@ export function useContact() {
 export function useDashboard() {
   return usePage().props.dashboard ?? null;
 }
+
+/** The products in the logo's product switcher (config/product_switcher.php), or null on a page without them. */
+export function useProducts() {
+  const products = usePage().props.products;
+  return products && Object.keys(products).length ? products : null;
+}
