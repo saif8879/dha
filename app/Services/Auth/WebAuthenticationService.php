@@ -3,6 +3,7 @@
 namespace App\Services\Auth;
 
 use App\Models\User;
+use App\Services\Audit\AccountActivityLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -240,6 +241,7 @@ class WebAuthenticationService
         Auth::login($user);
         $request->session()->regenerate();
         $this->recordWebSession($user, $request);
+        app(AccountActivityLog::class)->signedIn($user, $request, 'website');
         $request->session()->forget(['login_user_id', 'login_channel', 'login_otp_request_id', 'login_unknown']);
 
         // A super admin who belongs to no business has no business dashboard: before this they landed on

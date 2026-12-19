@@ -90,6 +90,18 @@ class RegistrationFlowCompatibilityTest extends TestCase
             'name' => 'Apex Auto Services',
             'status' => 'active',
         ]);
+        // The new business's Activity Log starts with the sign-up.
+        $this->assertDatabaseHas('audit_logs', [
+            'business_id' => DB::table('businesses')->where('name', 'Apex Auto Services')->value('id'),
+            'user_id' => User::where('email', $email)->value('id'), 'event' => 'business.created', 'new_values' => '{"via":"app"}',
+        ]);
+
+        // Signing in on the app later is recorded there too.
+        $user = User::where('email', $email)->firstOrFail();
+        $login = $this->postJson('/api/v1/auth/login/request-otp', ['channel' => 'email', 'email' => $email])->assertOk();
+        DB::table('otp_requests')->where('user_id', $user->id)->where('purpose', 'login')->update(['otp_hash' => Hash::make('123456')]);
+        $this->postJson('/api/v1/auth/login/verify-otp', ['login_token' => $login->json('data.login_token'), 'otp' => '123456', 'device_uuid' => 'qa-device', 'platform' => 'android'])->assertOk();
+        $this->assertDatabaseHas('audit_logs', ['business_id' => DB::table('businesses')->where('name', 'Apex Auto Services')->value('id'), 'user_id' => $user->id, 'event' => 'auth.signed_in.app']);
     }
 
     public function test_restarting_pending_registration_reuses_account_instead_of_server_error(): void

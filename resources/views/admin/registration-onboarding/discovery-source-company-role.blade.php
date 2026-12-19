@@ -1,7 +1,7 @@
 @extends('layouts.auth')
 @section('title', 'Complete setup - Dhanode')
 @section('story-title', 'You are one step from your new workspace.')
-@section('story-copy', 'Finish the setup and Dhanode will prepare your business dashboard, starter plan and AI credits automatically.')
+@section('story-copy', 'Finish the setup and Dhanode will prepare your business dashboard.')
 @section('step-label', 'Final preferences')
 @section('step', 'Step 6 of 6')
 @section('progress', '100%')

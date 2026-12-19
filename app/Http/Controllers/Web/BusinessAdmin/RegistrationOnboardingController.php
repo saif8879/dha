@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web\BusinessAdmin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\Audit\AccountActivityLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -170,7 +171,7 @@ class RegistrationOnboardingController extends Controller
             return $this->restartRegistration();
         }
 
-        DB::transaction(function () use ($user) {
+        $businessId = DB::transaction(function () use ($user) {
             // Lock the user row so a double/replayed submit cannot create a second business.
             $locked = DB::table('users')->where('id', $user->id)->lockForUpdate()->first();
             abort_unless($locked && $locked->status === 'pending', 409, 'Registration is already complete. Please sign in.');
@@ -237,7 +238,10 @@ class RegistrationOnboardingController extends Controller
                 'status' => 'active',
                 'onboarding_completed_at' => now(),
             ]);
+
+            return $businessId;
         });
+        app(AccountActivityLog::class)->businessCreated((int) $businessId, (int) $user->id, $request, 'website');
 
         session()->forget(['registration_user_id', 'org_name']);
 

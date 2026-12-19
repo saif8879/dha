@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Rules\MobileNumber;
 use App\Services\Api\ApiEndpointService;
+use App\Services\Audit\AccountActivityLog;
 use App\Services\Auth\OtpCodeService;
 use App\Services\Auth\OtpDeliveryService;
 use App\Services\Auth\RbacService;
@@ -319,6 +320,7 @@ class AuthController extends Controller
 
             return [DB::table('businesses')->where('id', $businessId)->first(), $access, $refresh];
         });
+        app(AccountActivityLog::class)->businessCreated((int) $business->id, (int) $u->id, $r, 'app');
 
         if ($u->email_verified_at) {
             try {
@@ -424,6 +426,7 @@ class AuthController extends Controller
         }
         DB::table('user_devices')->updateOrInsert(['user_id' => $u->id, 'device_uuid' => $d['device_uuid']], ['fcm_token' => $d['fcm_token'] ?? '', 'platform' => $d['platform'], 'app_version' => $d['app_version'] ?? null, 'last_seen_at' => now(), 'updated_at' => now(), 'created_at' => now()]);
         $u->update(['last_login_at' => now(), 'last_login_ip' => $r->ip()]);
+        app(AccountActivityLog::class)->signedIn($u, $r, 'app');
 
         return ApiResponse::success(['user' => $this->safeUser($u), 'memberships' => $this->memberships($u), 'access_token' => $access, 'refresh_token' => $refresh, 'expires_in' => 3600, 'trusted_device' => $trustAndroidDevice, 'trusted_device_until' => $trustedUntil?->toIso8601String()], 'Login successful');
     }
