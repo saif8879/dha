@@ -237,7 +237,8 @@ class MarketingImageService
         $model = AiModel::with('provider')->whereKey($input['model_id'])->where('model_type', 'image')->where('is_active', true)->firstOrFail();
         $attemptedModelIds[] = $model->id;
         if (! $this->imageModelConfigured($model)) {
-            throw new RuntimeException('Selected image model is not configured.');
+            // A clear 422 instead of a server error: the model's key is missing on the server.
+            throw ValidationException::withMessages(['model_id' => $model->name.' is not set up on Dhanode yet. Please choose another model or contact support.']);
         }
         $credits = $this->imageRate($model);
         if ($credits === null) {
