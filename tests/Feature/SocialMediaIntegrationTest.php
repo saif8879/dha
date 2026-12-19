@@ -20,6 +20,7 @@ use App\Models\SocialWebhookEvent;
 use App\Models\User;
 use App\Services\Social\MetaGraphClient;
 use App\Services\Social\SocialAnalyticsService;
+use App\Services\Social\SocialInboxService;
 use App\Services\Social\SocialMediaService;
 use App\Services\Social\SocialPublisher;
 use App\Services\Social\SocialWebhookService;
@@ -892,6 +893,35 @@ class SocialMediaIntegrationTest extends TestCase
         $this->deliver('instagram', json_encode(['object' => 'instagram', 'entry' => [['id' => $c->provider_user_id, 'changes' => [['field' => 'comments',
             'value' => ['id' => '17900000000000003', 'text' => 'PRICE', 'from' => ['id' => $c->provider_user_id, 'username' => 'dhanode.shop'], 'media' => ['id' => '555']]]]]]]), 'ig-secret');
         $this->assertCount(1, $this->calls('POST', 'graph.instagram.com/v27.0/me/messages'));
+    }
+
+    public function test_ai_comment_reply_drafts_with_the_configured_provider_without_business_ai_settings(): void
+    {
+        [, $business, $base] = $this->tenant();
+        $account = $this->account($business);
+        $comment = app(SocialInboxService::class)->receiveInstagramComment($account, [
+            'id' => 'ig-comment-1', 'text' => 'Where can I find more details?',
+            'from' => ['id' => '12345', 'username' => 'customer'],
+        ]);
+        config([
+            'services.openai.api_key' => 'openai-test',
+            'services.openai.base_url' => 'https://openai.test/v1',
+            'services.gemini.api_key' => null,
+            'services.ollama.base_url' => null,
+        ]);
+        $draft = 'Please send us a direct message and we will help you with the details.';
+        $this->routes = ['POST openai.test/v1/responses' => ['output_text' => $draft]];
+        $url = $base.'/comments/'.$comment->public_id.'/suggest';
+
+        $this->postJson($url)->assertOk()->assertJsonPath('data.text', $draft);
+        $this->assertCount(1, $this->calls('POST', 'openai.test/v1/responses'));
+        $this->assertCount(0, $this->calls('POST', 'graph.instagram.com/*'));
+        $this->assertNull($comment->fresh()->replied_at);
+        $this->assertDatabaseMissing('business_ai_settings', ['business_id' => $business->id]);
+
+        config(['services.openai.api_key' => null]);
+        $this->postJson($url)->assertUnprocessable()->assertJsonValidationErrors('ai', 'error.fields');
+        $this->assertCount(1, $this->calls('POST', 'openai.test/v1/responses'));
     }
 
     public function test_sales_member_can_answer_inbox_but_not_publish(): void
