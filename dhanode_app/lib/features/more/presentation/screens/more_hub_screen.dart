@@ -352,6 +352,16 @@ class MoreHubScreen extends ConsumerWidget {
               route: '/threads',
               icon: 'forum',
               sortOrder: 39),
+          // The website's "Schedule Posts": Facebook Pages, Instagram and Threads together.
+          const MobileNavigationItem(
+              code: 'more_social',
+              surface: 'more',
+              section: 'Marketing',
+              title: 'Facebook & Schedule Posts',
+              subtitle: 'Facebook Pages with Instagram and Threads',
+              route: '/social',
+              icon: 'campaign',
+              sortOrder: 40),
         ],
         const MobileNavigationItem(
             code: 'more_personal_details',

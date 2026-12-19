@@ -19,6 +19,7 @@ use App\Services\LinkedIn\LinkedInOAuthService;
 use App\Services\LinkedIn\LinkedInPresenter;
 use App\Services\LinkedIn\LinkedInScheduler;
 use App\Support\ApiResponse;
+use App\Support\AppLinks;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -153,7 +154,11 @@ class LinkedInController extends Controller
             return redirect('/admin/linkedin?'.http_build_query(['linkedin' => $result, 'message' => $message]));
         }
 
-        return response()->view('linkedin.callback', ['result' => $result, 'message' => $message], $status)
+        // On Android the page offers a button back to the app's LinkedIn screen (an App Link).
+        $appReturn = AppLinks::offersReturn(request()->userAgent())
+            ? AppLinks::integrationReturn('linkedin', $result, $identity['business_id'] ?? null) : null;
+
+        return response()->view('linkedin.callback', ['result' => $result, 'message' => $message, 'appReturn' => $appReturn], $status)
             ->header('Cache-Control', 'no-store')->header('Referrer-Policy', 'no-referrer');
     }
 

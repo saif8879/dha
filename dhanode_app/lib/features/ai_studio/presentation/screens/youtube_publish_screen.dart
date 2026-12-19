@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../../../../core/links/app_link_service.dart';
+import '../../../../core/links/provider_links.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/widgets/dhanode_authenticated_header.dart';
 
@@ -29,6 +30,7 @@ class _YouTubePublishScreenState extends State<YouTubePublishScreen> {
   String? _message;
   String _key = DateTime.now().microsecondsSinceEpoch.toString();
   Timer? _timer;
+  VoidCallback? _stopAwaiting;
   String get _base => '/businesses/${widget.businessId}/youtube';
   @override
   void initState() {
@@ -41,6 +43,7 @@ class _YouTubePublishScreenState extends State<YouTubePublishScreen> {
 
   @override
   void dispose() {
+    _stopAwaiting?.call();
     _timer?.cancel();
     _title.dispose();
     _description.dispose();
@@ -93,13 +96,33 @@ class _YouTubePublishScreenState extends State<YouTubePublishScreen> {
         final r = await _api.post<Map<String, dynamic>>('$_base/connect',
             fromJson: (j) => Map<String, dynamic>.from(j as Map));
         final url = Uri.parse(r.data!['url'] as String);
-        if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
+        if (url.scheme != 'https' || url.host != 'accounts.google.com') {
+          throw Exception('Google sign-in could not be started.');
+        }
+        // "Return to Dhanode" on the result page refreshes this screen in place (Android App Link).
+        _stopAwaiting?.call();
+        _stopAwaiting = AppLinkService.awaitSignIn('youtube', (t) {
+          _stopAwaiting = null;
+          if (!mounted) return;
+          setState(() => _message = t.result == 'connected' ? null : t.notice);
+          _load();
+        });
+        // A system browser session (Custom Tab / Safari view), as Google requires for sign-in.
+        if (!await ProviderLinks.openSignIn(url)) {
+          _stopAwaiting?.call();
+          _stopAwaiting = null;
           throw Exception('Could not open Google sign-in.');
         }
         if (mounted) {
           setState(() => _message = _signInMessage);
         }
       });
+
+  Future<void> _openOnYouTube(String url) async {
+    final text = ProviderLinks.failureText(
+        await ProviderLinks.open('youtube', url), 'YouTube');
+    if (text != null && mounted) setState(() => _message = text);
+  }
   Future<void> _chooseTime() async {
     final indianNow =
         DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
@@ -204,6 +227,14 @@ class _YouTubePublishScreenState extends State<YouTubePublishScreen> {
                                             : _connect,
                                     icon: const Icon(Icons.play_circle_outline),
                                     label: const Text('Connect YouTube')),
+                              if (connected &&
+                                  RegExp(r'^[A-Za-z0-9_-]{10,40}$').hasMatch(
+                                      '${_overview['connection']['channel_id'] ?? ''}'))
+                                TextButton.icon(
+                                    onPressed: () => _openOnYouTube(
+                                        'https://www.youtube.com/channel/${_overview['connection']['channel_id']}'),
+                                    icon: const Icon(Icons.open_in_new, size: 18),
+                                    label: const Text('Open channel on YouTube')),
                               TextButton(
                                   onPressed: _busy ? null : _load,
                                   child: const Text('Refresh connection')),
@@ -393,12 +424,10 @@ class _YouTubePublishScreenState extends State<YouTubePublishScreen> {
                                           const TextStyle(color: Colors.red)),
                                 if (post['youtube_video_id'] != null)
                                   TextButton(
-                                      onPressed: () => launchUrl(
-                                          Uri.https(
+                                      onPressed: () => _openOnYouTube(Uri.https(
                                               'www.youtube.com', '/watch', {
-                                            'v': '${post['youtube_video_id']}'
-                                          }),
-                                          mode: LaunchMode.externalApplication),
+                                        'v': '${post['youtube_video_id']}'
+                                      }).toString()),
                                       child: const Text('Open on YouTube')),
                                 if (post['status'] == 'failed')
                                   TextButton(

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:url_launcher/url_launcher.dart';
+
 import '../../../core/theme/app_colors.dart';
 import 'social_screen.dart';
 import 'social_shared.dart';
@@ -280,8 +280,7 @@ Future<bool> showPostActions(
 
   if (choice == 'edit') return ctx.compose(post);
   if (choice.startsWith('open:')) {
-    await launchUrl(Uri.parse(choice.substring(5)),
-        mode: LaunchMode.externalApplication);
+    await soOpenPermalink(ctx.notice, choice.substring(5));
     return false;
   }
   if (choice.startsWith('check:')) {

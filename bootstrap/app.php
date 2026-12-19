@@ -21,7 +21,9 @@ use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 $app = Application::configure(basePath: dirname(__DIR__))
-    ->withRouting(web: __DIR__.'/../routes/web.php', api: __DIR__.'/../routes/api.php', commands: __DIR__.'/../routes/console.php', health: '/up')
+    ->withRouting(web: __DIR__.'/../routes/web.php', api: __DIR__.'/../routes/api.php', commands: __DIR__.'/../routes/console.php', health: '/up',
+        // /.well-known files are read by Google and Apple: no session, cookies or sign-in redirects.
+        then: fn () => Illuminate\Support\Facades\Route::group([], __DIR__.'/../routes/well_known.php'))
     ->withBroadcasting(__DIR__.'/../routes/channels.php', ['prefix' => 'api/v1', 'middleware' => ['api', 'auth:sanctum']])
     ->withMiddleware(function (Middleware $middleware): void {
         // SECURITY (second pass): real visitor IP behind Cloudflare, optional Host allow-list, headers on the API too.

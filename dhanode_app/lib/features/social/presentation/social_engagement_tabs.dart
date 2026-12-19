@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
+
 import '../../../core/theme/app_colors.dart';
 import 'social_conversation_screen.dart';
 import 'social_screen.dart';
@@ -446,7 +446,7 @@ class _SocialCommentsTabState extends State<SocialCommentsTab> with AutomaticKee
                     child: const Text('Make lead')),
               if ((c['permalink'] ?? '').toString().startsWith('https://'))
                 TextButton(
-                    onPressed: () => launchUrl(Uri.parse(c['permalink'].toString()), mode: LaunchMode.externalApplication),
+                    onPressed: () => soOpenPermalink(widget.ctx.notice, c['permalink']),
                     child: const Text('Open post')),
             ]),
         ]),

@@ -302,14 +302,18 @@ void main() {
     expect(find.text('@shop.insta'), findsOneWidget);
     expect(find.text('Connected'), findsOneWidget);
     expect(find.text('Followers: 1,280'), findsOneWidget);
-    await tester.tap(find.text('Connect'));
+    // An Instagram account is already connected: like the website, the button adds another one
+    // and asks Instagram to show its sign-in again.
+    expect(find.text('Instagram asks you to sign in, so you can choose a different account.'), findsOneWidget);
+    await tester.tap(find.text('Add another'));
     await tester.pumpAndSettle();
     expect(opened.single.host, 'www.instagram.com');
     expect(_called(server, 'POST', '/connect/instagram'), isTrue);
     expect((server.requests.last.data as Map)['client'], 'mobile');
+    expect((server.requests.last.data as Map)['another_account'], isTrue);
 
     server.connectUrl = 'https://evil.example/oauth?state=abc';
-    await tester.tap(find.text('Connect'));
+    await tester.tap(find.text('Add another'));
     await tester.pumpAndSettle();
     expect(opened.length, 1);
     expect(find.text('Instagram sign-in could not be started.'), findsOneWidget);

@@ -1,7 +1,11 @@
 package com.dhanode.app
 
 import android.app.DownloadManager
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -14,8 +18,83 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 
 class MainActivity : FlutterFragmentActivity() {
+    private var appLinks: MethodChannel? = null
+    // An App Link that opened the app, or one that arrived before Dart was listening.
+    private var pendingLink: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Only a fresh launch carries a new link; a recreated activity must not open it twice.
+        if (savedInstanceState == null) pendingLink = appLinkFrom(intent)
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val link = appLinkFrom(intent) ?: return
+        val channel = appLinks
+        if (channel == null) {
+            pendingLink = link
+            return
+        }
+        channel.invokeMethod("onLink", link, object : MethodChannel.Result {
+            override fun success(result: Any?) {}
+            override fun error(code: String, message: String?, details: Any?) { pendingLink = link }
+            override fun notImplemented() { pendingLink = link }
+        })
+    }
+
+    /** Only https://dhanode.com/open/... is ours; anything else is ignored. */
+    private fun appLinkFrom(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_VIEW) return null
+        val data = intent.data ?: return null
+        if (data.scheme != "https" || data.host != "dhanode.com") return null
+        if (data.path?.startsWith("/open/") != true) return null
+        return data.toString()
+    }
+
+    /**
+     * Provider sign-in (OAuth) in the default browser as a Custom Tab. The intent names the browser
+     * package, so an installed LinkedIn, Instagram or Facebook app cannot take the sign-in page.
+     */
+    private fun openSignIn(url: String?): Boolean {
+        val uri = url?.let { Uri.parse(it) } ?: return false
+        if (uri.scheme != "https") return false
+        val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.example.com"))
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+        val browser = packageManager.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName?.takeIf { it != "android" }
+            ?: packageManager.queryIntentActivities(probe, 0).firstOrNull()?.activityInfo?.packageName
+            ?: return false
+        val view = Intent(Intent.ACTION_VIEW, uri).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            setPackage(browser)
+            // This extra is what makes a browser show the page as a Custom Tab over the app.
+            putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })
+        }
+        return try {
+            startActivity(view)
+            true
+        } catch (error: ActivityNotFoundException) {
+            false
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        appLinks = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.dhanode.ai/app_links")
+            .also { channel ->
+                channel.setMethodCallHandler { call, result ->
+                    when (call.method) {
+                        "initialLink" -> {
+                            result.success(pendingLink)
+                            pendingLink = null
+                        }
+                        "openSignIn" -> result.success(openSignIn(call.argument<String>("url")))
+                        else -> result.notImplemented()
+                    }
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.dhanode.ai/downloads")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

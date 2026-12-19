@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../../../core/links/app_link_service.dart';
+import '../../../core/links/provider_links.dart';
 import '../../../core/tenant/tenant_notifier.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/dhanode_authenticated_header.dart';
@@ -55,6 +56,10 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
   Map<String, dynamic>? _analytics;
   String? _analyticsError;
 
+  // Set while a sign-in started here is open; the return link refreshes this screen in place.
+  VoidCallback? _stopAwaiting;
+  String _signatureBefore = '';
+
   String get _business => ref.read(tenantProvider).activeBusiness?.id ?? '';
   Map<String, dynamic> get _perm => liMap(_overview['permissions']);
   bool _can(String action) => _perm[action] == true;
@@ -73,12 +78,18 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Another business chosen anywhere in the app: never keep showing (or acting on) the old one.
+    ref.listenManual<String?>(tenantProvider.select((t) => t.activeBusiness?.id),
+        (before, now) {
+      if (before != now) _switchedBusiness();
+    });
     Future.microtask(_load);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _stopAwaiting?.call();
     _topic.dispose();
     super.dispose();
   }
@@ -87,10 +98,40 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Back from LinkedIn sign-in in the browser: ask the server what happened.
     if (state == AppLifecycleState.resumed && _awaitingSignIn) {
-      _awaitingSignIn = false;
-      _load(afterSignIn: true);
+      _signInEnded();
     }
   }
+
+  /// The sign-in ended: through the "Return to Dhanode" link (with its outcome) or by switching back.
+  void _signInEnded([String? result]) {
+    if (!_awaitingSignIn) return;
+    _awaitingSignIn = false;
+    _stopAwaiting?.call();
+    _stopAwaiting = null;
+    _load(afterSignIn: true, result: result);
+  }
+
+  void _switchedBusiness() {
+    if (!mounted) return;
+    _awaitingSignIn = false;
+    _stopAwaiting?.call();
+    _stopAwaiting = null;
+    setState(() {
+      _overview = {};
+      _posts.clear();
+      _page = _lastPage = 1;
+      _calendar = null;
+      _analytics = null;
+      _aiResults = [];
+    });
+    _load();
+  }
+
+  /// Changes when an account is added, reconnected (new expiry) or changes state.
+  static String _signature(Map<String, dynamic> overview) =>
+      liList(overview['connections'])
+          .map((c) => '${c['id']}|${c['status']}|${c['expires_at']}')
+          .join(',');
 
   void _notice(String text) {
     if (!mounted) return;
@@ -99,7 +140,7 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
-  Future<void> _load({bool afterSignIn = false}) async {
+  Future<void> _load({bool afterSignIn = false, String? result}) async {
     if (!mounted) return;
     final epoch = ++_epoch;
     final business = _business;
@@ -122,9 +163,15 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
               ?.toInt() ??
           0;
       if (afterSignIn) {
-        _notice(connected > _connectedBefore
-            ? 'LinkedIn connected.'
-            : 'LinkedIn was not connected. If you finished signing in, tap Refresh.');
+        final changed = connected > _connectedBefore ||
+            (connected > 0 && _signature(data) != _signatureBefore);
+        _notice(switch (result) {
+          'cancelled' => 'LinkedIn sign-in was cancelled. Nothing was changed.',
+          _ when changed => 'LinkedIn connected.',
+          'error' || 'permissions' =>
+            'LinkedIn was not connected. The sign-in page said why; connect again to retry.',
+          _ => 'LinkedIn was not connected. If you finished signing in, tap Refresh.',
+        });
       }
       await Future.wait([_loadPosts(reset: true), _loadCalendar(), _loadAnalytics()]);
     } catch (e) {
@@ -219,12 +266,19 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
                     as num?)
                 ?.toInt() ??
             0;
+        _signatureBefore = _signature(_overview);
         _awaitingSignIn = true;
+        _stopAwaiting?.call();
+        _stopAwaiting =
+            AppLinkService.awaitSignIn('linkedin', (t) => _signInEnded(t.result));
+        // A system browser session, never the LinkedIn app: the app would not return here.
         final opened = widget.openBrowser != null
             ? await widget.openBrowser!(url)
-            : await launchUrl(url, mode: LaunchMode.externalApplication);
+            : await ProviderLinks.openSignIn(url);
         if (!opened) {
           _awaitingSignIn = false;
+          _stopAwaiting?.call();
+          _stopAwaiting = null;
           throw Exception('Could not open the browser for LinkedIn sign-in.');
         }
         _notice('Sign in on LinkedIn, then come back to Dhanode.');
@@ -633,15 +687,26 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
                       '${c['auto_refresh'] == true ? '' : ' · reconnect before it ends'}'),
                   Text('Allowed: ${liList(c['destinations']).isEmpty ? (c['scopes'] as List? ?? []).join(', ') : liList(c['destinations']).map(liDestinationLabel).join(', ')}',
                       style: const TextStyle(fontSize: 12, color: DhanodeColors.textSecondaryLight)),
+                  Text(
+                      [
+                        if (c['connected_by'] != null) 'Connected by ${c['connected_by']}',
+                        if (c['last_checked_at'] != null) 'Last checked ${liWhen(c['last_checked_at'])}',
+                      ].join(' · '),
+                      style: const TextStyle(fontSize: 12, color: DhanodeColors.textSecondaryLight)),
                   if (c['last_error'] != null)
                     Text(c['last_error'].toString(), style: const TextStyle(color: DhanodeColors.error)),
+                  if (c['connected_by_me'] != true && c['token_state'] != 'valid')
+                    Text('Only ${c['connected_by'] ?? 'the person who connected it'} can reconnect this LinkedIn account.',
+                        style: const TextStyle(fontSize: 12, color: DhanodeColors.textSecondaryLight)),
                   const SizedBox(height: 8),
                   if (_can('manage'))
                     Wrap(spacing: 8, children: [
                       OutlinedButton(onPressed: _busy ? null : () => _check(c), child: const Text('Check')),
-                      OutlinedButton(
-                          onPressed: _busy || _overview['configured'] != true ? null : _connect,
-                          child: const Text('Reconnect')),
+                      // Same as the website: LinkedIn signs in a person, so only they can renew their own access.
+                      if (c['connected_by_me'] == true)
+                        OutlinedButton(
+                            onPressed: _busy || _overview['configured'] != true ? null : _connect,
+                            child: const Text('Reconnect')),
                       OutlinedButton(
                           style: OutlinedButton.styleFrom(foregroundColor: DhanodeColors.error),
                           onPressed: _busy ? null : () => _disconnect(c),

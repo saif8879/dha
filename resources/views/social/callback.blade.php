@@ -36,7 +36,8 @@
         {{ $result === 'connected' ? 'Connected' : ($result === 'cancelled' ? 'Connection cancelled' : 'Connection failed') }}
     </h1>
     <p>{{ $message }}</p>
-    <p>You can close this page and return to the Dhanode app. The screen refreshes when you switch back.</p>
+    @include('partials.app-return')
+    <p>{{ empty($appReturn) ? 'You can close this page and return to the Dhanode app.' : 'Or close this page and switch back to the Dhanode app.' }} The screen refreshes when you return.</p>
     @endif
 </main>
 </body>

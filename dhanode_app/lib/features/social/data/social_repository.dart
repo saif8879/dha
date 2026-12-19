@@ -75,8 +75,14 @@ class SocialRepository {
   }
 
   /// The server binds the one-time sign-in state to this business and member.
-  Future<Uri> connectUrl(String business, String provider) async {
-    final r = await post(business, '/connect/$provider', {'client': 'mobile'});
+  /// [anotherAccount] makes Instagram ask for its sign-in again, so a different account can be chosen
+  /// (the same as "Add another Instagram account" on the website).
+  Future<Uri> connectUrl(String business, String provider,
+      {bool anotherAccount = false}) async {
+    final r = await post(business, '/connect/$provider', {
+      'client': 'mobile',
+      if (anotherAccount) 'another_account': true,
+    });
     final url = (r.data['url'] ?? '').toString();
     final uri = Uri.tryParse(url);
     if (provider == 'facebook') {

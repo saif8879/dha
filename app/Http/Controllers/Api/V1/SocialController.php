@@ -24,6 +24,7 @@ use App\Services\Social\SocialPostService;
 use App\Services\Social\SocialPresenter;
 use App\Services\Social\ThreadsEngagementService;
 use App\Support\ApiResponse;
+use App\Support\AppLinks;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -212,7 +213,11 @@ class SocialController extends Controller
             return redirect('/admin/'.$page.'?'.http_build_query(['social' => $result, 'message' => $message]));
         }
 
-        return response()->view('social.callback', ['provider' => $provider, 'result' => $result, 'message' => $message], $status)
+        // On Android the page offers a button back to the app's integration screen (an App Link).
+        $appReturn = AppLinks::offersReturn(request()->userAgent())
+            ? AppLinks::integrationReturn($provider, $result, $identity['business_id'] ?? null) : null;
+
+        return response()->view('social.callback', ['provider' => $provider, 'result' => $result, 'message' => $message, 'appReturn' => $appReturn], $status)
             ->header('Cache-Control', 'no-store')->header('Referrer-Policy', 'no-referrer');
     }
 
