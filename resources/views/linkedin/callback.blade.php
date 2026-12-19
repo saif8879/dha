@@ -21,7 +21,8 @@
         {{ $result === 'connected' ? 'LinkedIn connected' : ($result === 'cancelled' ? 'Connection cancelled' : 'Connection failed') }}
     </h1>
     <p>{{ $message }}</p>
-    <p>You can close this page and return to the Dhanode app. Tap <strong>Refresh</strong> on the LinkedIn screen.</p>
+    @include('partials.app-return')
+    <p>{{ empty($appReturn) ? 'You can close this page and return to the Dhanode app.' : 'Or close this page and switch back to the Dhanode app.' }} The LinkedIn screen refreshes when you return.</p>
 </main>
 </body>
 </html>

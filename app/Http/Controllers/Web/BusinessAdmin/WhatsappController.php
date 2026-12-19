@@ -44,8 +44,10 @@ class WhatsappController extends Controller
     public function connect()
     {
         $branches = DB::table('branches')->where('business_id', $this->businessId())->whereNull('deleted_at')->where('status', 'active')->orderBy('name')->get(['public_id', 'name']);
+        // Same check as "Connect an App": when WhatsApp is not set up on the server, say so instead of a QR button that fails.
+        $ready = EvolutionApiGateway::configured();
 
-        return view('admin.whatsapp.connect-whatsapp-account', compact('branches'));
+        return view('admin.whatsapp.connect-whatsapp-account', compact('branches', 'ready'));
     }
 
     public function startQrSession(Request $request)

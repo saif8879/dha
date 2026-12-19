@@ -11,6 +11,12 @@ use Symfony\Component\HttpFoundation\Response;
 
 class NavigationController extends Controller
 {
+    /** The first app version that has the screen an item opens. */
+    private const MIN_APP_VERSION = [
+        'more_voice' => '1.1.60',
+        'more_marketing_overview' => '1.1.65',
+    ];
+
     public function __construct(private readonly RbacService $rbac) {}
 
     public function index(Request $request): Response
@@ -63,8 +69,9 @@ class NavigationController extends Controller
             ->orderBy('sort_order')
             ->get()
             ->filter(function (object $item) use ($permissions, $request): bool {
-                // Older installed apps cannot resolve the newly introduced voice route.
-                if ($item->code === 'more_voice' && version_compare((string) $request->header('X-App-Version', '0'), '1.1.60', '<')) {
+                // Older installed apps cannot open a newly introduced screen, so they do not get its item.
+                $minimum = self::MIN_APP_VERSION[$item->code] ?? null;
+                if ($minimum && version_compare((string) $request->header('X-App-Version', '0'), $minimum, '<')) {
                     return false;
                 }
                 $required = json_decode((string) $item->permission_codes, true) ?: [];

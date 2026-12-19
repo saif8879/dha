@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../../../core/auth/auth_notifier.dart';
 import '../../../../core/tenant/tenant_notifier.dart';
 import '../../../../core/widgets/dhanode_authenticated_header.dart';
 import '../../../../core/widgets/overlay_feedback_banner.dart';
@@ -49,6 +50,13 @@ class _GeneratedVideosScreenState extends ConsumerState<GeneratedVideosScreen> {
   void dispose() {
     _pollTimer?.cancel();
     super.dispose();
+  }
+
+  /// YouTube publishing needs videos.create, as on the website. While the role is not known yet the
+  /// buttons stay and the server decides.
+  bool get _canYouTube {
+    final user = ref.read(authProvider).user;
+    return user == null || user.hasPermission('videos.create');
   }
 
   void _openYouTube([String? assetId]) {
@@ -182,6 +190,7 @@ class _GeneratedVideosScreenState extends ConsumerState<GeneratedVideosScreen> {
             aspectRatio: _ratio(item, index),
             child: Stack(fit: StackFit.expand, children: [
               _VideoThumbnail(url: '${item['video_url']}'),
+              if (_canYouTube)
               Positioned(
                   left: 8,
                   top: 8,
@@ -229,13 +238,19 @@ class _GeneratedVideosScreenState extends ConsumerState<GeneratedVideosScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    // Rebuild when the role changes (e.g. after switching business).
+    ref.watch(authProvider.select((s) => s.user));
+    return _page(context);
+  }
+
+  Widget _page(BuildContext context) => Scaffold(
         backgroundColor: const Color(0xFFF7F7F9),
         appBar: DhanodeAuthenticatedHeader(
             title: 'Video Library',
             subtitle: 'Your generated creative video collection',
             actions: [
-              if (ref.watch(tenantProvider).activeBusiness != null)
+              if (ref.watch(tenantProvider).activeBusiness != null && _canYouTube)
                 IconButton(
                     tooltip: 'Manage YouTube channel',
                     onPressed: _openYouTube,
@@ -269,7 +284,7 @@ class _GeneratedVideosScreenState extends ConsumerState<GeneratedVideosScreen> {
                       const SizedBox(height: 12),
                       const Text('No generated videos yet.',
                           textAlign: TextAlign.center),
-                      if (ref.read(tenantProvider).activeBusiness != null)
+                      if (ref.read(tenantProvider).activeBusiness != null && _canYouTube)
                         Center(
                           child: TextButton.icon(
                               onPressed: _openYouTube,

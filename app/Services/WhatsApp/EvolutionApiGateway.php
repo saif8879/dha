@@ -12,9 +12,15 @@ use RuntimeException;
 
 class EvolutionApiGateway
 {
+    /** Whether WhatsApp numbers can be linked by QR code on this server. Every page that offers it asks this. */
+    public static function configured(): bool
+    {
+        return (bool) config('services.evolution.enabled') && filled(config('services.evolution.base_url')) && filled(config('services.evolution.api_key'));
+    }
+
     private function client()
     {
-        if (! config('services.evolution.enabled') || ! config('services.evolution.base_url') || ! config('services.evolution.api_key')) {
+        if (! self::configured()) {
             throw new RuntimeException('Evolution API is not configured.');
         }
 

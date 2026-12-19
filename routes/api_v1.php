@@ -62,6 +62,8 @@ Route::get('/lead-capture/{token}/justdial', \App\Http\Controllers\Api\V1\LeadCa
     ->middleware('throttle:120,1,lead-capture')->withoutMiddleware(\Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class);
 
 Route::get('/businesses/{business}/msgking', [MsgKingController::class, 'overview'])->middleware(['auth:sanctum', 'tenant'])->name('api.v1.msgking.overview');
+// Marketing overview (the website's /admin/marketing page) for the mobile app. Read-only; the controller checks the channels.
+Route::get('/businesses/{business}/marketing/overview', \App\Http\Controllers\Api\V1\MarketingOverviewController::class)->middleware(['auth:sanctum', 'tenant', 'throttle:60,1'])->name('api.marketing.overview');
 Route::get('/businesses/{business}/msgking/chats', [MsgKingController::class, 'chats'])->middleware(['auth:sanctum', 'tenant'])->name('api.v1.msgking.chats');
 Route::get('/businesses/{business}/msgking/messages', [MsgKingController::class, 'messages'])->middleware(['auth:sanctum', 'tenant'])->name('api.v1.msgking.messages');
 Route::post('/businesses/{business}/msgking/send', [MsgKingController::class, 'send'])->middleware(['auth:sanctum', 'tenant'])->name('api.v1.msgking.send');

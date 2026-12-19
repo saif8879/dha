@@ -1,6 +1,6 @@
 class AppConfig {
   static const String appName = 'Dhanode AI';
-  static const String appVersion = '1.1.64';
+  static const String appVersion = '1.1.65';
 
   /// Set DHANODE_API_BASE_URL at build time for staging and local environments.
   static const String apiBaseUrl = String.fromEnvironment(

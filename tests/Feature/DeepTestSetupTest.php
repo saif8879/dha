@@ -173,6 +173,22 @@ class DeepTestSetupTest extends TestCase
             ->assertDontSee('Connect WhatsApp')->assertDontSee('Connect Facebook and Instagram ads')->assertSee('Publish and schedule posts on your LinkedIn');
     }
 
+    // QA 19 Dec: "Connect an App" said WhatsApp was coming soon while "Add WhatsApp Number" offered a QR code.
+
+    public function test_add_whatsapp_number_agrees_with_connect_an_app_when_whatsapp_is_not_set_up(): void
+    {
+        config(['services.evolution.enabled' => true, 'services.evolution.base_url' => null, 'services.evolution.api_key' => 'secret']);
+        $this->web()->get('/admin/integrations-system/connect-integration')->assertOk()->assertDontSee('Connect WhatsApp');
+        $this->web()->get('/admin/whatsapp/connect-whatsapp-account')->assertOk()->assertSee('Add WhatsApp Number')
+            ->assertSee('data-whatsapp-not-ready', false)->assertSee('Coming soon')->assertSee('It is not ready to connect yet.')
+            ->assertDontSee('Generate QR Code')->assertDontSee('id="qrForm"', false);
+
+        config(['services.evolution.base_url' => 'https://evolution.test']);
+        $this->web()->get('/admin/integrations-system/connect-integration')->assertOk()->assertSee('Connect WhatsApp');
+        $this->web()->get('/admin/whatsapp/connect-whatsapp-account')->assertOk()
+            ->assertSee('Generate QR Code')->assertDontSee('data-whatsapp-not-ready', false);
+    }
+
     // DN-12: one source of truth for WhatsApp numbers
 
     public function test_settings_lists_only_connected_whatsapp_numbers_and_old_scans_are_cleared(): void
@@ -200,9 +216,9 @@ class DeepTestSetupTest extends TestCase
 
     public function test_add_whatsapp_number_page_is_plain_and_warns_about_bans(): void
     {
+        config(['services.evolution.enabled' => true, 'services.evolution.base_url' => 'http://127.0.0.1:9', 'services.evolution.api_key' => 'secret']);
         $this->web()->get('/admin/whatsapp/connect-whatsapp-account')->assertOk()->assertSee('Add WhatsApp Number')
             ->assertDontSee('Evolution')->assertSee('Do not send bulk or spam messages')->assertSee('warm up')->assertSee('WhatsApp can ban it');
-        config(['services.evolution.enabled' => true, 'services.evolution.base_url' => 'http://127.0.0.1:9', 'services.evolution.api_key' => 'secret']);
         Http::fake(fn () => throw new \Illuminate\Http\Client\ConnectionException('down'));
         $message = $this->web()->postJson(route('admin.whatsapp.qr-session'))->assertStatus(503)->json('message');
         $this->assertStringNotContainsString('Evolution', $message);

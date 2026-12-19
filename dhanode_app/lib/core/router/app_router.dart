@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../auth/auth_notifier.dart';
+import '../links/app_link_screen.dart';
+import '../links/app_link_service.dart';
 import '../models/business_model.dart';
 import '../../features/auth/presentation/screens/splash_screen.dart';
 import '../../features/auth/presentation/screens/welcome_screen.dart';
@@ -54,6 +56,7 @@ import '../../features/customers/presentation/screens/customer_screens.dart';
 import '../../features/customers/presentation/screens/dynamic_customer_screens.dart';
 import '../../features/content_studio/presentation/screens/content_studio_screens.dart';
 import '../../features/marketing/presentation/screens/marketing_ads_screens.dart';
+import '../../features/marketing/presentation/screens/marketing_overview_screen.dart';
 import '../../features/billing/presentation/screens/billing_wallet_screens.dart';
 import '../../features/more/presentation/screens/app_settings_screens.dart';
 import '../../features/more/presentation/screens/account_security_screens.dart';
@@ -87,8 +90,21 @@ final routerProvider = Provider<GoRouter>((ref) {
           state.matchedLocation == '/login-otp' ||
           state.matchedLocation == '/access-help';
 
+      // An "open in app" link that arrived before sign-in opens now, instead of the dashboard.
+      if (isAuth && (isAuthRoute || location == '/dashboard')) {
+        final pending = AppLinkService.takePending();
+        if (pending != null) return pending;
+      }
       if (isAuth && isAuthRoute) {
         return '/dashboard';
+      }
+      // Signed out on the hand-off screen: keep the link for after sign-in.
+      if (!isAuth && location == '/app-link') {
+        final link = Uri.tryParse(state.uri.queryParameters['u'] ?? '');
+        if (link != null) AppLinkService.keepForLater(link);
+        return authState.status == AuthStatus.initial || authState.isLoading
+            ? '/splash'
+            : '/welcome';
       }
       if (isAuth &&
           isBranchManager &&
@@ -112,6 +128,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/welcome',
         builder: (context, state) => const WelcomeScreen(),
+      ),
+      // Android App Links (https://dhanode.com/open/...) once signed in; see AppLinkService.
+      GoRoute(
+        path: '/app-link',
+        builder: (context, state) => AppLinkScreen(
+            link: Uri.tryParse(state.uri.queryParameters['u'] ?? '')),
       ),
       GoRoute(
         path: '/register',
@@ -534,6 +556,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/marketing/meta-leads',
         builder: (context, state) => const MetaAdLeadsListScreen(),
+      ),
+      GoRoute(
+        path: '/marketing/overview',
+        builder: (context, state) => const MarketingOverviewScreen(),
       ),
       GoRoute(
         path: '/billing/choose-plan',

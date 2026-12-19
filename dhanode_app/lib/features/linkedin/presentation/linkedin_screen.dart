@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../../../core/links/app_link_service.dart';
+import '../../../core/links/provider_links.dart';
 import '../../../core/tenant/tenant_notifier.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/dhanode_authenticated_header.dart';
@@ -63,6 +64,10 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
   Map<String, dynamic>? _analytics;
   String? _analyticsError;
 
+  // Set while a sign-in started here is open; the return link refreshes this screen in place.
+  VoidCallback? _stopAwaiting;
+  String _signatureBefore = '';
+
   String get _business => ref.read(tenantProvider).activeBusiness?.id ?? '';
   Map<String, dynamic> get _perm => liMap(_overview['permissions']);
   bool _can(String action) => _perm[action] == true;
@@ -82,12 +87,18 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
     super.initState();
     _tabs = TabController(length: 6, vsync: this);
     WidgetsBinding.instance.addObserver(this);
+    // Another business chosen anywhere in the app: never keep showing (or acting on) the old one.
+    ref.listenManual<String?>(tenantProvider.select((t) => t.activeBusiness?.id),
+        (before, now) {
+      if (before != now) _switchedBusiness();
+    });
     Future.microtask(_load);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _stopAwaiting?.call();
     _tabs.dispose();
     _topic.dispose();
     super.dispose();
@@ -96,13 +107,49 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Back from LinkedIn sign-in in the browser: ask the server what happened.
-    if (state == AppLifecycleState.resumed && _awaitingSignIn) _signInDone();
+    if (state == AppLifecycleState.resumed && _awaitingSignIn) _signInEnded();
   }
 
-  void _signInDone() {
+  /// "I have finished signing in" on the Accounts tab.
+  void _signInDone() => _signInEnded();
+
+  /// "Cancel" on the Accounts tab: stop waiting for the sign-in and its return link.
+  void _signInCancelled() {
+    _stopAwaiting?.call();
+    _stopAwaiting = null;
     setState(() => _awaitingSignIn = false);
-    _load(afterSignIn: true);
   }
+
+  /// The sign-in ended: through the "Return to Dhanode" link (with its outcome) or by switching back.
+  void _signInEnded([String? result]) {
+    if (!_awaitingSignIn) return;
+    _awaitingSignIn = false;
+    _stopAwaiting?.call();
+    _stopAwaiting = null;
+    _load(afterSignIn: true, result: result);
+  }
+
+  void _switchedBusiness() {
+    if (!mounted) return;
+    _awaitingSignIn = false;
+    _stopAwaiting?.call();
+    _stopAwaiting = null;
+    setState(() {
+      _overview = {};
+      _posts.clear();
+      _page = _lastPage = 1;
+      _calendar = null;
+      _analytics = null;
+      _aiResults = [];
+    });
+    _load();
+  }
+
+  /// Changes when an account is added, reconnected (new expiry) or changes state.
+  static String _signature(Map<String, dynamic> overview) =>
+      liList(overview['connections'])
+          .map((c) => '${c['id']}|${c['status']}|${c['expires_at']}')
+          .join(',');
 
   void _notice(String text) {
     if (!mounted) return;
@@ -111,7 +158,7 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
-  Future<void> _load({bool afterSignIn = false}) async {
+  Future<void> _load({bool afterSignIn = false, String? result}) async {
     if (!mounted) return;
     final epoch = ++_epoch;
     final business = _business;
@@ -134,9 +181,15 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
               ?.toInt() ??
           0;
       if (afterSignIn) {
-        _notice(connected > _connectedBefore
-            ? 'LinkedIn connected.'
-            : 'LinkedIn was not connected. If you finished signing in, tap Refresh.');
+        final changed = connected > _connectedBefore ||
+            (connected > 0 && _signature(data) != _signatureBefore);
+        _notice(switch (result) {
+          'cancelled' => 'LinkedIn sign-in was cancelled. Nothing was changed.',
+          _ when changed => 'LinkedIn connected.',
+          'error' || 'permissions' =>
+            'LinkedIn was not connected. The sign-in page said why; connect again to retry.',
+          _ => 'LinkedIn was not connected. If you finished signing in, tap Refresh.',
+        });
       }
       await Future.wait([_loadPosts(reset: true), _loadCalendar(), _loadAnalytics()]);
     } catch (e) {
@@ -231,12 +284,19 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
                     as num?)
                 ?.toInt() ??
             0;
+        _signatureBefore = _signature(_overview);
         _awaitingSignIn = true;
+        _stopAwaiting?.call();
+        _stopAwaiting =
+            AppLinkService.awaitSignIn('linkedin', (t) => _signInEnded(t.result));
+        // A system browser session, never the LinkedIn app: the app would not return here.
         final opened = widget.openBrowser != null
             ? await widget.openBrowser!(url)
-            : await launchUrl(url, mode: LaunchMode.externalApplication);
+            : await ProviderLinks.openSignIn(url);
         if (!opened) {
           _awaitingSignIn = false;
+          _stopAwaiting?.call();
+          _stopAwaiting = null;
           throw Exception('Could not open the browser for LinkedIn sign-in.');
         }
         // The Accounts tab now shows "Finish signing in on LinkedIn" until the person is back.
@@ -538,6 +598,8 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
     final connections = liList(_overview['connections']);
     final needReconnect =
         connections.where((c) => liAccountProblem(c)?.reconnect == true).length;
+    final stuck = (liMap(_overview['queue'])['stuck'] as num?) ?? 0;
+    final schedulerOk = (scheduler['state'] ?? (scheduler['healthy'] == true ? 'running' : 'not_running')) == 'running';
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -546,6 +608,7 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
         if (_overview['configured'] == true && connections.isEmpty)
           _banner('Connect a LinkedIn account to start posting.', DhanodeColors.infoLight,
               button: 'Connect', onTap: () => _tabs.animateTo(_accountsTabIndex)),
+        // Access that ends soon or has ended: the Accounts tab says which account and who can reconnect it.
         if (needReconnect > 0)
           _banner(
               needReconnect == 1
@@ -554,6 +617,15 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
               DhanodeColors.errorLight,
               button: 'Review',
               onTap: () => _tabs.animateTo(_accountsTabIndex)),
+        // Same warnings as the website: posts stuck in the queue and a scheduler that does not run.
+        if (stuck > 0)
+          _banner(
+              '$stuck post(s) have been waiting to publish for more than 5 minutes. They will go out as soon as our system catches up. If this message stays, please contact support.',
+              DhanodeColors.errorLight),
+        if (!schedulerOk && _overview['configured'] == true)
+          _banner(
+              'Scheduled posts, recurring queues and videos are not being sent. ${liSchedulerText(scheduler, _timezone)} Publish now still works for text, link, photo and document posts.',
+              DhanodeColors.errorLight),
         if (_settings['automation_paused'] == true)
           _banner('Automation is paused. Scheduled posts wait until you resume.', DhanodeColors.warningLight,
               button: _can('manage') ? 'Resume' : null,
@@ -620,7 +692,7 @@ class _LinkedInScreenState extends ConsumerState<LinkedInScreen>
         onRefresh: _load,
         onConnect: _connect,
         onSignInDone: _signInDone,
-        onSignInCancel: () => setState(() => _awaitingSignIn = false),
+        onSignInCancel: _signInCancelled,
         onCheck: _check,
         onDisconnect: _disconnect,
       );

@@ -323,6 +323,18 @@ class MoreHubScreen extends ConsumerWidget {
               route: '/whatsapp/msgking',
               icon: 'campaign',
               sortOrder: 35),
+        // Same rule as the website's Marketing page: any marketing channel the role can open.
+        if (const ['social.view', 'linkedin.view', 'videos.create', 'meta.view']
+            .any((p) => user?.hasPermission(p) ?? false))
+          const MobileNavigationItem(
+              code: 'more_marketing_overview',
+              surface: 'more',
+              section: 'Marketing',
+              title: 'Marketing overview',
+              subtitle: 'All channels, what is coming up and what needs attention',
+              route: '/marketing/overview',
+              icon: 'insights',
+              sortOrder: 36),
         if (user?.hasPermission('linkedin.view') ?? false)
           const MobileNavigationItem(
               code: 'more_linkedin',
@@ -352,6 +364,16 @@ class MoreHubScreen extends ConsumerWidget {
               route: '/threads',
               icon: 'forum',
               sortOrder: 39),
+          // The website's "Schedule Posts": Facebook Pages, Instagram and Threads together.
+          const MobileNavigationItem(
+              code: 'more_social',
+              surface: 'more',
+              section: 'Marketing',
+              title: 'Facebook & Schedule Posts',
+              subtitle: 'Facebook Pages with Instagram and Threads',
+              route: '/social',
+              icon: 'campaign',
+              sortOrder: 40),
         ],
         const MobileNavigationItem(
             code: 'more_personal_details',
@@ -401,6 +423,7 @@ class MoreHubScreen extends ConsumerWidget {
         'stars' => Icons.stars_outlined,
         'credit_card' => Icons.credit_card_outlined,
         'campaign' => Icons.campaign_outlined,
+        'insights' => Icons.insights_outlined,
         'photo_camera' => Icons.photo_camera_outlined,
         'forum' => Icons.forum_outlined,
         'notifications' => Icons.notifications_none_rounded,

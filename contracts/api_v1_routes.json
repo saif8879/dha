@@ -1572,6 +1572,14 @@
         "methods": [
             "GET"
         ],
+        "uri": "api/v1/businesses/{business}/marketing/overview",
+        "name": "api.marketing.overview",
+        "action": "App\\Http\\Controllers\\Api\\V1\\MarketingOverviewController"
+    },
+    {
+        "methods": [
+            "GET"
+        ],
         "uri": "api/v1/businesses/{business}/meta-leads/{lead}",
         "name": "api.v1.173",
         "action": "App\\Http\\Controllers\\Api\\V1\\MarketingController@getBusinessesMetaLeads2"

@@ -1,3 +1,5 @@
+import '../../../core/links/app_link_service.dart';
+
 enum NotificationKind {
   image,
   video,
@@ -121,6 +123,9 @@ class NotificationDestination {
       if (value.startsWith('/') && _isSupportedPath(value)) return value;
 
       final uri = Uri.tryParse(value);
+      // An "open in app" link (https://dhanode.com/open/...) opens the same screen as the App Link.
+      final appLink = AppLinkTarget.parse(uri);
+      if (appLink != null) return appLink.location;
       if (uri?.scheme.toLowerCase() == 'dhanode') {
         final route = '/${[
           if (uri!.host.isNotEmpty) uri.host,
@@ -159,6 +164,11 @@ class NotificationDestination {
       '/settings',
       '/security',
       '/notifications',
+      // Social notifications from the server (SocialNotifier, LinkedInNotifier) name these screens.
+      '/linkedin',
+      '/instagram',
+      '/threads',
+      '/social',
     ].any((prefix) => path == prefix || path.startsWith('$prefix/'));
   }
 

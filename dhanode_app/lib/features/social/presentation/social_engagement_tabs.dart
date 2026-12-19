@@ -1,6 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
+
 import '../../../core/theme/app_colors.dart';
 import 'social_conversation_screen.dart';
 import 'social_screen.dart';
@@ -30,7 +32,14 @@ String? _blocked(SoCtx ctx, String provider, String capability) {
 
 class SocialMessagesTab extends StatefulWidget {
   final SoCtx ctx;
-  const SocialMessagesTab({super.key, required this.ctx});
+
+  /// This tab's place in the screen's tabs: the list refreshes itself only while it is the open tab.
+  final int? tabIndex;
+
+  /// How often the open list asks for new messages. The website uses 15 seconds.
+  final Duration refreshEvery;
+  const SocialMessagesTab(
+      {super.key, required this.ctx, this.tabIndex, this.refreshEvery = const Duration(seconds: 15)});
   @override
   State<SocialMessagesTab> createState() => _SocialMessagesTabState();
 }
@@ -40,10 +49,13 @@ class _SocialMessagesTabState extends State<SocialMessagesTab> with AutomaticKee
   // '' anyone, 'me', 'none' or a team member's id.
   String _assigned = '';
   String? _assignedName;
-  bool _unread = false, _loading = true;
+  // '' AI and team, 'ai' the AI is replying, 'human' the team is replying.
+  String _mode = '';
+  bool _unread = false, _loading = true, _refreshing = false;
   String? _error;
   List<Map<String, dynamic>> _items = [];
   final _search = TextEditingController();
+  Timer? _timer;
 
   @override
   bool get wantKeepAlive => true;
@@ -53,6 +65,7 @@ class _SocialMessagesTabState extends State<SocialMessagesTab> with AutomaticKee
     super.initState();
     if (_blocked(widget.ctx, 'instagram', 'messaging') == null) {
       _load();
+      _timer = Timer.periodic(widget.refreshEvery, (_) => _refreshQuietly());
     } else {
       _loading = false;
     }
@@ -60,8 +73,48 @@ class _SocialMessagesTabState extends State<SocialMessagesTab> with AutomaticKee
 
   @override
   void dispose() {
+    _timer?.cancel();
     _search.dispose();
     super.dispose();
+  }
+
+  Map<String, dynamic> get _query => {
+        'status': _status,
+        if (_mode.isNotEmpty) 'mode': _mode,
+        if (_assigned.isNotEmpty) 'assigned': _assigned,
+        if (_unread) 'unread': 1,
+        if (_search.text.trim().isNotEmpty) 'q': _search.text.trim(),
+      };
+
+  /// True while this list is what the person is looking at: app in front, this screen on top, this tab open.
+  bool get _onScreen {
+    if (!mounted) return false;
+    final app = WidgetsBinding.instance.lifecycleState;
+    if (app != null && app != AppLifecycleState.resumed) return false;
+    if (ModalRoute.of(context)?.isCurrent == false) return false;
+    final tabs = DefaultTabController.maybeOf(context);
+    return tabs == null || widget.tabIndex == null || tabs.index == widget.tabIndex;
+  }
+
+  /// New messages without a spinner, the same as the website's inbox. Nothing changes on a failure;
+  /// the next round tries again.
+  Future<void> _refreshQuietly() async {
+    if (_loading || _refreshing || !_onScreen) return;
+    _refreshing = true;
+    final query = _query;
+    try {
+      final data = await widget.ctx.repo.get(widget.ctx.business, '/conversations', query: query);
+      // A filter changed meanwhile: that load shows the right list.
+      if (mounted && !_loading && query.toString() == _query.toString()) {
+        setState(() {
+          _items = soList(data['items']);
+          _error = null;
+        });
+      }
+    } catch (_) {
+    } finally {
+      _refreshing = false;
+    }
   }
 
   Future<void> _load() async {
@@ -70,12 +123,7 @@ class _SocialMessagesTabState extends State<SocialMessagesTab> with AutomaticKee
       _error = null;
     });
     try {
-      final data = await widget.ctx.repo.get(widget.ctx.business, '/conversations', query: {
-        'status': _status,
-        if (_assigned.isNotEmpty) 'assigned': _assigned,
-        if (_unread) 'unread': 1,
-        if (_search.text.trim().isNotEmpty) 'q': _search.text.trim(),
-      });
+      final data = await widget.ctx.repo.get(widget.ctx.business, '/conversations', query: _query);
       if (mounted) setState(() => _items = soList(data['items']));
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -115,6 +163,17 @@ class _SocialMessagesTabState extends State<SocialMessagesTab> with AutomaticKee
                 setState(() => _unread = v);
                 _load();
               }),
+        ]),
+        const SizedBox(height: 4),
+        Wrap(spacing: 8, children: [
+          for (final m in const [('', 'AI and team'), ('ai', 'AI replying'), ('human', 'Team replying')])
+            ChoiceChip(
+                label: Text(m.$2),
+                selected: _mode == m.$1,
+                onSelected: (_) {
+                  setState(() => _mode = m.$1);
+                  _load();
+                }),
         ]),
         const SizedBox(height: 4),
         SoAssignedFilter(
@@ -446,7 +505,7 @@ class _SocialCommentsTabState extends State<SocialCommentsTab> with AutomaticKee
                     child: const Text('Make lead')),
               if ((c['permalink'] ?? '').toString().startsWith('https://'))
                 TextButton(
-                    onPressed: () => launchUrl(Uri.parse(c['permalink'].toString()), mode: LaunchMode.externalApplication),
+                    onPressed: () => soOpenPermalink(widget.ctx.notice, c['permalink']),
                     child: const Text('Open post')),
             ]),
         ]),

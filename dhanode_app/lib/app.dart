@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'core/auth/auth_notifier.dart';
 import 'core/auth/biometric_app_lock.dart';
+import 'core/links/app_link_service.dart';
 
 final _backDispatcherProvider = Provider<AppBackDispatcher>((ref) {
   final dispatcher = AppBackDispatcher(
@@ -92,6 +93,8 @@ class DhanodeApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
+    // Starts listening for Android App Links (https://dhanode.com/open/...).
+    ref.watch(appLinkServiceProvider);
 
     return MaterialApp.router(
       title: 'Dhanode AI',

@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../data/meta_ad_repository.dart';
+import 'marketing_ads_screens.dart' show metaAdsAllowed;
 
-class ManualMetaAdScreen extends StatefulWidget {
+class ManualMetaAdScreen extends ConsumerStatefulWidget {
   const ManualMetaAdScreen({super.key});
   @override
-  State<ManualMetaAdScreen> createState() => _ManualMetaAdScreenState();
+  ConsumerState<ManualMetaAdScreen> createState() => _ManualMetaAdScreenState();
 }
 
-class _ManualMetaAdScreenState extends State<ManualMetaAdScreen> {
+class _ManualMetaAdScreenState extends ConsumerState<ManualMetaAdScreen> {
   final _formKey = GlobalKey<FormState>();
   final _repository = MetaAdRepository();
   final Map<String, TextEditingController> _c = {
@@ -434,7 +436,8 @@ class _ManualMetaAdScreenState extends State<ManualMetaAdScreen> {
             SizedBox(
                 height: 54,
                 child: FilledButton.icon(
-                    onPressed: _saving ? null : _save,
+                    // Saving a campaign needs meta.create, as on the website and the API.
+                    onPressed: _saving || !metaAdsAllowed(ref, 'meta.create') ? null : _save,
                     icon: _saving
                         ? const SizedBox(
                             width: 20,

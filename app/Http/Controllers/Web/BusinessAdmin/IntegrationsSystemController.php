@@ -9,6 +9,7 @@ use App\Models\SupportTicket;
 use App\Models\SupportTicketAttachment;
 use App\Models\SupportTicketMessage;
 use App\Models\User;
+use App\Services\Audit\AccountActivityLog;
 use App\Services\Privacy\AccountDeletionService;
 use App\Services\Privacy\DataExportService;
 use App\Services\Support\SupportDesk;
@@ -57,7 +58,7 @@ class IntegrationsSystemController extends Controller
     private function readyApps(): array
     {
         return [
-            'WhatsApp' => (bool) config('services.evolution.enabled') && filled(config('services.evolution.base_url')) && filled(config('services.evolution.api_key')),
+            'WhatsApp' => \App\Services\WhatsApp\EvolutionApiGateway::configured(),
             'Facebook and Instagram ads' => (bool) config('services.meta.enabled'),
             'Instagram' => \App\Services\Social\SocialOAuthService::configured('instagram'),
             'Threads' => \App\Services\Social\SocialOAuthService::configured('threads'),
@@ -378,7 +379,7 @@ class IntegrationsSystemController extends Controller
     }
 
     /** Kinds of activity the filter offers. */
-    private const ACTIVITY_KINDS = ['leads' => 'Leads', 'customers' => 'Customers', 'billing' => 'Billing and credits', 'privacy' => 'Data downloads and account', 'linkedin' => 'LinkedIn', 'other' => 'Other'];
+    private const ACTIVITY_KINDS = ['access' => 'Sign-ins and sign-up', 'leads' => 'Leads', 'customers' => 'Customers', 'billing' => 'Billing and credits', 'privacy' => 'Data downloads and account', 'linkedin' => 'LinkedIn', 'other' => 'Other'];
 
     /** Plain words for the recorded actions. Anything else is shown from its own name. */
     private const ACTIVITY_LABELS = [
@@ -392,6 +393,8 @@ class IntegrationsSystemController extends Controller
         'lead_created' => 'Lead added', 'status_changed' => 'Lead status changed', 'lead_assigned' => 'Lead assigned', 'remark_added' => 'Note added',
         'call' => 'Call logged', 'meeting' => 'Meeting logged', 'whatsapp' => 'WhatsApp message', 'lead_converted' => 'Lead turned into a customer',
         'lead_merged' => 'Leads merged', 'meta_lead_form' => 'Lead from a Facebook or Instagram form', 'followup' => 'Follow-up', 'followup_auto_reply' => 'Follow-up message sent',
+        AccountActivityLog::BUSINESS_CREATED => 'Signed up and created the business',
+        AccountActivityLog::SIGNED_IN_WEBSITE => 'Signed in on the website', AccountActivityLog::SIGNED_IN_APP => 'Signed in on the mobile app',
     ];
 
     /**
@@ -408,7 +411,8 @@ class IntegrationsSystemController extends Controller
         ], ['to.after_or_equal' => 'The end date must be on or after the start date.']);
         $branchId = session('active_branch_id') ? (int) session('active_branch_id') : null;
 
-        $kind = "CASE WHEN audit_logs.event LIKE 'customer%' THEN 'customers'"
+        $kind = "CASE WHEN audit_logs.event LIKE 'auth.%' OR audit_logs.event = '".AccountActivityLog::BUSINESS_CREATED."' THEN 'access'"
+            ." WHEN audit_logs.event LIKE 'customer%' THEN 'customers'"
             ." WHEN audit_logs.event LIKE 'lead%' THEN 'leads'"
             ." WHEN audit_logs.event LIKE 'credit%' OR audit_logs.event LIKE 'order%' OR audit_logs.event LIKE 'subscription%' OR audit_logs.event LIKE 'payment%' THEN 'billing'"
             ." WHEN audit_logs.event LIKE 'data_export%' OR audit_logs.event LIKE 'account_deletion%' THEN 'privacy'"

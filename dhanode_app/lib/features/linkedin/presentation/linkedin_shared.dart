@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../../../core/links/provider_links.dart';
 import '../../../core/theme/app_colors.dart';
 import '../data/linkedin_repository.dart';
 
@@ -279,16 +279,11 @@ Future<String?> liPickSchedule(
       .format(DateTime(day.year, day.month, day.day, time.hour, time.minute));
 }
 
-/// Opens a published post. Only LinkedIn's own https pages are opened.
-Future<bool> liOpenOnLinkedIn(String? url) async {
-  final uri = Uri.tryParse(url ?? '');
-  if (uri == null ||
-      uri.scheme != 'https' ||
-      !(uri.host == 'www.linkedin.com' || uri.host == 'linkedin.com')) {
-    return false;
-  }
-  return launchUrl(uri, mode: LaunchMode.externalApplication);
-}
+/// Opens a published post in the LinkedIn app when installed, otherwise on linkedin.com in the
+/// browser. Only LinkedIn's own https pages are opened.
+Future<bool> liOpenOnLinkedIn(String? url) async =>
+    !const {ProviderLinkResult.refused, ProviderLinkResult.failed}
+        .contains(await ProviderLinks.open('linkedin', url));
 
 /// After "Publish now" or "Retry" the post is sent in the background. This waits for the
 /// server's real answer and never reports success until LinkedIn has confirmed the post.
